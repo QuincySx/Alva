@@ -19,9 +19,10 @@ import (
 // task. The two native tool histories retain the brief and the reply. Only
 // the original execution may consume a decision, never a restarted Worker.
 type botSplitChat struct {
-	mu     sync.Mutex
-	closed bool
-	rooms  map[reviewTeam]*reviewRoom
+	mu      sync.Mutex
+	closed  bool
+	rooms   map[reviewTeam]*reviewRoom
+	queries map[string]*reviewRequest
 }
 
 type reviewTeam struct{ lead, team string }
@@ -99,6 +100,10 @@ func (h *botSplitChat) close() {
 		}
 	}
 	h.rooms = nil
+	for _, q := range h.queries {
+		close(q.done)
+	}
+	h.queries = nil
 }
 
 func (q *liveReview) visible() bool { return q.ctx.Err() == nil && time.Now().Before(q.deadline) }
@@ -129,6 +134,7 @@ func (h *botSplitChat) checkIn(ctx context.Context, owner reviewOwner, name, bod
 		}
 	}
 	r.pending = append(r.pending, q)
+	h.publishAnswer(q)
 	close(r.changed)
 	r.changed = make(chan struct{})
 	h.mu.Unlock()
@@ -251,17 +257,32 @@ func (h *botSplitChat) owner(key reviewTeam, id string) (reviewOwner, bool) {
 	return q.owner, true
 }
 
-func (h *botSplitChat) pendingID(key reviewTeam, member hub.TeamMember) string {
+// Only a lead-facing snapshot exposes checkpoint status. No question or
+// answer is copied into a worker roster, status cursor or another session.
+func (s *HubService) workerCheck(team hub.TeamRun, member hub.TeamMember) (state, id string) {
+	if member.TaskStatus != hub.Running || member.TurnID == "" || s.Runtime == nil {
+		return "", ""
+	}
+	exec, active := s.Runtime.ActiveExecution(member.SessionID)
+	if !active || exec == "" {
+		return "", ""
+	}
+	key := reviewTeam{team.LeadSessionID, team.ID}
+	owner := reviewOwner{key, member.ID, member.SessionID, member.TaskID, member.TurnID, exec}
+	h := &s.Teams.split
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if r := h.rooms[key]; r != nil {
 		for _, q := range r.pending {
-			if q.owner.worker == member.ID && q.owner.task == member.TaskID && q.owner.turn == member.TurnID && q.visible() {
-				return q.brief.CheckID
+			if q.owner == owner && q.visible() {
+				return "check_in", q.brief.CheckID
 			}
 		}
 	}
-	return ""
+	if q := h.queries[exec]; q != nil && q.owner == owner && q.ctx.Err() == nil && time.Now().Before(q.deadline) {
+		return "check_requested", exec
+	}
+	return "", ""
 }
 
 var errStaleReview = errors.New("check is closed or belongs to another execution")

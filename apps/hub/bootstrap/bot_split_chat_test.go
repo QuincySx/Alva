@@ -119,45 +119,8 @@ func testBotCheck(t *testing.T, mode string) {
 		}
 		waitReply(w, "", "", "corrected in place")
 	}))
-	defer server.Close()
-	app, err := Open(ctx, Config{OpenStores: LocalStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), ProviderKind: provider.OpenAIChatKind, Provider: provider.Config{Endpoint: server.URL + "/chat", Model: "gpt-5.6"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer closeApp(t, app)
-	s := app.Service
-	account := hub.LocalCompanionOwner
-	ws := t.TempDir()
-	save := func(name, role string) hub.CompanionProfile {
-		p, e := s.SaveCompanionProfile(ctx, hub.CompanionProfile{OwnerID: account, Name: name, Role: role, Target: app.Targets[0], Workspace: ws, Enabled: true, PermissionPolicy: hub.PermissionAsk}, 0)
-		if e != nil {
-			t.Fatal(e)
-		}
-		return p
-	}
-	p, q := save("总助", "LEAD-RULE-79"), save("制单", "出库校验")
-	l, err := s.OpenCompanion(ctx, account, p.ID, true, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	lead := l.SessionID
-	d, err := s.Teams.CreateTeam(ctx, lead)
-	if err != nil {
-		t.Fatal(err)
-	}
-	team := d.Team.ID
-	w, err := s.AddWorkerWithOptions(ctx, lead, team, "", product.WorkerAddOptions{CompanionID: q.ID, Target: app.Targets[0], AccountAndBillingApproved: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, sid := range []string{lead, w.SessionID} {
-		if err = s.EnableDurableWaits(ctx, sid, false); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err = s.ConfigureBotAutoWake(ctx, lead, mode != "unanswered", rounds); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(server.Close)
+	s, _, lead, team, w := botReviewFixture(t, server.URL, mode != "unanswered", rounds)
 	task, err := s.Teams.EnqueueWorker(ctx, lead, team, w.ID, "WORKER-RAW-47", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -242,5 +205,189 @@ func testBotCheck(t *testing.T, mode string) {
 	latest, e := s.Store.LatestTurn(ctx, lead)
 	if e != nil || latest.Status != engine.Succeeded || latest.Origin != hub.TurnOriginBotReview {
 		t.Error("lead review failed", e, latest.Status, latest.Origin)
+	}
+}
+
+func botReviewFixture(t *testing.T, url string, auto bool, rounds int) (*product.HubService, hub.CompanionProfile, string, string, hub.Worker) {
+	t.Helper()
+	ctx := t.Context()
+	app, err := Open(ctx, Config{OpenStores: LocalStores, OpenMemory: LocalMemory, OpenBindings: LocalBindings, DataDirectory: filepath.Join(t.TempDir(), "private"), ProviderKind: provider.OpenAIChatKind, Provider: provider.Config{Endpoint: url + "/chat", Model: "gpt-5.6"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closeApp(t, app) })
+	s := app.Service
+	account := hub.LocalCompanionOwner
+	ws := t.TempDir()
+	save := func(name, role string) hub.CompanionProfile {
+		p, e := s.SaveCompanionProfile(ctx, hub.CompanionProfile{OwnerID: account, Name: name, Role: role, Target: app.Targets[0], Workspace: ws, Enabled: true, PermissionPolicy: hub.PermissionAsk}, 0)
+		if e != nil {
+			t.Fatal(e)
+		}
+		return p
+	}
+	p, q := save("总助", "LEAD-RULE-79"), save("制单", "出库校验")
+	l, err := s.OpenCompanion(ctx, account, p.ID, true, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := l.SessionID
+	d, err := s.Teams.CreateTeam(ctx, lead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	team := d.Team.ID
+	w, err := s.AddWorkerWithOptions(ctx, lead, team, "", product.WorkerAddOptions{CompanionID: q.ID, Target: app.Targets[0], AccountAndBillingApproved: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, sid := range []string{lead, w.SessionID} {
+		if err = s.EnableDurableWaits(ctx, sid, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = s.ConfigureBotAutoWake(ctx, lead, auto, rounds); err != nil {
+		t.Fatal(err)
+	}
+
+	return s, p, lead, team, w
+}
+
+// A user-directed lead can intervene on the next boundary even when the
+// worker was never asked to report and automatic wakes are disabled.
+func TestBotRequestCheckBeforeNextStep(t *testing.T) {
+	ctx := t.Context()
+	var workerCalls, leadCalls, toolCalls atomic.Int32
+	var address atomic.Value
+	ready, release := make(chan struct{}), make(chan struct{})
+	checkID := regexp.MustCompile(`check-[a-f0-9]{32}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			Messages json.RawMessage `json:"messages"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&input); err != nil {
+			t.Error(err)
+			return
+		}
+		text := string(input.Messages)
+		tool := func(args string) {
+			reply := httptest.NewRecorder()
+			waitReply(reply, "hub_team", args, "")
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = w.Write([]byte(strings.Replace(reply.Body.String(), "wait-call", fmt.Sprintf("spot-%d", toolCalls.Add(1)), 1)))
+		}
+		if strings.Contains(text, "LEAD-MONITOR") {
+			if strings.Contains(text, "PRIVATE-LIST") {
+				t.Error("copied raw worker context")
+			}
+			switch leadCalls.Add(1) {
+			case 1:
+				tool(address.Load().(string))
+			case 2:
+				id := checkID.FindString(text)
+				if id == "" || !strings.Contains(text, "SAMPLE-A") {
+					t.Error("lead did not receive brief")
+					waitReply(w, "", "", "missing")
+					return
+				}
+				tool(`{"action":"guide","check_id":"` + id + `","body":"new rule B","decision":"revise"}`)
+			case 3:
+				waitReply(w, "", "", "handled")
+			default:
+				t.Error("extra lead call")
+				waitReply(w, "", "", "stop")
+			}
+			return
+		}
+		switch workerCalls.Add(1) {
+		case 1:
+			close(ready)
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return
+			case <-time.After(8 * time.Second):
+				t.Error("no question delivered")
+				return
+			}
+			tool(`{"action":"digest"}`)
+		case 2:
+			if !strings.Contains(text, "[Live Bot check]") || !strings.Contains(text, "CHECK-SOURCE") || strings.Contains(text, "LEAD-RULE-79") {
+				t.Error("missing or overbroad live request")
+			}
+			tool(`{"action":"check_in","body":"SAMPLE-A"}`)
+		case 3:
+			if !strings.Contains(text, "new rule B") || strings.Contains(text, "[Live Bot check]") {
+				t.Error("missed correction or repeated prompt")
+			}
+			waitReply(w, "", "", "work completed with B")
+		default:
+			t.Error("extra worker call")
+			waitReply(w, "", "", "stop")
+		}
+	}))
+	t.Cleanup(server.Close)
+	s, p, lead, team, worker := botReviewFixture(t, server.URL, false, 0)
+	task, err := s.Teams.EnqueueWorker(ctx, lead, team, worker.ID, "PRIVATE-LIST", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address.Store(fmt.Sprintf(`{"action":"request_check","worker_id":"%s","task_id":"%s","body":"CHECK-SOURCE"}`, worker.ID, task.ID))
+	if err = s.Teams.Resume(ctx, lead, team, worker.ID); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ready:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker didn't start")
+	}
+	if _, err = s.SubmitCompanion(ctx, hub.LocalCompanionOwner, p.ID, "LEAD-MONITOR", true, p); err != nil {
+		t.Fatal(err)
+	}
+	var released, guided bool
+	grants := 0
+	deadline := time.Now().Add(12 * time.Second)
+	for s.Teams.Status(worker.ID).Active || s.Runtime.SessionActive(lead) {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		snap, e := s.BotOverview(ctx, lead)
+		if e != nil || len(snap.Workers) != 1 {
+			t.Fatal(snap, e)
+		}
+		state := snap.Workers[0].WaitState
+		if state == "check_requested" && !released {
+			released = true
+			close(release)
+		}
+		if state == "check_in" {
+			guided = true
+		}
+		for _, id := range []string{lead, worker.SessionID} {
+			pp, e := s.PendingApprovals(ctx, id)
+			if e != nil {
+				t.Fatal(e)
+			}
+			for _, a := range pp {
+				if a.ToolName != "hub_team" || grants >= 3 {
+					t.Fatal("unexpected approval")
+				}
+				if strings.HasPrefix(a.Effect.Description, "Reply to live worker check ") && !guided {
+					continue
+				}
+				if e = s.RespondApproval(ctx, id, a.ID, true); e != nil {
+					t.Fatal(e)
+				}
+				grants++
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	jobs, e := s.Teams.WorkerTasks(ctx, lead, team, worker.ID, 0, 3)
+	if e != nil || len(jobs.Tasks) != 1 || jobs.Tasks[0].ID != task.ID || jobs.Tasks[0].Status != engine.Succeeded {
+		t.Fatalf("wrong task or status: %+v, %v", jobs, e)
+	}
+	if !released || !guided || grants != 3 || workerCalls.Load() != 3 || leadCalls.Load() != 3 || s.Delegation.State(lead).WakesUsed != 0 {
+		t.Fatalf("grants=%d requests=%d/%d", grants, workerCalls.Load(), leadCalls.Load())
 	}
 }

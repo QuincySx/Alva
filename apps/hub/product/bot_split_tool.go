@@ -32,7 +32,7 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 	if key.lead == "" || key.team == "" || ch.Team.Status != "active" || (a.TeamID != "" && a.TeamID != key.team) {
 		return zero, "", reviewProblem("this split chat requires the current active team")
 	}
-	if a.FromWorkerID != "" || a.ToWorkerID != "" || a.WorkerID != "" || a.TaskID != "" {
+	if a.FromWorkerID != "" || a.ToWorkerID != "" || a.Action != "request_check" && (a.WorkerID != "" || a.TaskID != "") {
 		return zero, "", reviewProblem("omit recipient, sender and task IDs for a split chat")
 	}
 	var worker string
@@ -49,6 +49,11 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		if ch.Team.ID != key.team || ch.Team.Status != "active" {
 			return zero, "", t.closedReview()
 		}
+	} else if a.Action == "request_check" {
+		if ch.Self != hub.TeamLead || t.ProductID != key.lead || a.WorkerID == "" || a.TaskID == "" || !validBrief(a.Body) || a.CheckID != "" || a.Decision != "" || (a.TimeoutMS != nil && *a.TimeoutMS <= 0) {
+			return zero, "", reviewProblem("lead request_check requires worker_id and running task_id from digest, a 1..512 byte focus and positive timeout")
+		}
+		worker = a.WorkerID
 	} else {
 		if ch.Self != hub.TeamLead || t.ProductID != key.lead {
 			return zero, "", reviewProblem("only this team's lead can review or guide")
@@ -78,6 +83,7 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		exec, active := s.Runtime.ActiveExecution(m.SessionID)
 		o := reviewOwner{key, m.ID, m.SessionID, m.TaskID, m.TurnID, exec}
 		if !active || exec == "" || m.Lifecycle != hub.WorkerActive || m.TaskStatus != hub.Running || m.TaskID == "" || m.TurnID == "" ||
+			(a.Action == "request_check" && (a.TaskID != m.TaskID || m.EngineID != "alva")) ||
 			(a.Action == "check_in" && m.SessionID != t.ProductID) || (a.Action == "guide" && expected != o) {
 			break
 		}
@@ -111,6 +117,12 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 	}
 	if target != before {
 		return nil, t.closedReview()
+	}
+	if a.Action == "request_check" {
+		return s.Teams.split.request(ctx, target, strings.TrimSpace(a.Body), wait, func() bool {
+			execution, active := s.Runtime.ActiveExecution(target.session)
+			return active && execution == target.execution
+		})
 	}
 	if a.Action == "check_in" {
 		reply, err := s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {

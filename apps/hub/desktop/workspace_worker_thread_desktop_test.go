@@ -412,3 +412,12 @@ func TestSplitChatShowsWhyMemberHasNotStarted(t *testing.T) {
 		t.Fatal(botHeaderStatus(overview))
 	}
 }
+
+func TestBotCheckProgressBetweenLiveMembers(t *testing.T) {
+	for state, want := range map[string]string{"check_requested": "主控已提问", "check_in": "待主控答复", "": "运行中"} {
+		item := product.BotWorkerItem{PumpActive: true, TaskStatus: hub.Running, WaitState: state}
+		if got, _ := botWorkerStatusBadge(item); got != want {
+			t.Errorf("status %q displayed as %q, want %q", state, got, want)
+		}
+	}
+}

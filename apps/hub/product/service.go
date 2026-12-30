@@ -367,6 +367,9 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 }
 
 func (s *HubService) onSessionExit(exit hub.ExecutionExit) {
+	if s.Teams != nil {
+		s.Teams.split.workerExited(exit.ExecutionID)
+	}
 	s.dispatchAfterExit(exit)
 	if s.Delegation != nil {
 		s.Delegation.HandleSessionExit(exit)

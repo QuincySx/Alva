@@ -443,6 +443,10 @@ func botWorkerStatusBadge(w product.BotWorkerItem) (string, kit.BadgeTone) {
 		return "等待资源", kit.BadgeWarning
 	case w.BlockedOn == hub.WorkerBlockDependency:
 		return "等待前置任务", kit.BadgeWarning
+	case w.WaitState == "check_requested":
+		return "主控已提问", kit.BadgeAccent
+	case w.WaitState == "check_in":
+		return "待主控答复", kit.BadgeWarning
 	case w.WaitState != "" || w.TaskStatus == engine.Waiting:
 		return "等待", kit.BadgeWarning
 	case w.PumpActive || w.TaskStatus == hub.Running:

@@ -44,7 +44,8 @@ func NewTeamTool(ctx context.Context, s *HubService, productID, nativeID string,
 	}
 	t.roleBound, t.workerTeam = true, team
 	if team != "" {
-		t.step = &workerReview{native: nativeID}
+		exec, _ := s.Runtime.ActiveExecution(productID)
+		t.step = &workerReview{native: nativeID, team: team, session: productID, execution: exec, split: &s.Teams.split}
 	} else {
 		turn, err := s.Store.LatestTurn(ctx, productID)
 		if err != nil && !errors.Is(err, hub.ErrNotFound) {
@@ -99,7 +100,7 @@ func (t *TeamTool) Description() string {
 	if t.workerTeam != "" {
 		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic. For mid-task review call check_in(body) alone with a brief fact, plan or question (max 512 UTF-8 bytes). It waits for the lead. proceed keeps your plan unchanged. Apply revise, answer clarify via another check_in, stop on escalate or unanswered. No permissions granted."
 	}
-	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
+	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. To spot-check an active Alva worker use request_check(worker_id,task_id,body) from digest. This waits up to 20s for the next step. Only pending includes a live check. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.reply != nil {
@@ -108,7 +109,7 @@ func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.workerTeam != "" {
 		return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["digest","wait","messages","send_message","check_in"]},"team_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000}},"required":["action"],"additionalProperties":false}`)
 	}
-	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","review","guide","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end","send_message","messages"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"from_worker_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"check_id":{"type":"string","maxLength":128},"decision":{"enum":["proceed","revise","clarify","escalate"]},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"depends_on":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","review","request_check","guide","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end","send_message","messages"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"from_worker_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"check_id":{"type":"string","maxLength":128},"decision":{"enum":["proceed","revise","clarify","escalate"]},"task_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"depends_on":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
 }
 
 type teamArgs struct {
@@ -232,6 +233,9 @@ func (t *TeamTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 	if a.Action == "check_in" {
 		return abi.Effect{Kind: abi.EffectUnknown, Description: "Request mid-task guidance from the team lead. May wake the lead if enabled.", Billable: true}
 	}
+	if a.Action == "request_check" {
+		return abi.Effect{Kind: abi.EffectUnknown, Description: "Request a live checkpoint from worker " + a.WorkerID + " on task " + a.TaskID + ". Does not start a worker.", Billable: true}
+	}
 	if a.Action == "guide" {
 		return abi.Effect{Kind: abi.EffectUnknown, Description: "Reply to live worker check " + a.CheckID + " (" + a.Decision + "). Grants no tool permissions."}
 	}
@@ -299,7 +303,7 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 		}
 	}
 	switch a.Action {
-	case "check_in", "review", "guide":
+	case "check_in", "review", "guide", "request_check":
 		payload, reviewErr := t.executeReview(ctx, e, call, a)
 		if reviewErr != nil {
 			return wire.ToolResult{}, reviewErr
@@ -486,6 +490,7 @@ type teamDigestWorker struct {
 	Lifecycle     string                `json:"lifecycle"`
 	WorkspaceBase string                `json:"workspace_base,omitempty"`
 	Route         string                `json:"route,omitempty"`
+	TaskID        string                `json:"task_id,omitempty"`
 	TaskSeq       uint64                `json:"task_seq,omitempty"`
 	TaskStatus    engine.Outcome        `json:"task_status,omitempty"`
 	WaitState     string                `json:"wait_state,omitempty"`
@@ -519,6 +524,9 @@ func (t *TeamTool) teamDigest(ctx context.Context, store hub.TeamStore) (teamDig
 			dw.SessionID = w.SessionID
 			dw.Queued, dw.QueueHead, dw.QueueTail = w.Queued, w.QueueHead, w.QueueTail
 			dw.TaskSeq, dw.TaskStatus = w.TaskSeq, w.TaskStatus
+			if w.TaskStatus == hub.Running {
+				dw.TaskID = w.TaskID
+			}
 			if w.Workspace != "" {
 				dw.WorkspaceBase = filepath.Base(w.Workspace)
 			}
@@ -527,8 +535,8 @@ func (t *TeamTool) teamDigest(ctx context.Context, store hub.TeamStore) (teamDig
 			}
 			pump := t.Service.Teams.Status(w.ID)
 			dw.BlockedOn = pump.BlockedOn
-			if id := t.Service.Teams.split.pendingID(reviewTeam{ch.Team.LeadSessionID, ch.Team.ID}, w); id != "" {
-				dw.WaitState = "check_in"
+			if state, id := t.Service.workerCheck(ch.Team, w); id != "" {
+				dw.WaitState = state
 				pendingIDs = append(pendingIDs, w.ID, id)
 			}
 			dw.PumpActive, dw.Error = pump.Active, shortText(pump.Error, 160)
