@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"errors"
+
 	"github.com/QuincySx/Alva/integration/llm/codec"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -41,12 +42,47 @@ func (m *OpenAIChat) Stream(ctx context.Context, request abi.ModelRequest, emit 
 	if err != nil {
 		return err
 	}
+	// Native usage chunks are snapshots of this response. The run and child
+	// observers add usage events across requests, so forward only the last one.
+	var pending *wire.Usage
+	flushUsage := func() error {
+		if pending == nil || ctx.Err() != nil {
+			return nil
+		}
+		usage := pending
+		pending = nil
+		return emit(wire.StreamChunk{Kind: wire.ChunkUsage, Usage: usage})
+	}
+	forward := func(chunk wire.StreamChunk) error {
+		if chunk.Kind == wire.ChunkUsage {
+			usage := wire.CloneUsage(*chunk.Usage)
+			pending = &usage
+			return nil
+		}
+		// Chat and Messages publish their completed tool calls and blocks
+		// after the usage record. Preserve that ordering. Gemini can still
+		// correct its totals after the last candidate.
+		if m.kind != GeminiKind && (chunk.Kind == wire.ChunkToolCall || chunk.Kind == wire.ChunkContentBlock) {
+			if err := flushUsage(); err != nil {
+				return err
+			}
+		}
+		err := emit(chunk)
+		if err != nil {
+			pending = nil // Never call a consumer again after it rejects a chunk.
+		}
+		return err
+	}
 	err = m.transport.StreamRaw(ctx, body, func(event codec.Event) (bool, error) {
-		err := decoder.Push(ctx, event, emit)
+		err := decoder.Push(ctx, event, forward)
 		// Gemini permits a following usage-only event. Its official stream
 		// closes normally; do not discard a later explicitly reported zero.
 		return decoder.Terminal() && m.kind != GeminiKind, err
 	})
+	// A truncated or length-limited response may have reported usage too.
+	if usageErr := flushUsage(); usageErr != nil {
+		return errors.Join(err, usageErr)
+	}
 	if err != nil {
 		return err
 	}
