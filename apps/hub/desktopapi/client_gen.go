@@ -940,8 +940,8 @@ func (p remoteOperations) ComposerHomeEntry(a0 context.Context, a1 string, a2 st
 	p.invoke("Operations.ComposerHomeEntry", []any{a0, a1, a2}, []any{&r0, &r1})
 	return
 }
-func (p remoteOperations) ConfigureBotAutoWake(a0 context.Context, a1 string, a2 bool, a3 int) (r0 error) {
-	p.invoke("Operations.ConfigureBotAutoWake", []any{a0, a1, a2, a3}, []any{&r0})
+func (p remoteOperations) ConfigureBotWakePolicy(a0 context.Context, a1 string, a2 product.AutoWakePolicy) (r0 error) {
+	p.invoke("Operations.ConfigureBotWakePolicy", []any{a0, a1, a2}, []any{&r0})
 	return
 }
 func (p remoteOperations) ContextCompactionPending(a0 string) (r0 bool) {

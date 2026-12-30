@@ -234,7 +234,25 @@ func (p *NativePage) openWorkspaceBotConversation() {
 	}()
 }
 
-func (p *NativePage) toggleWorkspaceBotAutoWake(enabled bool) {
+func (p *NativePage) buildBotWakeChoice(c *ui.Context, state product.AutoWakeState, key string, disabled bool) {
+	mode := "off"
+	if state.Enabled {
+		mode = "all"
+		if state.ChecksOnly {
+			mode = "checks"
+		}
+	}
+	options := []kit.Option[string]{
+		{Value: "off", Label: "不自动唤醒"},
+		{Value: "checks", Label: "仅成员提问"},
+		{Value: "all", Label: "提问和进度"},
+	}
+	kit.Select(c, &mode, options, kit.SelectProps{Key: key, Label: "主控自动唤醒", Plain: true, Disabled: disabled}).
+		Tooltip("选择何时自动请求主控模型。成员提问会等待主控答复，进度包括完成和等待处理。").
+		OnChange(func() { p.setWorkspaceBotWake(mode != "off", mode == "checks") })
+}
+
+func (p *NativePage) setWorkspaceBotWake(enabled, checksOnly bool) {
 	v := p.botState()
 	api := p.api()
 	leadID := p.botLeadSessionID()
@@ -250,7 +268,7 @@ func (p *NativePage) toggleWorkspaceBotAutoWake(enabled bool) {
 	v.notice = ""
 	ctx := p.botContext()
 	go func() {
-		err := api.ConfigureBotAutoWake(ctx, leadID, enabled, maxWakes)
+		err := api.ConfigureBotWakePolicy(ctx, leadID, product.AutoWakePolicy{Enabled: enabled, ChecksOnly: checksOnly, MaxWakes: maxWakes})
 		p.dispatch(func() {
 			v.acting = false
 			if p.botLeadSessionID() != leadID || v.overview.LeadSessionID != leadID {
@@ -261,6 +279,7 @@ func (p *NativePage) toggleWorkspaceBotAutoWake(enabled bool) {
 				return
 			}
 			v.overview.AutoWake.Enabled = enabled
+			v.overview.AutoWake.ChecksOnly = checksOnly
 			v.overview.AutoWake.MaxWakes = maxWakes
 			p.reloadWorkspaceBot()
 		})
@@ -548,16 +567,7 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 			})
 
 			ui.Row(c.Key("bot-actions")).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
-				ui.Row(c.Key("bot-auto-wake-wrap")).Gap(theme.Space1+2).AlignItems(ui.Center).Padding(0, theme.Space1).Children(func() {
-					kit.Text(c, "自动唤醒", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "label"})
-					on := overview.AutoWake.Enabled
-					kit.Switch(c, &on, "启用自动唤醒", kit.SwitchProps{
-						Key:      "bot-auto-wake",
-						Disabled: v.acting || !hasLead || !opsReady,
-					}).Tooltip("子任务完成或等待时自动唤醒 Lead").OnChange(func() {
-						p.toggleWorkspaceBotAutoWake(on)
-					})
-				})
+				p.buildBotWakeChoice(c, overview.AutoWake, "bot-auto-wake", v.acting || !hasLead || !opsReady)
 				if p.botTriggersAvailable() && p.pane != "companions" {
 					kit.Button(c, "触发器", kit.ButtonProps{
 						Key:     "bot-open-triggers",

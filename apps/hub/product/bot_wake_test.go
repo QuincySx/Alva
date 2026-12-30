@@ -86,3 +86,52 @@ func assertBotDigest(t *testing.T, f channelFixture, count int) {
 		t.Fatal(st)
 	}
 }
+
+func TestBotChecksOnlyCoalescesWithoutSettlementCharges(t *testing.T) {
+	f := newChannelFixture(t)
+	ctx := t.Context()
+	lead := f.lead.ID
+	d := f.s.Delegation
+	if err := f.s.ConfigureBotWakePolicy(ctx, lead, AutoWakePolicy{Enabled: true, ChecksOnly: true, MaxWakes: 2}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 32; i++ {
+		d.NotifyWorkerUpdate(lead, f.a.ID, "worker_exit:"+f.a.ID)
+	}
+	st := d.State(lead)
+	if !st.ChecksOnly || !st.Enabled || st.Pending || st.WakesUsed != 0 {
+		t.Fatal(st)
+	}
+	split := &f.s.Teams.split
+	key := reviewTeam{lead, f.team}
+	owner := reviewOwner{key, f.a.ID, f.a.SessionID, "t", "turn", "exec"}
+	result := make(chan workerGuidance, 1)
+	go func() {
+		r, _ := split.checkIn(ctx, owner, "picker", "uncertain", time.Second, func() {
+			d.NotifyWorkerUpdate(lead, f.a.ID, "check_in:"+f.a.ID)
+			d.NotifyWorkerUpdate(lead, f.b.ID, "worker_exit:"+f.b.ID)
+		})
+		result <- r
+	}()
+	req := workerReceive(t, f.requests)
+	page, e := split.review(ctx, key, 0)
+	if e != nil || len(page.Checks) != 1 || !strings.Contains(req.Prompt, "uncertain") {
+		t.Fatal(e, page)
+	}
+	if e = split.guide(ctx, owner, page.Checks[0].CheckID, "revise", "use rule 37"); e != nil {
+		t.Fatal(e)
+	}
+	if r := workerReceive(t, result); r.Decision != "revise" {
+		t.Fatal(r)
+	}
+	waitIdle(t, f.s, lead)
+	d.NotifyWorkerUpdate(lead, f.a.ID, "worker_exit:"+f.a.ID)
+	if st = d.State(lead); st.Pending || st.WakesUsed != 1 {
+		t.Fatal(st)
+	}
+	if e = f.s.ConfigureBotAutoWake(ctx, lead, true, 2); e != nil {
+		t.Fatal(e)
+	}
+	d.NotifyWorkerUpdate(lead, f.a.ID, "worker_exit:"+f.a.ID)
+	assertBotDigest(t, f, 2)
+}

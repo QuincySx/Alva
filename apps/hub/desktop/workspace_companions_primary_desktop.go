@@ -713,14 +713,7 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 	// Compact controls strip: auto-wake + stop all when active.
 	if hasLead {
 		ui.Row(c.Key("private-workers-controls")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			on := overview.AutoWake.Enabled
-			kit.Switch(c, &on, "子任务自动唤醒", kit.SwitchProps{
-				Key:      "private-panel-autowake",
-				Disabled: bot.acting,
-			}).Tooltip("成员完成或等待时通知总助").OnChange(func() {
-				p.toggleWorkspaceBotAutoWake(on)
-			})
-			kit.Text(c, "自动唤醒", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true})
+			p.buildBotWakeChoice(c, overview.AutoWake, "private-panel-autowake", bot.acting || p.api().Operations == nil)
 			ui.Spacer(c)
 			if botOverviewIsActive(overview) {
 				kit.Button(c, "全部停止", kit.ButtonProps{

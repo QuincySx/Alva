@@ -214,7 +214,15 @@ func (s *HubService) BotOverview(ctx context.Context, leadSessionID string) (Bot
 }
 
 // ConfigureBotAutoWake sets the opt-in Lead auto-wake policy for leadSessionID.
-func (s *HubService) ConfigureBotAutoWake(_ context.Context, leadSessionID string, enabled bool, maxWakes int) error {
+func (s *HubService) ConfigureBotAutoWake(ctx context.Context, leadSessionID string, enabled bool, maxWakes int) error {
+	return s.ConfigureBotWakePolicy(ctx, leadSessionID, AutoWakePolicy{Enabled: enabled, MaxWakes: maxWakes})
+}
+
+// ConfigureBotWakePolicy changes which events can start an automatic turn.
+func (s *HubService) ConfigureBotWakePolicy(ctx context.Context, leadSessionID string, policy AutoWakePolicy) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if s == nil || s.Delegation == nil {
 		return engine.ErrUnsupported
 	}
@@ -222,10 +230,7 @@ func (s *HubService) ConfigureBotAutoWake(_ context.Context, leadSessionID strin
 	if leadID == "" {
 		return errors.New("lead session id is required")
 	}
-	s.Delegation.ConfigureAutoWake(leadID, AutoWakePolicy{
-		Enabled:  enabled,
-		MaxWakes: maxWakes,
-	})
+	s.Delegation.ConfigureAutoWake(leadID, policy)
 	return nil
 }
 

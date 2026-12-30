@@ -163,7 +163,7 @@ func TestWorkspaceBotSidebarVisibilityAndNavigation(t *testing.T) {
 	if !botOK || !autoOK {
 		t.Fatalf("expected Alva Bot and Automations nav rows: botOK=%v autoOK=%v", botOK, autoOK)
 	}
-	if botNav.Y != autoNav.Y || botNav.X + botNav.W > autoNav.X {
+	if botNav.Y != autoNav.Y || botNav.X+botNav.W > autoNav.X {
 		t.Fatalf("team and automation should be peer destinations: bot=%+v auto=%+v", botNav, autoNav)
 	}
 
@@ -329,21 +329,28 @@ func TestWorkspaceBotAutoWakeToggle(t *testing.T) {
 	if s.Delegation.State(lead.ID).Enabled {
 		t.Fatal("auto-wake should default to disabled")
 	}
-	if err := view.Click("启用自动唤醒"); err != nil {
-		t.Fatal(err)
-	}
-	settleBotPage(t, view, p, func() bool { return p.botState().overview.AutoWake.Enabled })
-	if !s.Delegation.State(lead.ID).Enabled {
-		t.Fatal("clicking 启用自动唤醒 did not enable Delegation auto-wake")
+	for _, tc := range []struct {
+		label               string
+		enabled, checksOnly bool
+	}{
+		{"仅成员提问", true, true}, {"提问和进度", true, false}, {"不自动唤醒", false, false},
+	} {
+		if err := view.Click("主控自动唤醒"); err != nil {
+			t.Fatal(err)
+		}
+		if err := view.Click(tc.label); err != nil {
+			t.Fatal(err)
+		}
+		settleBotPage(t, view, p, func() bool {
+			state := p.botState().overview.AutoWake
+			return state.Enabled == tc.enabled && state.ChecksOnly == tc.checksOnly
+		})
+		state := s.Delegation.State(lead.ID)
+		if state.Enabled != tc.enabled || state.ChecksOnly != tc.checksOnly || state.WakesUsed != 0 {
+			t.Fatalf("%s: %+v", tc.label, state)
+		}
 	}
 
-	if err := view.Click("启用自动唤醒"); err != nil {
-		t.Fatal(err)
-	}
-	settleBotPage(t, view, p, func() bool { return !p.botState().overview.AutoWake.Enabled })
-	if s.Delegation.State(lead.ID).Enabled {
-		t.Fatal("second click on 启用自动唤醒 did not disable Delegation auto-wake")
-	}
 }
 
 func TestWorkspaceBotStopAll(t *testing.T) {

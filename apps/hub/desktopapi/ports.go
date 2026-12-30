@@ -333,7 +333,7 @@ type Operations interface {
 	ComposerFileRecord(ctx context.Context, selection product.ComposerFileSelection) (hub.ComposerFile, error)
 	ComposerHomeCatalog(ctx context.Context, workspace string, query product.ComposerCatalogQuery) (product.ComposerCatalogPage, error)
 	ComposerHomeEntry(ctx context.Context, workspace string, entryID string) (product.ComposerEntryDetail, error)
-	ConfigureBotAutoWake(ctx context.Context, leadSessionID string, enabled bool, maxWakes int) error
+	ConfigureBotWakePolicy(ctx context.Context, leadSessionID string, policy product.AutoWakePolicy) error
 	ContextCompactionPending(sessionID string) bool
 	ContextCompactionSupported(detail hub.Detail) bool
 	ContinueCompanionGroup(ctx context.Context, owner string, id string, expected uint64, target *product.WaitTarget, approved bool) (hub.CompanionRound, error)

@@ -109,16 +109,18 @@ func (s *HubService) channelPendingInteractions(ctx context.Context, team hub.Te
 	return out, nil
 }
 
-// AutoWakePolicy configures opt-in automatic Lead wakeups when child Workers
-// settle or enter Waiting.
+// AutoWakePolicy configures opt-in lead wakeups. ChecksOnly keeps routine
+// outcomes and approval waits visible without starting a model turn.
 type AutoWakePolicy struct {
-	Enabled  bool `json:"enabled"`
-	MaxWakes int  `json:"max_wakes"`
+	Enabled    bool `json:"enabled"`
+	ChecksOnly bool `json:"checks_only,omitempty"`
+	MaxWakes   int  `json:"max_wakes"`
 }
 
 // AutoWakeState reports the current runtime auto-wake state for one Lead.
 type AutoWakeState struct {
 	Enabled    bool   `json:"enabled"`
+	ChecksOnly bool   `json:"checks_only,omitempty"`
 	MaxWakes   int    `json:"max_wakes"`
 	WakesUsed  int    `json:"wakes_used"`
 	Pending    bool   `json:"pending"`
@@ -199,6 +201,9 @@ func (d *DelegationSupervisor) ConfigureAutoWake(leadSessionID string, policy Au
 		entry = &leadWakeEntry{}
 		d.leads[leadSessionID] = entry
 	}
+	if policy.ChecksOnly {
+		entry.results = 0
+	}
 	entry.policy = policy
 	if !policy.Enabled {
 		entry.stopGen++
@@ -219,6 +224,7 @@ func (d *DelegationSupervisor) State(leadSessionID string) AutoWakeState {
 	}
 	return AutoWakeState{
 		Enabled:    entry.policy.Enabled,
+		ChecksOnly: entry.policy.ChecksOnly,
 		MaxWakes:   entry.policy.MaxWakes,
 		WakesUsed:  entry.wakesUsed,
 		Pending:    entry.pending(),
@@ -276,12 +282,13 @@ func (d *DelegationSupervisor) NotifyWorkerUpdate(leadSessionID, workerID, reaso
 		return
 	}
 	entry := d.leads[leadSessionID]
-	if !entry.eligible() {
+	check := strings.HasPrefix(reason, "check_in:")
+	if !entry.eligible() || (!check && entry.policy.ChecksOnly) {
 		d.mu.Unlock()
 		return
 	}
 	entry.revision++
-	if strings.HasPrefix(reason, "check_in:") {
+	if check {
 		entry.checks = entry.revision
 	} else {
 		entry.results = entry.revision
@@ -323,7 +330,7 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 	isLead := leadEntry != nil && leadEntry.policy.Enabled
 	enabledLeads := make([]string, 0, len(d.leads))
 	for lid, e := range d.leads {
-		if e.eligible() {
+		if e.eligible() && !e.policy.ChecksOnly {
 			enabledLeads = append(enabledLeads, lid)
 		}
 	}
@@ -464,7 +471,7 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results
 		return
 	}
 	entry := d.leads[leadSessionID]
-	if !entry.eligible() || entry.stopGen != generation || !entry.pending() {
+	if !entry.eligible() || entry.stopGen != generation || !entry.pending() || (!review && entry.policy.ChecksOnly) {
 		d.mu.Unlock()
 		return
 	}
@@ -488,32 +495,35 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if entry := d.leads[leadSessionID]; entry != nil {
-		if errors.Is(admitErr, hub.ErrSessionBusy) && entry.stopGen == claimedStopGen && !entry.suppressed {
-			if entry.wakesUsed > 0 {
-				entry.wakesUsed--
-			}
-			entry.checks = max(entry.checks, checks)
+	entry = d.leads[leadSessionID]
+	if entry == nil || entry.stopGen != claimedStopGen {
+		return
+	}
+	if entry.wakesUsed > 0 && (errors.Is(admitErr, hub.ErrSessionBusy) || errors.Is(admitErr, hub.ErrSessionNotRunning) || errors.Is(admitErr, context.Canceled)) {
+		entry.wakesUsed--
+	}
+	if errors.Is(admitErr, hub.ErrSessionBusy) && !entry.suppressed {
+		entry.checks = max(entry.checks, checks)
+		if !entry.policy.ChecksOnly {
 			entry.results = max(entry.results, results)
-		} else if errors.Is(admitErr, hub.ErrSessionNotRunning) || errors.Is(admitErr, context.Canceled) {
-			if entry.wakesUsed > 0 && entry.stopGen != claimedStopGen {
-				entry.wakesUsed--
-			}
-		} else if errors.Is(admitErr, hub.ErrCompanionDisabled) {
-			entry.suppressed = true
-			entry.checks, entry.results = 0, 0
 		}
+	} else if errors.Is(admitErr, hub.ErrCompanionDisabled) {
+		entry.suppressed = true
+		entry.checks, entry.results = 0, 0
 	}
 }
 
-func (d *DelegationSupervisor) admitLeadWakeTurn(ctx context.Context, leadSessionID string, claimedStopGen uint64, prompt string) error {
-	// Guard the claim-to-admission window so an explicit StopWithChildren that
-	// raced after slot claim prevents admitting a fresh Lead turn.
+// Recheck after an asynchronous binding lookup. The user can stop the lead
+// or restrict wakeups to questions while a result digest is in flight.
+func (d *DelegationSupervisor) mayAdmit(ctx context.Context, id string, gen uint64) bool {
 	d.mu.Lock()
-	entry := d.leads[leadSessionID]
-	stopped := d.closed || entry == nil || !entry.policy.Enabled || entry.suppressed || entry.stopGen != claimedStopGen
-	d.mu.Unlock()
-	if stopped {
+	defer d.mu.Unlock()
+	e := d.leads[id]
+	return !d.closed && e != nil && e.policy.Enabled && !e.suppressed && e.stopGen == gen && (!e.policy.ChecksOnly || isSplitReview(ctx))
+}
+
+func (d *DelegationSupervisor) admitLeadWakeTurn(ctx context.Context, leadSessionID string, claimedStopGen uint64, prompt string) error {
+	if !d.mayAdmit(ctx, leadSessionID, claimedStopGen) {
 		return context.Canceled
 	}
 	if d.service.Companions != nil {
@@ -522,11 +532,7 @@ func (d *DelegationSupervisor) admitLeadWakeTurn(ctx context.Context, leadSessio
 			if binding.GroupID != "" {
 				return hub.ErrCompanionDisabled
 			}
-			d.mu.Lock()
-			entry = d.leads[leadSessionID]
-			stopped = d.closed || entry == nil || !entry.policy.Enabled || entry.suppressed || entry.stopGen != claimedStopGen
-			d.mu.Unlock()
-			if stopped {
+			if !d.mayAdmit(ctx, leadSessionID, claimedStopGen) {
 				return context.Canceled
 			}
 			_, err = d.service.SubmitCompanion(ctx, binding.OwnerID, binding.CompanionID, prompt, true)
@@ -536,11 +542,7 @@ func (d *DelegationSupervisor) admitLeadWakeTurn(ctx context.Context, leadSessio
 			return err
 		}
 	}
-	d.mu.Lock()
-	entry = d.leads[leadSessionID]
-	stopped = d.closed || entry == nil || !entry.policy.Enabled || entry.suppressed || entry.stopGen != claimedStopGen
-	d.mu.Unlock()
-	if stopped {
+	if !d.mayAdmit(ctx, leadSessionID, claimedStopGen) {
 		return context.Canceled
 	}
 	if isSplitReview(ctx) {
