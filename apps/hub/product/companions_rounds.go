@@ -179,7 +179,7 @@ func (s *HubService) finishCompanionRound(ctx context.Context, r hub.CompanionRo
 	// Stop joins active executions, but a sibling may already be parked.
 	// Keep the round discoverable until its original checkpoints are resolved
 	// or explicitly abandoned. A failed read cannot certify a clean stop.
-	if status == "cancelled" {
+	if status == "cancelled" || status == "failed" {
 		cleanup := context.WithoutCancel(ctx)
 		if err := s.checkCompanionCheckpoints(cleanup, r); err != nil {
 			r.Status, r.Error = "interrupted", boundedProblem(err)
@@ -508,10 +508,16 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 				}
 				continue
 			case engine.Succeeded:
-				text, err := s.companionTurnText(ctx, c.SessionID, &r, turn.ActiveAttemptID)
+				// A rejected contribution cannot commit a provisional selection.
+				candidate := r
+				text, err := s.companionTurnText(ctx, c.SessionID, &candidate, turn.ActiveAttemptID)
+				if errors.Is(err, errNoCompanionContribution) {
+					return s.finishCompanionRound(ctx, r, "failed", err)
+				}
 				if err != nil {
 					return r, err
 				}
+				r = candidate
 				r.Status = "running"
 				r.Stage = "publishing"
 				r, err = s.saveCompanionProgress(ctx, r)

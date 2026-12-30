@@ -11,54 +11,66 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 )
 
-// The header is internal even if a specialist echoes it. Only the first
-// speaker can choose targets, and only alongside an actual contribution.
+var errNoCompanionContribution = errors.New("group member returned no publishable answer")
+
+// Reserved edge lines are private even when echoed. Repeated or conflicting
+// directives never authorize another execution. Quoted lines inside the body
+// (including inside code blocks) remain ordinary text.
+func splitRoutingLines(text, marker string, allowLast bool) (value, body string) {
+	lines := strings.Split(strings.TrimSpace(text), "\n")
+	count := 0
+	for len(lines) > 0 {
+		line := strings.TrimSpace(lines[0])
+		v, ok := strings.CutPrefix(line, marker)
+		if !ok && line != "" {
+			break
+		}
+		if ok {
+			value = strings.TrimSpace(v)
+			count++
+		}
+		lines = lines[1:]
+	}
+	if allowLast {
+		for len(lines) > 0 {
+			line := strings.TrimSpace(lines[len(lines)-1])
+			v, ok := strings.CutPrefix(line, marker)
+			if !ok && line != "" {
+				break
+			}
+			if ok {
+				value = strings.TrimSpace(v)
+				count++
+			}
+			lines = lines[:len(lines)-1]
+		}
+	}
+	if count == 0 {
+		return "", text
+	}
+	body = strings.Join(lines, "\n")
+	if count != 1 || body == "" {
+		return "", body
+	}
+	return value, body
+}
+
 func parseTriageDirective(text string) (targets []string, body string) {
-	trimmed := strings.TrimLeft(text, " \t\r\n")
-	line, rest, _ := strings.Cut(trimmed, "\n")
-	raw, ok := strings.CutPrefix(strings.TrimSpace(line), "ALVA_ROUTE=")
-	if !ok {
-		return nil, text
-	}
-	raw = strings.TrimSpace(raw)
-	body = strings.TrimLeft(rest, "\r\n")
-	if strings.TrimSpace(body) == "" {
-		return nil, text
-	}
-	if strings.EqualFold(raw, "NONE") || strings.EqualFold(raw, "SKIP") {
-		return nil, body
-	}
+	raw, body := splitRoutingLines(text, "ALVA_ROUTE=", false)
 	for _, part := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == '，' || c == '、' }) {
-		if tok := strings.TrimSpace(part); tok != "" {
+		tok := strings.TrimSpace(part)
+		if strings.EqualFold(tok, "NONE") || strings.EqualFold(tok, "SKIP") {
+			return nil, body
+		}
+		if tok != "" {
 			targets = append(targets, tok)
 		}
 	}
 	return targets, body
 }
 
-// parseHandoffDirective extracts an optional "ALVA_HANDOFF=<member>" directive
-// from either the first or last non-empty line of a reply.
 func parseHandoffDirective(text string) (target string, body string) {
-	trimmed := strings.TrimSpace(text)
-	if trimmed == "" {
-		return "", text
-	}
-	lines := strings.Split(trimmed, "\n")
-	if val, ok := strings.CutPrefix(strings.TrimSpace(lines[0]), "ALVA_HANDOFF="); ok {
-		rest := strings.TrimSpace(strings.Join(lines[1:], "\n"))
-		if rest != "" {
-			return strings.TrimSpace(val), rest
-		}
-	}
-	if len(lines) > 1 {
-		if val, ok := strings.CutPrefix(strings.TrimSpace(lines[len(lines)-1]), "ALVA_HANDOFF="); ok {
-			rest := strings.TrimSpace(strings.Join(lines[:len(lines)-1], "\n"))
-			if rest != "" {
-				return strings.TrimSpace(val), rest
-			}
-		}
-	}
-	return "", text
+	return splitRoutingLines(text, "ALVA_HANDOFF=", true)
 }
 
 // parseRefineVerdict inspects a reviewer reply for an explicit Verdict line.
@@ -219,11 +231,15 @@ func (s *HubService) applyRoundPublishDirectives(ctx context.Context, r *hub.Com
 	// public text for recovery without applying any side effect twice.
 	var targets []string
 	var targetTok string
+	original := text
 	switch mode {
 	case hub.CompanionContextTriage:
 		targets, text = parseTriageDirective(text)
 	case hub.CompanionContextHandoff:
 		targetTok, text = parseHandoffDirective(text)
+	}
+	if original != text && strings.TrimSpace(text) == "" {
+		return "", errNoCompanionContribution
 	}
 	if r.Stage == "publishing" {
 		return text, nil

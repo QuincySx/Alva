@@ -672,17 +672,35 @@ func (s *HubService) companionReplyText(ctx context.Context, entries []hub.Histo
 	var choice, final string
 	for i, key := range order {
 		part := messages[key]
+		isFinal := i == len(order)-1 && i >= afterTools && key == choiceKey
 		if r.ContextMode == hub.CompanionContextAuto && r.NextMember == 0 && max(len(r.Members), len(r.Roster)) > 1 {
 			value, body := splitAutoHeader(part)
-			part = body
-			if i == len(order)-1 && i >= afterTools && key == choiceKey {
+			if isFinal {
+				if strings.TrimSpace(part) != "" && (body == "" || strings.HasPrefix(strings.TrimSpace(body), "ALVA_MODE=")) {
+					return "", errNoCompanionContribution
+				}
 				choice = value
+			}
+			part = body
+		}
+		if !isFinal {
+			switch r.EffectiveContextMode() {
+			case hub.CompanionContextRefine:
+				// Subsequent reviewers consume the saved contribution. Keep an
+				// interim verdict only in its original session, never in the vote.
+				if r.NextMember != r.RevisionCycle*r.BaseMembers {
+					continue
+				}
+			case hub.CompanionContextTriage:
+				_, part = parseTriageDirective(part)
+			case hub.CompanionContextHandoff:
+				_, part = parseHandoffDirective(part)
 			}
 		}
 		if text.Len()+len(part) > 32<<10 {
 			return "", errors.New("group reply exceeds bounded message budget; original member history remains available")
 		}
-		if i == len(order)-1 && i >= afterTools && key == choiceKey {
+		if isFinal {
 			final = part
 		} else {
 			text.WriteString(part)
@@ -698,6 +716,9 @@ func (s *HubService) companionReplyText(ctx context.Context, entries []hub.Histo
 		return "", err
 	}
 	text.WriteString(final)
+	if strings.TrimSpace(text.String()) == "" {
+		return "", errNoCompanionContribution
+	}
 	return text.String(), nil
 }
 
