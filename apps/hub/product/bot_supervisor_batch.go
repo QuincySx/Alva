@@ -66,6 +66,58 @@ func (h *botSplitChat) reportProgress(team, supervisorTask, task string) {
 	}
 }
 
+// Only the first model call of a checkpoint can hold its supervisor
+// past an idle timeout. Track actual invocation lifetime, not attempts to
+// schedule a model, retries, or time spent waiting for user consent.
+func (w *workerReview) WrapModel(ctx context.Context, rt abi.RuntimeContext, req abi.ModelRequest, emit func(wire.StreamChunk) error, next abi.ModelFunc) (err error) {
+	w.mu.Lock()
+	first := w.startReported && !w.firstRequestSeen && w.checkpoint && w.blocked == nil && rt.InvocationSessionID == w.native && ctx.Err() == nil
+	if first {
+		w.firstRequestSeen = true
+	}
+	w.mu.Unlock()
+	if first {
+		if finish := w.split.beginFirstRequest(w.team, w.assignment.SupervisorTaskID, w.assignment.TaskID); finish != nil {
+			defer func() { finish(err == nil && ctx.Err() == nil) }()
+		}
+	}
+	return next(ctx, rt, req, emit)
+}
+
+func (h *botSplitChat) beginFirstRequest(team, supervisorTask, task string) func(bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for key, r := range h.rooms {
+		if key.team != team || r.supervisorTask != supervisorTask || r.failedReports[task] || r.firstRequests[task] {
+			continue
+		}
+		if r.collecting != nil && (r.collecting.settled[task] || !time.Now().Before(r.collecting.deadline)) {
+			continue
+		}
+		if r.firstRequests == nil {
+			r.firstRequests = make(map[string]bool)
+		}
+		r.firstRequests[task] = true
+		return func(success bool) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			delete(r.firstRequests, task)
+			if h.closed || h.rooms[key] != r || r.supervisorTask != supervisorTask {
+				return
+			}
+			if window := r.collecting; success && window != nil && !r.failedReports[task] && !window.settled[task] {
+				window.deadline = time.Now().Add(window.idle)
+				if window.deadline.After(window.limit) {
+					window.deadline = window.limit
+				}
+			}
+			close(r.changed)
+			r.changed = make(chan struct{})
+		}
+	}
+	return nil
+}
+
 // Retain only task IDs while a fixed batch is live. The manager may be
 // guiding a sibling when a worker ends, so a pulse alone is insufficient.
 func (h *botSplitChat) watchReports(key reviewTeam, task string) {

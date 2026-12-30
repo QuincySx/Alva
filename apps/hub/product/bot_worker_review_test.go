@@ -7,6 +7,29 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+func TestBotWorkerCheckInRejectsAddressBeforeApproval(t *testing.T) {
+	w := &workerReview{checkpoint: true}
+	tool := &TeamTool{workerTeam: "team", step: w}
+	for _, raw := range []string{
+		`{"action":"check_in","body":"sample","to_worker_id":"x"}`,
+		`{"action":"check_in","body":"sample","task_id":"task-x"}`,
+	} {
+		call := wire.ToolCall{ID: "sample", Name: "hub_team", Arguments: []byte(raw)}
+		res, err := w.PrepareTool(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
+		if err != nil || res.Result == nil || !res.Result.IsError || res.Result.Content[0].Text != invalidReviewRoute {
+			t.Fatalf("invalid recipient reached approval: %+v %v", res, err)
+		}
+		if w.BeforeTool(t.Context(), abi.ToolExecutionContext{ActualTool: tool}, call) == nil {
+			t.Fatal("allowed transformed routing fields")
+		}
+	}
+	call := wire.ToolCall{ID: "sample2", Name: "hub_team", Arguments: []byte(`{"action":"check_in","body":"sample"}`)}
+	res, err := w.PrepareTool(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
+	if err != nil || res.Result != nil || !w.checkpoint || w.blocked != nil {
+		t.Fatalf("correction blocked or bypassed review: %+v %v", res, err)
+	}
+}
+
 func TestBotWorkerReviewAtomicDecision(t *testing.T) {
 	ctx := t.Context()
 	rt := abi.RuntimeContext{InvocationSessionID: "session"}

@@ -21,6 +21,7 @@ type workerReview struct {
 	checkpoint               bool
 	checkpointComplete       bool
 	startReported            bool
+	firstRequestSeen         bool
 	assignment               hub.WorkerReview
 	batch                    *supervisorBatch
 	requireCheck             bool
@@ -164,12 +165,21 @@ func (w *workerReview) redundantCheck(call wire.ToolCall) bool {
 
 const mismatchBrief = "Brief not sent. Return only the sample matching the assigned brief_pattern in check_in body. Omit commentary and raw data."
 
-func (w *workerReview) invalidBrief(call wire.ToolCall) bool {
-	if call.Name != "hub_team" || w.assignment.Focus == "" {
-		return false
+func (w *workerReview) briefProblem(call wire.ToolCall) string {
+	if call.Name != "hub_team" {
+		return ""
 	}
-	var a struct{ Action, Body string }
-	return json.Unmarshal(call.Arguments, &a) == nil && a.Action == "check_in" && !w.assignment.Accepts(a.Body)
+	var a teamArgs
+	if json.Unmarshal(call.Arguments, &a) != nil || a.Action != "check_in" {
+		return ""
+	}
+	if a.invalidReviewRoute() {
+		return invalidReviewRoute
+	}
+	if !w.assignment.Accepts(a.Body) {
+		return mismatchBrief
+	}
+	return ""
 }
 
 // A mandatory checkpoint permits gathering evidence. Withhold mutations
@@ -184,7 +194,7 @@ func (w *workerReview) PrepareTool(_ context.Context, pc abi.ToolPreparationCont
 	if w.assignment.Supervise && call.Name != "hub_team" {
 		return abi.ToolPreparation{}, errors.New("主管任务仅可使用团队通信")
 	}
-	var reason string
+	reason := w.briefProblem(call)
 	switch {
 	case w.redundantCheck(call):
 		w.invalidSamples++
@@ -192,12 +202,11 @@ func (w *workerReview) PrepareTool(_ context.Context, pc abi.ToolPreparationCont
 			w.blocked = errors.New("主管已完成核对，成员仍重复送审，已停止任务")
 		}
 		return rejectedGuidance(call.ID, alreadyReviewed), nil
-	case w.invalidBrief(call):
+	case reason != "":
 		w.invalidSamples++
 		if w.invalidSamples >= 3 {
 			w.blocked = errors.New("连续三次简报格式不符，已停止任务。请核对样张要求")
 		}
-		reason = mismatchBrief
 	case w.checkpoint && !canGatherEvidence(pc.ActualTool, call):
 		reason = "Not executed. Submit the assigned checkpoint via hub_team check_in alone. After guidance, propose the corrected action separately."
 	default:
@@ -233,8 +242,8 @@ func (w *workerReview) BeforeTool(_ context.Context, e abi.ToolExecutionContext,
 	if w.redundantCheck(call) {
 		return errors.New(alreadyReviewed)
 	}
-	if w.invalidBrief(call) {
-		return errors.New(mismatchBrief)
+	if reason := w.briefProblem(call); reason != "" {
+		return errors.New(reason)
 	}
 	if w.checkpoint && !canGatherEvidence(e.ActualTool, call) {
 		return errors.New("必须先由主控核对，未执行修改")

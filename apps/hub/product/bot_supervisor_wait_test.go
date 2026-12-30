@@ -308,3 +308,102 @@ func TestBotSupervisorLateFirstRequest(t *testing.T) {
 		})
 	}
 }
+
+func TestBotSupervisorInFlightFirstRequest(t *testing.T) {
+	for _, mode := range []string{"slow", "sibling", "explicit", "cancel", "limit", "retry", "wrong-team", "failed"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var chat botSplitChat
+				defer chat.close()
+				key := reviewTeam{lead: "ceo", team: "team", supervisor: "cto", execution: "mgr"}
+				chat.watchReports(key, "manager")
+				w := workerReview{team: "team", session: "dev", execution: "run", native: "native", split: &chat, checkpoint: true, assignment: hub.WorkerReview{TaskID: "task", SupervisorTaskID: "manager"}}
+				if mode == "wrong-team" {
+					w.team = "elsewhere"
+				}
+				rt := abi.RuntimeContext{InvocationSessionID: "native"}
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				done := make(chan error, 1)
+				wait := func() {
+					expected := 1
+					if mode == "explicit" {
+						expected = 0
+					}
+					go func() { _, e := chat.awaitReview(ctx, key, 20*time.Second, expected, nil); done <- e }()
+					synctest.Wait()
+				}
+				if mode != "sibling" {
+					wait()
+				}
+				if err := w.BeforeModel(ctx, rt, &abi.ModelRequest{}); err != nil {
+					t.Fatal(err)
+				}
+				run := func(d time.Duration) error {
+					return w.WrapModel(ctx, rt, abi.ModelRequest{}, nil, func(context.Context, abi.RuntimeContext, abi.ModelRequest, func(wire.StreamChunk) error) error {
+						select {
+						case <-time.After(d):
+							return nil
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					})
+				}
+				if mode == "retry" {
+					if err := run(time.Second); err != nil {
+						t.Fatal(err)
+					}
+				}
+				finished := make(chan struct{})
+				go func() { defer close(finished); _ = run(43 * time.Second) }()
+				defer func() { cancel(); <-finished; synctest.Wait() }()
+				synctest.Wait()
+				if mode == "sibling" {
+					wait()
+				}
+				time.Sleep(23 * time.Second)
+				synctest.Wait()
+				if mode == "retry" || mode == "explicit" || mode == "wrong-team" {
+					select {
+					case <-done:
+					default:
+						t.Fatal("extended unrelated or repeated request")
+					}
+					return
+				}
+				select {
+				case err := <-done:
+					t.Fatal("stopped during first inference", err)
+				default:
+				}
+				switch mode {
+				case "cancel":
+					cancel()
+				case "failed":
+					chat.reportFailed("team", "manager", "task")
+				case "limit":
+					time.Sleep(38 * time.Second)
+				default:
+					time.Sleep(21 * time.Second)
+					synctest.Wait()
+					select {
+					case <-done:
+						t.Fatal("no time for the first brief")
+					default:
+					}
+					owner := reviewOwner{key, "dev", w.session, "task", "turn", "run"}
+					go func() { _, _ = chat.checkIn(ctx, owner, "dev", "brief", time.Second, nil) }()
+				}
+				synctest.Wait()
+				select {
+				case e := <-done:
+					if mode == "cancel" && !errors.Is(e, context.Canceled) || mode == "failed" && !errors.Is(e, errMissingReport) || mode != "cancel" && mode != "failed" && e != nil {
+						t.Fatal(e)
+					}
+				default:
+					t.Fatal("supervisor still waiting")
+				}
+			})
+		})
+	}
+}

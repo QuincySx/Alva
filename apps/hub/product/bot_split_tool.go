@@ -11,7 +11,7 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
-const invalidGuide = "Nothing sent. Provide all fields together: " + guideShape + ". Choose proceed, revise, resubmit, clarify or escalate."
+const invalidGuide = "Nothing sent. Provide all fields together: " + guideShape + ". Choose proceed, revise, resubmit, clarify or escalate. " + guideFields
 
 func (t *TeamTool) closedReview() error {
 	// A dedicated wake cannot retarget a late approval to a different
@@ -20,6 +20,12 @@ func (t *TeamTool) closedReview() error {
 		return errStaleReview
 	}
 	return reviewProblem(errStaleReview.Error())
+}
+
+const invalidReviewRoute = "omit recipient, sender and task IDs for a split chat"
+
+func (a teamArgs) invalidReviewRoute() bool {
+	return a.FromWorkerID != "" || a.ToWorkerID != "" || a.Action != "request_check" && a.Action != "guide" && (a.WorkerID != "" || a.TaskID != "")
 }
 
 // Invalid or expired guidance should never ask the user to approve an
@@ -71,8 +77,8 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 	if key.lead == "" || key.team == "" || ch.Team.Status != "active" || (a.TeamID != "" && a.TeamID != key.team) {
 		return zero, "", reviewProblem("this split chat requires the current active team")
 	}
-	if a.FromWorkerID != "" || a.ToWorkerID != "" || a.Action != "request_check" && a.Action != "guide" && (a.WorkerID != "" || a.TaskID != "") {
-		return zero, "", reviewProblem("omit recipient, sender and task IDs for a split chat")
+	if a.invalidReviewRoute() {
+		return zero, "", reviewProblem(invalidReviewRoute)
 	}
 	var worker string
 	var expected reviewOwner

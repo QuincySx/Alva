@@ -1,6 +1,7 @@
 package product
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -9,12 +10,77 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+func TestTeamDispatchKeepsInputsWithTheirRecipient(t *testing.T) {
+	f := newChannelFixture(t)
+	ctx := t.Context()
+	lead := f.actor(t, hub.Worker{})
+	c, err := f.s.AddWorker(ctx, f.lead.ID, f.team, "审核", f.s.DefaultTarget, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead.call(t, map[string]any{
+		"action": "enqueue_review", "team_id": f.team, "worker_id": c.ID,
+		"scope": "核对版本", "inputs": "审核规则",
+		"reports": []map[string]any{
+			{"worker_id": f.a.ID, "scope": "价格表", "inputs": "新单价=21", "checkpoint": "单价"},
+			{"worker_id": f.b.ID, "scope": "阈值表", "inputs": "阈值=74", "checkpoint": "阈值"},
+		},
+	}, true)
+	for id, want := range map[string]string{c.ID: "审核规则", f.a.ID: "新单价=21", f.b.ID: "阈值=74"} {
+		page, err := f.s.Teams.WorkerTasks(ctx, f.lead.ID, f.team, id, 0, 2)
+		if err != nil || len(page.Tasks) != 1 {
+			t.Fatalf("expected one queued task: %+v %v", page, err)
+		}
+		task := page.Tasks[0]
+		for _, fact := range []string{"审核规则", "新单价=21", "阈值=74"} {
+			if strings.Contains(task.Scope, fact) != (fact == want) || strings.Contains(task.Checkpoint, fact) {
+				t.Fatalf("wrong data for %s: %+v", id, task)
+			}
+		}
+	}
+}
+
+func TestTeamDispatchScopeAndSchema(t *testing.T) {
+	tool := &TeamTool{}
+	if !json.Valid(tool.ParametersSchema()) || strings.Count(string(tool.ParametersSchema()), `"inputs"`) != 2 {
+		t.Fatal("dispatch schema must expose both task and report inputs")
+	}
+	for _, inputs := range []string{"", "有效单价=21\n版本 \"B\""} {
+		raw, err := json.Marshal(map[string]string{"action": "enqueue", "scope": "核价", "inputs": inputs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		args, err := parseTeamArgs(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		job, err := args.assignment()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if inputs == "" {
+			if job.Scope != "核价" {
+				t.Fatal(job.Scope)
+			}
+			continue
+		}
+		if !strings.HasPrefix(job.Scope, "核价\n") || strings.Count(job.Scope, "\n") != 1 || !strings.HasSuffix(job.Scope, `"有效单价=21\n版本 \"B\""`) || job.RequiresReview() || len(job.Claims) != 0 {
+			t.Fatal(job)
+		}
+	}
+}
+
 // The SDK may ask about an effect before TeamTool.Execute. Do not ask a
 // person to approve an impossible assignment just to teach the model how
 // to reference a supervisor. Valid calls still need ordinary consent.
 func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 	tool := &TeamTool{}
 	for _, tc := range []struct{ args, want string }{
+		{`{"action":"resume","team_id":"t","worker_id":"w","inputs":"rule"}`, "inputs"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":" ","inputs":"rule"}`, "scope"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"work","inputs":"` + strings.Repeat("值", 700) + `"}`, "inputs"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"` + strings.Repeat("x", 16380) + `","inputs":"rule"}`, "scope"},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[{"worker_id":"w","scope":"","inputs":"rule","checkpoint":"one"}]}`, "scope"},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervise":true,"review_count":1,"checkpoint":"review this"}`, "omit claims"},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervise":true,"claims":[{"path":"."}]}`, "omit claims"},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervisor_task_id":"task-m"}`, "worker checkpoint"},
@@ -53,7 +119,7 @@ func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 				t.Errorf("short-circuited valid call %s", tc.args)
 			}
 		} else if a == nil || !a.IsError || a.CallID != call.ID || len(a.Content) != 1 || !strings.Contains(a.Content[0].Text, tc.want) {
-			t.Errorf("invalid assignment passed to approval, expected %q for %s", tc.want, tc.args)
+			t.Errorf("invalid assignment passed to approval, expected %q for %.240s", tc.want, tc.args)
 		}
 	}
 }
@@ -67,6 +133,7 @@ func TestBotIncompleteGuideBeforeConsent(t *testing.T) {
 	tool := f.actor(t, hub.Worker{}).tool
 	for _, args := range []string{
 		`{"action":"guide","body":"ready"}`,
+		`{"action":"guide","body":"D=70","timeout_ms":0}`,
 		`{"action":"guide","check_id":"q","body":"ready"}`,
 		`{"action":"guide","decision":"proceed","body":"ready"}`,
 		`{"action":"guide","check_id":"q","decision":"fixed","body":"ready"}`,
@@ -78,7 +145,7 @@ func TestBotIncompleteGuideBeforeConsent(t *testing.T) {
 			t.Fatalf("unexpected approval for %s: %+v %v", args, prep.Result, err)
 		}
 		msg := prep.Result.Content[0].Text
-		for _, want := range []string{`"check_id"`, `"decision"`, `"body"`, "proceed", "revise"} {
+		for _, want := range []string{`"check_id"`, `"decision"`, `"body"`, "proceed", "revise", "Omit worker_id, task_id and timeout_ms"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("%s: incomplete correction %s", args, msg)
 				break
