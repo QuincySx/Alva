@@ -28,6 +28,8 @@ type splitChatDraftKey struct{ owner, tab, session, newBot string }
 type splitChatDraft struct{ prompt, target, problem string }
 type workspaceSplitChatState struct {
 	binding          product.SplitChatTarget
+	thread           *workerThreadView
+	workerHistory    bool
 	newBot           string
 	approved         bool
 	ownerID          string
@@ -126,6 +128,7 @@ func (p *NativePage) bindWorkspaceSplitChatPanel() workspacePanel {
 
 func (p *NativePage) stopSplitChatObserver() {
 	v := &p.splitChat
+	v.thread.stop()
 	v.epoch++
 	if v.cancel != nil {
 		v.cancel()
@@ -418,7 +421,7 @@ func (p *NativePage) finishSplitChatSend(key splitChatDraftKey, prompt, createdI
 
 func (p *NativePage) stopSplitChatExecution() {
 	v := &p.splitChat
-	if v.sessionID == "" || v.stopping || p.api().Workspace() == nil {
+	if v.sessionID == "" || v.stopping || p.api().Workspace() == nil || v.binding.WorkerID != "" {
 		return
 	}
 	id := v.sessionID
@@ -473,6 +476,9 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 			if v.binding.Profile.ID != "" {
 				headerLabel = v.binding.Profile.Name
 			}
+			if v.thread != nil {
+				headerLabel = v.thread.name
+			}
 			switcher := ui.ButtonBase(c.Key("split-chat-switcher")).Label("Switch split chat session").
 				MinWidth(0).Shrink(1).Padding(4, 8).Radius(6).Gap(6).AlignItems(ui.Center).TextColor(t.Text).
 				Disabled(v.sending).
@@ -512,16 +518,22 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 				kit.Icon(c, kiticon.ChevronDown, kit.IconProps{Small: true, Tone: kit.ToneSecondary})
 			})
 			ui.Spacer(c)
-			if waiting {
+			if v.thread == nil && waiting {
 				kit.Badge(c, "待处理", kit.BadgeProps{Tone: kit.BadgeWarning, Key: "split-status"})
-			} else if running {
+			} else if v.thread == nil && running {
 				kit.Badge(c, "运行中", kit.BadgeProps{Tone: kit.BadgeAccent, Key: "split-status"})
-			} else if v.sessionID != "" && v.detailLoaded && v.detail.Session.Status == engine.Failed {
+			} else if v.thread == nil && v.sessionID != "" && v.detailLoaded && v.detail.Session.Status == engine.Failed {
 				kit.Badge(c, "失败", kit.BadgeProps{Tone: kit.BadgeDanger, Key: "split-status"})
 			}
 			if v.sessionID != "" {
 				workspaceIconAction(c, "split-chat-refresh", "Refresh split chat", "refresh-cw").
-					Tooltip("刷新").Disabled(v.loading || v.polling).OnClick(p.pollSplitChat)
+					Tooltip("刷新").Disabled(v.loading || v.polling).OnClick(func() {
+					if v.thread != nil && !v.workerHistory {
+						p.readWorkerThread(v.thread, 0, 0)
+						return
+					}
+					p.pollSplitChat()
+				})
 				if v.sessionID != p.selected {
 					workspaceIconAction(c, "split-chat-promote", "Open split chat in main pane", "maximize").
 						Tooltip("在主窗口打开").Disabled(p.busy).OnClick(func() {
@@ -535,6 +547,13 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 			}
 		})
 
+		if v.thread != nil {
+			p.buildWorkerThreadHeader(c, v.thread, nil)
+			if !v.workerHistory {
+				p.buildWorkerThread(c, v.thread, false)
+				return
+			}
+		}
 		// Body: empty session chooser or bounded transcript.
 		if v.sessionID == "" && v.newBot != "" {
 			p.buildSplitBotStart(c)
@@ -555,7 +574,7 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 		}
 
 		// Waiting banner (actionable jump to handle approval/wait cleanly).
-		if waiting {
+		if waiting && v.thread == nil {
 			ui.Row(c.Key("split-chat-wait-banner")).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).
 				Background(theme.UI(pl.WarningBg)).Children(func() {
 				kit.Text(c, "此会话正在等待处理", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneWarning, Strong: true}).Grow(1)

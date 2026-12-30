@@ -63,6 +63,7 @@ type workspacePrimarySetupState struct {
 }
 
 type workspacePrivatePanelState struct {
+	thread    *workerThreadView
 	open      bool
 	tab       string // "workers" | "attention"
 	loading   bool
@@ -78,11 +79,17 @@ func (s *workspacePrivatePanelState) ensureDefaults() {
 	}
 }
 
+func (s *workspacePrivatePanelState) closeThread() {
+	s.thread.stop()
+	s.thread = nil
+}
+
 func (s *workspacePrivatePanelState) bindProfile(profileID string) {
 	s.ensureDefaults()
 	if s.profileID == profileID {
 		return
 	}
+	s.closeThread()
 	s.profileID = profileID
 	s.loading = false
 	s.attention = hub.AttentionSnapshot{}
@@ -235,6 +242,9 @@ func (p *NativePage) toggleWorkspacePrivatePanel() {
 	v := &p.companions
 	v.privatePanel.ensureDefaults()
 	v.privatePanel.open = !v.privatePanel.open
+	if !v.privatePanel.open {
+		v.privatePanel.closeThread()
+	}
 	if v.privatePanel.open && v.kind == "profile" && v.profile.ID != "" {
 		p.loadWorkspacePrivatePanel()
 	}
@@ -247,6 +257,13 @@ func (p *NativePage) loadWorkspacePrivatePanel() {
 	}
 	ps := &v.privatePanel
 	ps.bindProfile(v.profile.ID)
+	if ps.thread != nil {
+		if ps.thread.addr.lead == p.botLeadSessionID() {
+			p.readWorkerThread(ps.thread, 0, 0)
+			return
+		}
+		ps.closeThread()
+	}
 
 	if p.api().Teams() != nil {
 		p.reloadWorkspaceBot()
@@ -593,7 +610,11 @@ func (p *NativePage) buildWorkspacePrivateRightPanel(c *ui.Context) {
 	overview := p.visibleBotOverview()
 
 	ui.Box(c.Key("private-panel-divider")).Width(1).FillHeight().Background(t.Border.Alpha(.6))
-	ui.Column(c.Key("private-right-panel")).Label("Bot activity right panel").Width(groupRightPanelWidth).Shrink(0).FillHeight().Gap(0).Children(func() {
+	panel := ui.Column(c.Key("private-right-panel")).Label("Bot activity right panel").Width(groupRightPanelWidth).Shrink(0).FillHeight().Gap(0)
+	if width, _ := c.Size(); p.companionDetailWidth(width) < groupRightPanelWidth+268 {
+		panel.Grow(1).Shrink(1).MinWidth(0)
+	}
+	panel.Children(func() {
 		// Top tabs: 协作 / 待办 + Refresh + Close.
 		ui.Row(c.Key("private-panel-header")).FillWidth().Height(64).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 			if p.api().Teams() != nil {
@@ -618,7 +639,7 @@ func (p *NativePage) buildWorkspacePrivateRightPanel(c *ui.Context) {
 			kit.IconButton(c, kiticon.Close, "Close bot activity panel", kit.IconButtonProps{
 				Key:     "private-panel-close",
 				Tooltip: "收起面板",
-				OnClick: func() { ps.open = false },
+				OnClick: func() { p.toggleWorkspacePrivatePanel() },
 			}).AlignSelf(ui.Center)
 		})
 		ui.Box(c.Key("private-panel-header-line")).Height(1).FillWidth().Background(t.Border.Alpha(.6))
@@ -629,6 +650,11 @@ func (p *NativePage) buildWorkspacePrivateRightPanel(c *ui.Context) {
 			})
 		}
 
+		if thread := ps.thread; thread != nil && ps.tab == privatePanelTabWorkers && thread.addr.lead == p.botLeadSessionID() {
+			p.buildWorkerThreadHeader(c, thread, ps.closeThread)
+			p.buildWorkerThread(c, thread, true)
+			return
+		}
 		ui.Scroll(c.Key("private-panel-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c.Key("private-panel-body")).FillWidth().Padding(12).Gap(10).Children(func() {
 				if ps.tab == privatePanelTabTodos && p.api().Attention() != nil {
@@ -649,8 +675,10 @@ func (p *NativePage) buildPrivatePanelTabButton(c *ui.Context, tab, label string
 	selected := ps.tab == tab
 	btn := ui.ButtonBase(c.Key("private-panel-tab-"+tab)).Label(label).Height(theme.ControlHeight).Padding(0, 8).Gap(6).
 		Radius(theme.RadiusCtrl).AlignItems(ui.Center).Selected(selected).OnClick(func() {
+		ps.closeThread()
 		ps.tab = tab
 		ps.problem = ""
+		p.loadWorkspacePrivatePanel()
 	})
 	if selected {
 		btn.Background(workspacePalette(c).selection)
@@ -661,13 +689,13 @@ func (p *NativePage) buildPrivatePanelTabButton(c *ui.Context, tab, label string
 		tone := kit.ToneSecondary
 		textColor := t.TextMuted
 		if selected {
-			tone = 0
+			tone = kit.ToneAccent
 			textColor = t.Text
 		}
 		kit.Icon(c, icon, kit.IconProps{Small: true, Tone: tone})
 		ui.Text(c, label).FontSize(theme.FontSizeBody).FontWeight(theme.FontWeightStrong).TextColor(textColor).SingleLine()
 		if count > 0 {
-			kit.Badge(c, fmt.Sprintf("%d", count), kit.BadgeProps{Tone: badgeTone, Key: "pb-" + tab})
+			kit.Badge(c, fmt.Sprintf("%d", count), kit.BadgeProps{Tone: badgeTone, Key: "pb-" + tab}).AlignSelf(ui.Center)
 		}
 	})
 }
@@ -737,7 +765,7 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 		ui.Column(c.Key("pw-card-" + w.ID)).FillWidth().Padding(10).Gap(6).Radius(theme.RadiusCard).
 			Background(theme.UI(pl.Subtle)).Children(func() {
 			ui.Row(c.Key("pw-head-" + w.ID)).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-				kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "st-" + w.ID})
+				kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "st-" + w.ID}).AlignSelf(ui.Center)
 				ui.Text(c, w.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(w.Name)
 				if w.EngineID != "" {
 					kit.Text(c, w.EngineID, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true})
@@ -749,7 +777,15 @@ func (p *NativePage) buildPrivatePanelWorkersTab(c *ui.Context) {
 			if w.Error != "" {
 				ui.Text(c, w.Error).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap().FillWidth()
 			}
-			ui.Row(c.Key("pw-act-" + w.ID)).FillWidth().Justify(ui.End).Children(func() {
+			ui.Row(c.Key("pw-act-" + w.ID)).FillWidth().Gap(6).Justify(ui.End).Children(func() {
+				kit.Button(c, "消息", kit.ButtonProps{Key: "pw-mail-" + w.ID, Kind: kit.Ghost, Icon: kiticon.Chat, Disabled: w.SessionID == "" || overview.TeamID == "", OnClick: func() {
+					if p.botLeadSessionID() != overview.LeadSessionID {
+						return
+					}
+					ps := &p.companions.privatePanel
+					ps.closeThread()
+					ps.thread = p.newWorkerThread(overview.LeadSessionID, overview.TeamID, w.ID, w.SessionID, w.Name)
+				}}).Label("Message worker " + w.Name).Tooltip("查看往来消息并留言")
 				kit.Button(c, "查看过程", kit.ButtonProps{
 					Key:      "pw-open-" + w.ID,
 					Kind:     kit.Secondary,

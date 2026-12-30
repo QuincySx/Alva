@@ -419,6 +419,11 @@ func (p *NativePage) buildTeamWorker(c *ui.Context, selected hub.Worker) {
 				kit.Badge(c, "执行中", kit.BadgeProps{Tone: kit.BadgeAccent})
 			}
 			ui.Spacer(c)
+			if p.selected == p.team.Team.LeadSessionID {
+				kit.Button(c, "消息", kit.ButtonProps{Key: "worker-monitor", Kind: kit.Secondary, Icon: icon.Chat, Disabled: p.paneBusy || selected.SessionID == "", OnClick: func() {
+					p.openSessionInSplitChat(hub.Session{ID: selected.SessionID, Title: selected.Name})
+				}}).Label("Monitor worker in split chat").Tooltip("分屏查看消息和进度")
+			}
 			workspaceControlButton(c, "worker-history", "成员会话", "ghost").Label("Focus Worker history").OnClick(func() { p.selectSession(selected.SessionID) })
 		})
 		if status.Error != "" {

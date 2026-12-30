@@ -40,6 +40,7 @@ func (p *NativePage) detachSplitChat() {
 	p.stopSplitChatObserver()
 	v.ownerID, v.tabID, v.sessionID, v.liveID = "", "", "", ""
 	v.approved, v.newBot, v.binding = false, "", product.SplitChatTarget{}
+	v.thread, v.workerHistory = nil, false
 	v.prompt, v.targetKey, v.problem, v.readProblem = "", "", "", ""
 	v.detail, v.detailLoaded = hub.Detail{}, false
 	v.window, v.blocks, v.rawRows = nil, nil, nil
@@ -61,6 +62,10 @@ func (p *NativePage) loadSplitChatTab(tab *hub.WorkspaceTab) {
 		return
 	}
 	target := splitChatSessionFromURI(tab.URI)
+	if v.tabID == tab.ID && v.ownerID == p.selected && v.sessionID == target && v.thread != nil && !v.workerHistory {
+		p.pollWorkerThread(v.thread)
+		return
+	}
 	if v.tabID == tab.ID && v.ownerID == p.selected && v.sessionID == target && v.detailLoaded && v.window != nil {
 		p.refreshSplitChat(false)
 		return
@@ -87,7 +92,16 @@ func (p *NativePage) selectSplitChatSession(tab *hub.WorkspaceTab, id, title str
 
 func (p *NativePage) tickSplitChatTab(tab *hub.WorkspaceTab) {
 	v := &p.splitChat
-	if tab == nil || tab.ID != v.tabID || v.ownerID != p.selected || v.sessionID == "" || v.loading || v.polling || v.sending || v.stopping || !v.detailLoaded {
+	if tab == nil || tab.ID != v.tabID || v.ownerID != p.selected || v.sessionID == "" {
+		return
+	}
+	if v.thread != nil {
+		p.pollWorkerThread(v.thread)
+		if !v.workerHistory {
+			return
+		}
+	}
+	if v.loading || v.polling || v.sending || v.stopping || !v.detailLoaded {
 		return
 	}
 	if !v.follow && time.Now().Before(v.nextPoll) {
@@ -114,7 +128,7 @@ func (p *NativePage) refreshSplitChat(latest bool) {
 	id := v.sessionID
 	owner, api := v.ownerID, p.rawAPI()
 	resolving := !v.detailLoaded || latest
-	binding := v.binding
+	binding, history := v.binding, v.workerHistory
 	prev := v.detail.Session
 	var after uint64
 	if v.window != nil {
@@ -134,12 +148,14 @@ func (p *NativePage) refreshSplitChat(latest bool) {
 		if resolving {
 			binding, err = api.SplitChatTarget(ctx, owner, id)
 		}
-		if err == nil {
+		// Mail-only supervision never reads a worker's transcript.
+		mailOnly := binding.WorkerID != "" && !history
+		if err == nil && !mailOnly {
 			detail, err = work.Detail(ctx, id)
 		}
 		var chunk product.TranscriptChunk
 		var liveID string
-		if err == nil {
+		if err == nil && !mailOnly {
 			if detail.Session.ActiveLineID != prev.ActiveLineID || detail.Session.ActiveBranchID != prev.ActiveBranchID {
 				tail, paused = true, false
 			}
@@ -176,6 +192,10 @@ func (p *NativePage) refreshSplitChat(latest bool) {
 			}
 			v.binding = binding
 			v.readProblem = ""
+			if mailOnly {
+				v.thread = p.newWorkerThread(owner, binding.TeamID, binding.WorkerID, id, binding.WorkerName)
+				return
+			}
 			v.detail, v.detailLoaded, v.liveID = detail, true, liveID
 			v.paused = paused
 			if !paused && (tail || chunk.Last > after || v.window.MoreAfter()) {

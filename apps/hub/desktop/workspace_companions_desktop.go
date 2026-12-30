@@ -348,6 +348,7 @@ func (p *NativePage) reloadWorkspaceCompanions() {
 	}()
 }
 func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
+	p.botState().closeThread()
 	v := &p.companions
 	profile.Skills = append([]hub.CompanionSkill(nil), profile.Skills...)
 	v.profile = profile
@@ -373,7 +374,9 @@ func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
 	}
 }
 func (p *NativePage) selectWorkspaceCompanionGroup(group hub.CompanionGroup) {
+	p.botState().closeThread()
 	v := &p.companions
+	v.privatePanel.closeThread()
 	group.Members = append([]string(nil), group.Members...)
 	v.group = group
 	v.groupDraft = hub.CompanionGroup{}
@@ -915,17 +918,6 @@ func companionGroupAvatar(c *ui.Context, key string, size float32) ui.Element {
 	})
 }
 
-func companionRoundActionButton(c *ui.Context, key string, iconName kiticon.Name, label, tip string, danger, disabled bool, onClick func()) ui.Element {
-	kind := kit.Primary
-	if danger {
-		kind = kit.Danger
-	}
-	return kit.Button(c, label, kit.ButtonProps{
-		Key: key, Icon: iconName, IconOnly: true, Kind: kind, Tooltip: tip,
-		Disabled: disabled, OnClick: onClick,
-	}).AlignSelf(ui.Center).Shrink(0)
-}
-
 func companionRosterRow(c *ui.Context, key, label string, selected, disabled bool) ui.Element {
 	row := ui.ButtonBase(c.Key(key)).Label(label).FillWidth().Height(theme.ControlHeight).Padding(0, theme.Space2).Gap(theme.Space2).
 		Radius(theme.RadiusCtrl).AlignItems(ui.Center).Justify(ui.Start).Selected(selected).Disabled(disabled)
@@ -1065,6 +1057,7 @@ func (p *NativePage) buildCompanionRoster(c *ui.Context) {
 						pendingCount := len(p.visibleBotOverview().PendingInteractions)
 						overviewRow := companionRosterRow(c, "bot-overview-nav", "总控台", selected, v.busy || v.running || p.busy)
 						overviewRow.OnClick(func() {
+							v.privatePanel.closeThread()
 							v.kind = "overview"
 							v.userChoseOverview = true
 							v.editor = ""
@@ -1124,6 +1117,15 @@ func (p *NativePage) buildCompanionRoster(c *ui.Context) {
 	})
 }
 
+// The roster may be in the global sidebar or in the team pane itself.
+func (p *NativePage) companionDetailWidth(viewport float32) float32 {
+	width := viewport - p.workspaceSidebarDisplayedWidth(viewport) - workspaceShellWidth - workspaceRegionGap
+	if p.layout.sidebarCollapsed || p.activeMode().ID != hub.ModeIDTeam {
+		width -= 199
+	}
+	return width
+}
+
 func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 	v := &p.companions
 	t := c.Theme()
@@ -1138,6 +1140,11 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 			if p.layout.sidebarCollapsed || p.activeMode().ID != hub.ModeIDTeam {
 				ui.Column(c.Key("team-collapsed-list")).Width(198).Shrink(0).FillHeight().Padding(0, 8).Children(func() { p.buildCompanionRoster(c) })
 				ui.Box(c.Key("companion-roster-divider")).Width(1).FillHeight().Background(t.Border.Alpha(.6))
+			}
+			viewportWidth, _ := c.Size()
+			if p.workspacePrivatePanelVisible() && p.companionDetailWidth(viewportWidth) < groupRightPanelWidth+268 {
+				p.buildWorkspacePrivateRightPanel(c)
+				return
 			}
 			// Right detail / editor pane.
 			ui.Column(c.Key("companion-detail")).Grow(1).MinWidth(0).FillHeight().Gap(0).Children(func() {
@@ -1187,7 +1194,6 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 			})
 
 			// Right-side collapsible panel: 待办 & GitHub for groups, 协作 & 待办 for private Bot chats.
-			viewportWidth, _ := c.Size()
 			if p.workspaceGroupPanelVisible(viewportWidth) {
 				p.buildWorkspaceGroupRightPanel(c)
 			} else if p.workspacePrivatePanelVisible() {
@@ -1210,13 +1216,23 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 	}
 	deleted := v.profile.Deleted || v.group.Deleted
 
-	ui.Row(c.Key("companion-header")).FillWidth().Height(64).Padding(0, 20).Gap(8).AlignItems(ui.Center).Children(func() {
+	width, _ := c.Size()
+	available := p.companionDetailWidth(width)
+	if p.workspacePrivatePanelVisible() || p.workspaceGroupPanelVisible(width) {
+		available -= groupRightPanelWidth + 1
+	}
+	compact := available < 468
+	head := ui.Row(c.Key("companion-header")).FillWidth().Height(64).Padding(0, 20).Gap(8).AlignItems(ui.Center)
+	if compact {
+		head.Padding(0, 10).Gap(3)
+	}
+	head.Children(func() {
 		if isGroup {
 			companionGroupAvatar(c, "hdr-gav", 32)
 		} else {
 			companionAgentAvatar(c, "hdr-av", name, 32)
 		}
-		ui.Text(c, name).FontSize(18).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(name)
+		ui.Text(c, name).Label("Current companion name").FontSize(18).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0).Tooltip(name)
 		if isGroup && v.group.ScopeRevision > 1 {
 			var scopes []kit.Option[uint64]
 			for i := uint64(1); i <= v.group.ScopeRevision; i++ {
@@ -1289,11 +1305,12 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 				}
 				if p.companionExperienceService() {
 					kit.Button(c, "经验与总结", kit.ButtonProps{
-						Key:     "companion-experience",
-						Kind:    kit.Ghost,
-						Icon:    kiticon.Book,
-						Tooltip: "个人工作经验与总结",
-						OnClick: func() { p.openWorkspaceCompanionExperience(v.profile) },
+						Key:      "companion-experience",
+						IconOnly: compact,
+						Kind:     kit.Ghost,
+						Icon:     kiticon.Book,
+						Tooltip:  "个人工作经验与总结",
+						OnClick:  func() { p.openWorkspaceCompanionExperience(v.profile) },
 					}).Label("经验与总结").AlignSelf(ui.Center)
 				}
 			}
@@ -1303,6 +1320,8 @@ func (p *NativePage) buildWorkspaceCompanionHeader(c *ui.Context) {
 			} else {
 				kit.Button(c, "配置", kit.ButtonProps{
 					Key:      "companion-edit",
+					IconOnly: compact,
+					Tooltip:  "角色配置",
 					Kind:     kit.Ghost,
 					Icon:     kiticon.Sliders,
 					Disabled: blocked,
@@ -1741,18 +1760,6 @@ func (p *NativePage) buildWorkspaceCompanionGroupEditor(c *ui.Context) {
 
 }
 
-func companionComposer(c *ui.Context, key string) ui.Element {
-	return ui.Column(c.Key(key)).FillWidth().Radius(theme.RadiusCard).Background(c.Theme().SurfaceHover)
-}
-
-func companionComposerFocus(c *ui.Context, card, input ui.Element) {
-	t := c.Theme()
-	state := kit.FieldState{Focused: input.FocusVisible(), Editing: input.Focused(), HighContrast: c.Preferences().HighContrast}
-	card.DrawOver(func(draw *ui.Painter, bounds ui.Rect) {
-		state.DrawFrame(draw, bounds, theme.RadiusCard, t)
-	})
-}
-
 func (v *workspaceCompanionState) useStarter(prompt string) {
 	if v.prompt == "" {
 		v.prompt = prompt
@@ -1765,7 +1772,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 	id := p.selected
 	executionID, _ := p.api().Turns().Active(id)
 
-	ui.Column(c.Key("private-body")).Grow(1).MinHeight(0).FillWidth().Padding(12, 20, 20, 20).AlignItems(ui.Center).Children(func() {
+	ui.Column(c.Key("private-body")).Grow(1).MinHeight(0).FillWidth().Padding(12, 20, privateComposerBottom, 20).AlignItems(ui.Center).Children(func() {
 		ui.Column(c.Key("private-reading-col")).Grow(1).MinHeight(0).FillWidth().MaxWidth(780).Gap(12).Children(func() {
 			if v.profile.Deleted {
 				if v.conversation.SessionID == "" {
@@ -1861,15 +1868,15 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 				} else if v.conversation.SessionID == "" || !v.approved {
 					p.buildWorkspaceCompanionApproval(c, v.profile.Target)
 				}
-				card := companionComposer(c, "private-composer-card").Padding(12, 14, 10, 14).Gap(6)
+				card := ui.Column(c.Key("private-composer-card")).FillWidth().Padding(12, 14, 10, 14).Gap(6)
 				card.Children(func() {
 					input := ui.TextAreaBase(c.Key("companion-prompt"), &v.prompt).
 						Label("Companion message").
 						Placeholder("和"+v.profile.Name+"说说要做的事…").
 						FontSize(15).LineHeight(theme.LineReading).TextColor(t.Text).
-						Background(ui.Transparent).Padding(2, 0).FocusRing(false).
-						Height(64).FillWidth().Disabled(v.busy)
-					companionComposerFocus(c, card, input)
+						Background(ui.Transparent).Padding(2, 6, 6, 6).Border(0, ui.Transparent).FocusRing(false).
+						Lines(2, 5).FillWidth().Disabled(v.busy)
+					kit.StyleComposer(c, card, input, false)
 					ui.Row(c.Key("private-composer-controls")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 						if v.profile.Target.EngineID == "alva" && !v.profile.Deleted {
 							curPolicy := v.profile.PermissionPolicy.Effective()
@@ -1882,7 +1889,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 								Plain:    true,
 								Label:    "Companion approval policy",
 								Disabled: v.busy || !v.profile.Enabled,
-							}).Tooltip("切换审批模式").OnChange(func() {
+							}).Height(workspaceComposerActionSize).MinHeight(0).Tooltip("切换审批模式").OnChange(func() {
 								p.setWorkspaceCompanionPermission(curPolicy)
 							})
 						}
@@ -1921,7 +1928,7 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 								Label:          "Companion inline model",
 								PopupMaxHeight: 280,
 								Disabled:       v.busy || !v.profile.Enabled,
-							}).MaxWidth(240).Tooltip(companionTargetAuditTooltip(v.profile.Target)).OnChange(func() {
+							}).MinHeight(0).Height(workspaceComposerActionSize).MinWidth(0).Shrink(1).MaxWidth(240).Tooltip(companionTargetAuditTooltip(v.profile.Target)).OnChange(func() {
 								for _, target := range targets {
 									if hub.RouteKey(target) == selectedKey {
 										p.switchWorkspaceCompanionModel(target)
@@ -1933,13 +1940,13 @@ func (p *NativePage) buildWorkspaceCompanionChat(c *ui.Context) {
 							ui.Text(c, routeShort).FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine().TruncateMiddle().MaxWidth(220).Tooltip(companionTargetAuditTooltip(v.profile.Target))
 						}
 						if v.conversation.SessionID != "" && p.selected == v.conversation.SessionID && p.workspaceComposerRunning() {
-							companionRoundActionButton(c, "companion-stop-"+id+"-"+executionID, kiticon.Stop,
-								"Stop companion execution", "停止", true, executionID == "" || (p.modelStopping() && !p.stopRetry[id]),
+							p.namedComposerAction(c.Key("companion-stop-"+id+"-"+executionID), "square", composerStop,
+								"Stop companion execution", "停止", executionID == "" || (p.modelStopping() && !p.stopRetry[id]), false,
 								func() { p.stopExecution(id, executionID) })
 						} else {
-							companionRoundActionButton(c, "companion-send", kiticon.ArrowUp,
-								"Send companion message", "发送", false,
-								v.busy || !ready || !v.approved || !v.profile.Enabled || strings.TrimSpace(v.prompt) == "",
+							p.namedComposerAction(c.Key("companion-send"), "arrow-up", composerSend,
+								"Send companion message", "发送",
+								v.busy || !ready || !v.approved || !v.profile.Enabled || strings.TrimSpace(v.prompt) == "", false,
 								p.sendWorkspaceCompanion)
 						}
 					})
@@ -2101,14 +2108,14 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 	routeAudit := func(profile hub.CompanionProfile) string {
 		return companionTargetAuditTooltip(profile.Target)
 	}
-	card := companionComposer(c, "group-composer-card").Padding(10, 12).Gap(7)
+	card := ui.Column(c.Key("group-composer-card")).FillWidth().Padding(10, 12).Gap(7)
 	card.Children(func() {
 		trigger := p.buildGroupRecipients(c, recipients, blocked)
 		input := ui.TextAreaBase(c.Key("group-prompt"), &v.prompt).Label("Companion group message").
 			Placeholder("发送给本轮成员…").FontSize(15).LineHeight(workspaceReadingLineHeight).
 			TextColor(t.Text).Background(ui.Transparent).Padding(2, 6, 6, 6).Border(0, ui.Transparent).FocusRing(false).
 			Lines(2, 5).FillWidth().MinWidth(0).Disabled(blocked)
-		companionComposerFocus(c, card, input)
+		kit.StyleComposer(c, card, input, false)
 		p.buildGroupMentionPicker(c, input, trigger, profiles, blocked)
 		needsRepair := p.buildGroupRouteRepair(c, recipients, blocked)
 		invalidRecipients := needsRepair || v.picker.open && v.picker.typed || len(recipients) == 0 || len(recipients) > v.group.ReplyLimit
@@ -2166,9 +2173,9 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 				})
 			})
 			if running {
-				companionRoundActionButton(c, "group-stop", kiticon.Stop, "Stop companion group round", "停止本轮", true, v.stopping, p.stopWorkspaceCompanionGroup)
+				p.namedComposerAction(c.Key("group-stop"), "square", composerStop, "Stop companion group round", "停止本轮", v.stopping, v.stopping, p.stopWorkspaceCompanionGroup)
 			} else {
-				companionRoundActionButton(c, "group-send", kiticon.ArrowUp, "Send companion group round", "发送", false, v.busy || !v.group.Enabled || !v.approved || invalidRecipients || strings.TrimSpace(v.prompt) == "", p.runWorkspaceCompanionGroup)
+				p.namedComposerAction(c.Key("group-send"), "arrow-up", composerSend, "Send companion group round", "发送", v.busy || !v.group.Enabled || !v.approved || invalidRecipients || strings.TrimSpace(v.prompt) == "", false, p.runWorkspaceCompanionGroup)
 			}
 		})
 	})
@@ -2179,7 +2186,9 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 // cold projection and this page does not own a timer or execution cancellation.
 func (p *NativePage) pollWorkspaceCompanions() {
 	v := &p.companions
-	if v.kind == "overview" || p.workspacePrivatePanelVisible() {
+	if thread := v.privatePanel.thread; thread != nil && p.workspacePrivatePanelVisible() && thread.addr.lead == p.botLeadSessionID() {
+		p.pollWorkerThread(thread)
+	} else if v.kind == "overview" || p.workspacePrivatePanelVisible() {
 		p.pollBotOverview()
 	}
 	if v.busy {

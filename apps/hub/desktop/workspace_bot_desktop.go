@@ -31,6 +31,7 @@ const (
 // workspaceBotState stores per-page Alva Bot control-center state without
 // adding fields to NativePage.
 type workspaceBotState struct {
+	thread        *workerThreadView
 	loaded        bool
 	loading       bool
 	acting        bool
@@ -108,6 +109,11 @@ func (p *NativePage) botWorkspaceRoot(overview product.BotOverviewSnapshot) stri
 	return ""
 }
 
+func (v *workspaceBotState) closeThread() {
+	v.thread.stop()
+	v.thread = nil
+}
+
 func (p *NativePage) openWorkspaceBot() {
 	p.setPane(workspaceBotPane)
 	p.reloadWorkspaceBot()
@@ -125,6 +131,13 @@ func (p *NativePage) visibleBotOverview() product.BotOverviewSnapshot {
 func (p *NativePage) pollBotOverview() {
 	v := p.botState()
 	lead := p.botLeadSessionID()
+	if v.thread != nil && (p.pane == workspaceBotPane || p.companions.kind == "overview") {
+		if v.thread.addr.lead == lead {
+			p.pollWorkerThread(v.thread)
+		} else {
+			v.closeThread()
+		}
+	}
 	if lead == "" || v.acting || v.loading || v.publishing || p.api().Teams() == nil {
 		return
 	}
@@ -560,27 +573,53 @@ func (p *NativePage) buildWorkspaceBot(c *ui.Context) {
 			})
 		})
 
-		ui.Scroll(c.Key("bot-scroll")).Label("Alva Bot content").Grow(1).FillWidth().MinHeight(0).Children(func() {
-			ui.Column(c.Key("bot-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space6, theme.Space8, theme.Space6).Children(func() {
-				ui.Column(c.Key("bot-body")).FillWidth().MaxWidth(920).Gap(theme.Space6).Children(func() {
-					if v.problem != "" {
-						kit.Text(c, v.problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "bot-problem"}).Role(ui.RoleStatus)
-					} else if v.notice != "" {
-						kit.Text(c, v.notice, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "bot-notice"}).Role(ui.RoleStatus)
-					}
-					if pending {
-						p.buildWorkspaceBotPending(c, overview.PendingInteractions, overview.Workers)
-					}
-					p.buildWorkspaceBotWorkers(c, overview.Workers, overview.Scheduler.ActiveByEngine)
-					p.buildWorkspaceBotSchedulerInline(c, overview.Scheduler)
-					p.buildWorkspaceBotRoster(c, overview, hasCompanions)
-					buildWorkspaceQuickPrompts(c, "bot-quick-prompts", []workspaceQuickPrompt{
-						{Key: "new-sec", Label: "新建安全审计伙伴", Prompt: "帮我创建一个「安全审计」伙伴，专注代码与依赖安全审查。"},
-						{Key: "new-grp", Label: "拉新项目上架群", Prompt: "帮我建一个「新项目上架」群聊，拉上相关角色并关联提审清单公共规范。"},
-						{Key: "exp", Label: "沉淀工作总结", Prompt: "把刚才的工作要点整理成一条草稿经验，方便后续复用。"},
-					}, p.stageWorkspaceBotPrompt)
-
+		thread := v.thread
+		if thread != nil && (thread.addr.lead != leadID || thread.addr.team != overview.TeamID) {
+			thread = nil
+		}
+		ui.Row(c.Key("bot-content")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			room := p.companionDetailWidth(width)
+			if thread == nil || room >= groupRightPanelWidth+510 {
+				p.buildBotOverviewContent(c, overview, hasCompanions)
+			}
+			if thread != nil {
+				ui.Box(c.Key("thread-rule")).Width(1).FillHeight().Background(t.Border.Alpha(.6))
+				panel := ui.Column(c.Key("overview-thread")).Width(groupRightPanelWidth).FillHeight().MinHeight(0).Shrink(0)
+				if room < groupRightPanelWidth+510 {
+					panel.Grow(1).Shrink(1).MinWidth(0)
+				}
+				panel.Children(func() {
+					p.buildWorkerThreadHeader(c, thread, v.closeThread)
+					p.buildWorkerThread(c, thread, true)
 				})
+			}
+		})
+	})
+}
+
+func (p *NativePage) buildBotOverviewContent(c *ui.Context, overview product.BotOverviewSnapshot, hasCompanions bool) {
+	v := p.botState()
+	pending := len(overview.PendingInteractions) > 0
+	ui.Scroll(c.Key("bot-scroll")).Label("Alva Bot content").Grow(1).MinWidth(0).MinHeight(0).FillHeight().Children(func() {
+		ui.Column(c.Key("bot-viewport")).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space6, theme.Space8, theme.Space6).Children(func() {
+			ui.Column(c.Key("bot-body")).FillWidth().MaxWidth(920).Gap(theme.Space6).Children(func() {
+				if v.problem != "" {
+					kit.Text(c, v.problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "bot-problem"}).Role(ui.RoleStatus)
+				} else if v.notice != "" {
+					kit.Text(c, v.notice, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "bot-notice"}).Role(ui.RoleStatus)
+				}
+				if pending {
+					p.buildWorkspaceBotPending(c, overview.PendingInteractions, overview.Workers)
+				}
+				p.buildWorkspaceBotWorkers(c, overview.Workers, overview.Scheduler.ActiveByEngine)
+				p.buildWorkspaceBotSchedulerInline(c, overview.Scheduler)
+				p.buildWorkspaceBotRoster(c, overview, hasCompanions)
+				buildWorkspaceQuickPrompts(c, "bot-quick-prompts", []workspaceQuickPrompt{
+					{Key: "new-sec", Label: "新建安全审计伙伴", Prompt: "帮我创建一个「安全审计」伙伴，专注代码与依赖安全审查。"},
+					{Key: "new-grp", Label: "拉新项目上架群", Prompt: "帮我建一个「新项目上架」群聊，拉上相关角色并关联提审清单公共规范。"},
+					{Key: "exp", Label: "沉淀工作总结", Prompt: "把刚才的工作要点整理成一条草稿经验，方便后续复用。"},
+				}, p.stageWorkspaceBotPrompt)
+
 			})
 		})
 	})
@@ -710,10 +749,10 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 				badgeText, badgeTone := botWorkerStatusBadge(w)
 				ui.Row(c.Key("worker:"+w.ID)).Label("Worker "+w.Name).FillWidth().
 					Padding(theme.Space2+2, theme.Space1).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
-					kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "status"})
+					kit.Badge(c, badgeText, kit.BadgeProps{Tone: badgeTone, Key: "status"}).AlignSelf(ui.Center)
 					ui.Column(c.Key("meta")).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Row(c.Key("top")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-							kit.Text(c, w.Name, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "name"}).Shrink(0)
+							kit.Text(c, w.Name, kit.TextProps{Role: kit.RoleBody, Strong: true, SingleLine: true, Key: "name"}).MinWidth(0).Shrink(1).Tooltip(w.Name)
 							if w.Route != "" {
 								ui.Box(c.Key("route")).MinWidth(0).Shrink(1).Children(func() {
 									kit.Text(c, w.Route, kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "t"})
@@ -732,6 +771,18 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 							kit.Text(c, w.Snippet, kit.TextProps{Role: kit.RoleBody, Tone: kit.ToneSecondary, SingleLine: true, Key: "snippet"})
 						}
 					})
+					kit.IconButton(c, kiticon.Chat, "Monitor worker "+w.Name, kit.IconButtonProps{
+						Key: "watch-" + w.ID, Tooltip: "查看消息和进度", Disabled: w.SessionID == "",
+						OnClick: func() {
+							bot := p.botState()
+							overview := p.visibleBotOverview()
+							if overview.TeamID == "" {
+								return
+							}
+							bot.closeThread()
+							bot.thread = p.newWorkerThread(overview.LeadSessionID, overview.TeamID, w.ID, w.SessionID, w.Name)
+						},
+					}).AlignSelf(ui.Center)
 					kit.Button(c, "打开", kit.ButtonProps{
 						Key:      "open-" + w.ID,
 						Kind:     kit.Ghost,

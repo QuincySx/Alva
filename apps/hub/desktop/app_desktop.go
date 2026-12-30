@@ -119,6 +119,7 @@ type NativePage struct {
 	trace                          workspaceTraceState
 	subagents                      workspaceSubagentsState
 	splitChat                      workspaceSplitChatState
+	workerNotes                    map[workerAddress]*workerNote
 	notchHUD                       *notchHUD
 	remoteSettings                 workspaceRemoteState
 	addons                         workspaceAddonsState
@@ -448,6 +449,10 @@ func (p *NativePage) setPane(name string) {
 		p.closeWorkspaceResources()
 		p.resources.suppressed = true
 	}
+	if previousPane != name && (previousPane == "companions" || previousPane == workspaceBotPane) {
+		p.botState().closeThread()
+		p.companions.privatePanel.closeThread()
+	}
 	if p.pane == "connections" && name != "connections" {
 		p.connections.revealAPIKey = false
 	}
@@ -705,6 +710,8 @@ func (p *NativePage) poll() {
 	}
 	if p.pane == "companions" {
 		p.pollWorkspaceCompanions()
+	} else if p.pane == workspaceBotPane {
+		p.pollBotOverview()
 	}
 	p.observePreferences()
 	p.flushWorkspaceLayoutPreferences(false)

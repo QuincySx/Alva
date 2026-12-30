@@ -8,6 +8,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit"
+	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/QuincySx/Alva/harness/durable"
 	"github.com/QuincySx/Alva/integration/engine"
 	"github.com/egoist/mygo/ui"
@@ -63,7 +64,7 @@ func (p *NativePage) buildGroupFailure(c *ui.Context, r hub.CompanionRound) {
 	v := &p.companions
 	member := r.Members[r.NextMember]
 	busy := v.busy || v.running
-	companionComposer(c, "group-failure-"+r.ID).Padding(12, 14).Gap(8).Children(func() {
+	ui.Column(c.Key("group-failure-"+r.ID)).FillWidth().Radius(theme.RadiusCard).Background(c.Theme().SurfaceHover).Padding(12, 14).Gap(8).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 			ui.Text(c, fmt.Sprintf("%d/%d 人已回复", r.NextMember, len(r.Members))).Role(ui.RoleStatus).FontSize(workspaceFontBody).Shrink(0)
 			ui.Text(c, member.Profile.Name+" · 结果待确认").FontSize(workspaceFontBody).SingleLine().TruncateMiddle().Grow(1).MinWidth(0).Tooltip(member.Profile.Name)

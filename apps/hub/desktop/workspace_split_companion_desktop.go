@@ -169,7 +169,7 @@ func (p *NativePage) buildSplitBotStart(c *ui.Context) {
 		companionAgentAvatar(c, "split-avatar", profile.Name, 42)
 		kit.Text(c, profile.Name, kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true, Key: "bot-name"}).MaxWidthPercent(100)
 		if summary := companionRoleSummary(profile); summary != "" {
-			kit.Text(c, summary, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "bot-role"}).MaxWidthPercent(100).Wrap()
+			kit.Text(c, summary, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, Key: "bot-role"}).MaxWidthPercent(94).TextAlign(ui.Center).Wrap()
 		}
 	})
 }
