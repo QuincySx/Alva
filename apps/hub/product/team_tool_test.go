@@ -77,6 +77,20 @@ func TestTeamToolActualBindingAndFailClosedMutation(t *testing.T) {
 	if err != nil || len(result.Content[0].Text) > 8<<10 || approvals != 0 {
 		t.Fatal("small read index failed", err)
 	}
+	for _, tc := range []struct{ args, field string }{
+		{`{"action":"resume","worker_id":"worker-1"}`, "team_id"},
+		{`{"action":"stop","team_id":"team-1","worker_id":" "}`, "worker_id"},
+		{`{"action":"enqueue","team_id":"team-1","scope":"inspect"}`, "worker_id"},
+		{`{"action":"cancel","team_id":"team-1","worker_id":"worker-1"}`, "task_id"},
+		{`{"action":"end"}`, "team_id"},
+	} {
+		input := call
+		input.Arguments = []byte(tc.args)
+		_, err := tool.Execute(ctx, execution, input)
+		if err == nil || !strings.Contains(err.Error(), tc.field) || approvals != 0 {
+			t.Fatalf("incomplete target reached approval or lacked %s guidance: approvals=%d err=%v", tc.field, approvals, err)
+		}
+	}
 	execution.CallID = "create"
 	call.ID = "create"
 	call.Arguments = []byte(`{"action":"create"}`)
