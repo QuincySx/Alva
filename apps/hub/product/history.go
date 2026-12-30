@@ -21,10 +21,10 @@ type HistoryTool struct {
 
 func (HistoryTool) Name() string { return "hub_history" }
 func (HistoryTool) Description() string {
-	return "List/literal-search small references across this owned product session's engine branches, then explicitly read a selected product event byte range. Fixed high-water, bounded scan and truthful coverage; no Agent resume, raw native transcript, files or MCP worker starts."
+	return "List or search up to 10 event references in this owned session, then read up to 2048 bytes from a selected event. Bounded scan with fixed high_water. No resume, native transcript, files or MCP starts."
 }
 func (HistoryTool) ParametersSchema() json.RawMessage {
-	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","search","read"]},"query":{"type":"string","maxLength":256},"after":{"type":"integer","minimum":0},"high_water":{"type":"integer","minimum":0},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":2048}},"required":["action"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","search","read"]},"query":{"type":"string","maxLength":256},"after":{"type":"integer","minimum":0},"high_water":{"type":"integer","minimum":0},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0},"limit":{"type":"integer","minimum":1,"maximum":2048,"description":"list/search: 1..10 entries (default 5). read: 1..2048 bytes (default 1024)."}},"required":["action"],"additionalProperties":false}`)
 }
 func (t *HistoryTool) Execute(ctx context.Context, execution abi.ToolExecutionContext, call wire.ToolCall) (wire.ToolResult, error) {
 	if t == nil || t.Store == nil || t.ProductID == "" || t.NativeID == "" || execution.SessionID != t.NativeID || call.Name != t.Name() || execution.ActualTool != t || call.ID == "" || execution.CallID != call.ID {
@@ -71,18 +71,18 @@ func (t *HistoryTool) Execute(ctx context.Context, execution abi.ToolExecutionCo
 	if args.HighWater == 0 {
 		args.HighWater = latest
 	} else if args.HighWater > latest {
-		return wire.ToolResult{}, errors.New("high_water cannot exceed the committed product snapshot")
+		return wire.ToolResult{}, &abi.ToolFailedError{Reason: "high_water cannot exceed the committed product snapshot"}
 	}
 	var payload any
 	if args.Action == "read" {
 		if args.Sequence == 0 || args.Sequence > args.HighWater || args.Offset < 0 {
-			return wire.ToolResult{}, errors.New("invalid history read range")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "invalid history read range"}
 		}
 		if args.Limit == 0 {
 			args.Limit = 1024
 		}
 		if args.Limit < 1 || args.Limit > 2048 {
-			return wire.ToolResult{}, errors.New("read limit must be 1..2048 bytes")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "read limit must be 1..2048 bytes"}
 		}
 		entries, err := t.Store.History(ctx, t.ProductID, args.Sequence-1, 1)
 		if err != nil {
@@ -96,7 +96,7 @@ func (t *HistoryTool) Execute(ctx context.Context, execution abi.ToolExecutionCo
 			return wire.ToolResult{}, err
 		}
 		if args.Offset > len(body) || (args.Offset < len(body) && !utf8.RuneStart(body[args.Offset])) {
-			return wire.ToolResult{}, errors.New("read offset must be a UTF-8 boundary")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "read offset must be a UTF-8 boundary"}
 		}
 		end := args.Offset + args.Limit
 		if end > len(body) {
@@ -105,19 +105,22 @@ func (t *HistoryTool) Execute(ctx context.Context, execution abi.ToolExecutionCo
 		for end > args.Offset && end < len(body) && !utf8.RuneStart(body[end]) {
 			end--
 		}
+		if end == args.Offset && end < len(body) {
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "read limit must fit at least one full UTF-8 character"}
+		}
 		payload = map[string]any{"sequence": args.Sequence, "text": string(body[args.Offset:end]), "next_offset": end, "total_bytes": len(body), "truncated": end < len(body), "high_water": args.HighWater}
 	} else {
 		if args.Action != "list" && args.Action != "search" {
-			return wire.ToolResult{}, errors.New("unknown history action")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "unknown history action"}
 		}
 		if len(args.Query) > 256 || (args.Action == "search" && args.Query == "") {
-			return wire.ToolResult{}, errors.New("literal query must contain 1..256 bytes")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "literal query must contain 1..256 bytes"}
 		}
 		if args.Limit == 0 {
 			args.Limit = 5
 		}
 		if args.Limit < 1 || args.Limit > 10 {
-			return wire.ToolResult{}, errors.New("metadata limit must be 1..10")
+			return wire.ToolResult{}, &abi.ToolFailedError{Reason: "metadata limit must be 1..10"}
 		}
 		entries, err := t.Store.History(ctx, t.ProductID, args.After, 16)
 		if err != nil {

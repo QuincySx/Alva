@@ -474,6 +474,19 @@ func TestHistoryToolBoundNativeOwnershipAndExplicitRanges(t *testing.T) {
 			t.Errorf("%s admitted", kind)
 		}
 	}
+	for _, args := range []string{`{"action":"list","limit":50}`, `{"action":"search","limit":50,"query":"test"}`, `{"action":"read","limit":2049,"sequence":1}`, `{"action":"read","sequence":999999}`} {
+		bad := call
+		bad.Arguments = []byte(args)
+		var problem *abi.ToolFailedError
+		if out, err := tool.Execute(ctx, execution, bad); !errors.As(err, &problem) || len(out.Content) > 0 {
+			t.Errorf("model cannot correct an invalid history page %q: %v", args, err)
+		}
+	}
+	for _, want := range []string{"1..10", "1..2048"} {
+		if !strings.Contains(string(tool.ParametersSchema()), want) {
+			t.Errorf("missing action-specific history page size %s", want)
+		}
+	}
 	result, err := tool.Execute(ctx, execution, call)
 	if err != nil || !strings.Contains(result.Content[0].Text, "scanned_through") {
 		t.Fatal("bounded literal history search failed", err)
@@ -484,8 +497,9 @@ func TestHistoryToolBoundNativeOwnershipAndExplicitRanges(t *testing.T) {
 		t.Fatal("explicit range read failed", err)
 	}
 	execution.SessionID = "foreign"
-	if _, err = tool.Execute(ctx, execution, call); err == nil {
-		t.Fatal("foreign native history access accepted")
+	var failure *abi.ToolFailedError
+	if _, err = tool.Execute(ctx, execution, call); err == nil || errors.As(err, &failure) {
+		t.Fatal("foreign native history access accepted or softened")
 	}
 }
 func TestInspectorReadsOnlyCommittedBoundBranchWithoutStarting(t *testing.T) {
