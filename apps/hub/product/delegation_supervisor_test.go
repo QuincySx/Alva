@@ -169,10 +169,12 @@ func TestTeamPendingInteractionsAggregatesApprovalsQuestionsAndWaiting(t *testin
 	if err = s.Store.SetDurableWaits(ctx, w2.SessionID, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, w1.ID, "needs approval", []hub.ResourceClaim{{Path: "a", Write: true}}); err != nil {
+	first, err := s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, w1.ID, "needs approval", []hub.ResourceClaim{{Path: "a", Write: true}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, w2.ID, "enters waiting", []hub.ResourceClaim{{Path: "b", Write: true}}); err != nil {
+	second, err := s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, w2.ID, "enters waiting", []hub.ResourceClaim{{Path: "b", Write: true}})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err = s.Teams.Resume(ctx, lead.ID, team.Team.ID, w1.ID); err != nil {
@@ -183,6 +185,13 @@ func TestTeamPendingInteractionsAggregatesApprovalsQuestionsAndWaiting(t *testin
 	}
 
 	<-approvalRequested
+	// Later queued work must not replace the active Turn being reviewed.
+	for _, worker := range []hub.Worker{w1, w2} {
+		if _, e := s.Teams.Store.EnqueueWorker(ctx, lead.ID, team.Team.ID, worker.ID, "later task", nil); e != nil {
+			close(releaseW1)
+			t.Fatal(e)
+		}
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	var items []WorkerPendingInteraction
 	for time.Now().Before(deadline) {
@@ -207,7 +216,32 @@ func TestTeamPendingInteractionsAggregatesApprovalsQuestionsAndWaiting(t *testin
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	tool := &TeamTool{Service: s, ProductID: lead.ID}
+	digest, dErr := tool.teamDigest(ctx, s.Teams.Store)
+	snap, snapErr := s.BotOverview(ctx, lead.ID)
 	close(releaseW1)
+	if dErr != nil || len(digest.Workers) != 2 {
+		t.Fatalf("digest: %+v %v", digest, dErr)
+	}
+	for _, w := range digest.Workers {
+		if w.Queued != 1 || w.ID == w1.ID && (w.Pending != 1 || w.WaitState != "permission" || w.TaskSeq != first.Sequence) || w.ID == w2.ID && (w.WaitState != "waiting" || w.TaskSeq != second.Sequence) {
+			t.Fatalf("digest confused live and queued work: %+v", w)
+		}
+	}
+	if snapErr != nil || len(snap.Workers) != 2 {
+		t.Fatalf("overview: %v %v", snap, snapErr)
+	}
+	want := map[string]string{w1.ID: first.ID, w2.ID: second.ID}
+	for _, item := range items {
+		if item.TaskID != want[item.WorkerID] || item.TurnID == "" {
+			t.Errorf("pending task mismatch: %+v", item)
+		}
+	}
+	for _, item := range snap.Workers {
+		if item.TaskID != want[item.ID] || item.TaskStatus == hub.TaskQueued {
+			t.Errorf("overview selected queue tail: %+v", item)
+		}
+	}
 	if len(items) != 2 {
 		d2, d2Err := s.Store.Detail(ctx, w2.SessionID)
 		t.Fatalf("expected 2 aggregated worker pending interactions, got %+v (w1Pump=%+v w2Pump=%+v w2Detail=%+v d2Err=%v)", items, s.Teams.Status(w1.ID), s.Teams.Status(w2.ID), d2.Session.Status, d2Err)

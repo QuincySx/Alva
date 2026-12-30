@@ -372,9 +372,13 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 }
 
 type teamDigestWorker struct {
+	Pending       int            `json:"pending,omitempty"`
 	ID            string         `json:"id"`
 	Name          string         `json:"name"`
-	SessionID     string         `json:"session_id"`
+	SessionID     string         `json:"session_id,omitempty"`
+	Queued        int            `json:"queued,omitempty"`
+	QueueHead     uint64         `json:"queue_head,omitempty"`
+	QueueTail     uint64         `json:"queue_tail,omitempty"`
 	Lifecycle     string         `json:"lifecycle"`
 	WorkspaceBase string         `json:"workspace_base,omitempty"`
 	Route         string         `json:"route,omitempty"`
@@ -387,103 +391,85 @@ type teamDigestWorker struct {
 }
 
 type teamDigestPayload struct {
-	Team      hub.TeamRun        `json:"team"`
-	LatestSeq uint64             `json:"latest_seq"`
-	Workers   []teamDigestWorker `json:"workers"`
-}
-
-func (t *TeamTool) latestWorkerTask(ctx context.Context, store hub.TeamStore, teamID, workerID string) (hub.WorkerTask, bool) {
-	hint := t.Service.Teams.workerSeqHint(workerID)
-	var after uint64
-	if hint > 0 {
-		after = hint - 1
-	}
-	var latest hub.WorkerTask
-	found := false
-	for range 16 {
-		page, err := store.WorkerTasks(ctx, t.ProductID, teamID, workerID, after, 32)
-		if err != nil {
-			return latest, found
-		}
-		if len(page.Tasks) > 0 {
-			latest = page.Tasks[len(page.Tasks)-1]
-			found = true
-			t.Service.Teams.setWorkerSeqHint(workerID, latest.Sequence)
-		}
-		if !page.HasMore || page.Next <= after {
-			break
-		}
-		after = page.Next
-	}
-	return latest, found
+	Self       string             `json:"self,omitempty"`
+	MessageSeq uint64             `json:"message_seq,omitempty"`
+	Team       hub.TeamRun        `json:"team"`
+	LatestSeq  uint64             `json:"latest_seq"`
+	Workers    []teamDigestWorker `json:"workers"`
 }
 
 func (t *TeamTool) teamDigest(ctx context.Context, store hub.TeamStore) (teamDigestPayload, error) {
-	team, err := store.TeamForLead(ctx, t.ProductID)
-	if err != nil && !errors.Is(err, hub.ErrNotFound) {
+	ch, err := t.channelDigest(ctx, store)
+	if err != nil {
 		return teamDigestPayload{}, err
 	}
-	workers := make([]teamDigestWorker, 0, len(team.Workers))
-	var fp strings.Builder
-	fp.WriteString(team.Team.ID)
-	fp.WriteByte('|')
-	fp.WriteString(team.Team.Status)
-	for _, w := range team.Workers {
-		if len(workers) >= 16 {
-			break
-		}
-		dw := teamDigestWorker{
-			ID:        w.ID,
-			Name:      shortText(w.Name, 48),
-			SessionID: w.SessionID,
-			Lifecycle: string(w.Lifecycle),
-		}
-		if w.Worktree != nil && w.Worktree.Binding.Path != "" {
-			dw.WorkspaceBase = filepath.Base(w.Worktree.Binding.Path)
-		}
-		if w.SessionID != "" {
-			if wd, dErr := t.Service.Store.Detail(ctx, w.SessionID); dErr == nil {
-				if dw.WorkspaceBase == "" && wd.Session.Workspace != "" {
-					dw.WorkspaceBase = filepath.Base(wd.Session.Workspace)
-				}
-				if b, bErr := ActiveBranch(wd); bErr == nil {
-					dw.Route = b.Target.EngineID + "/" + b.Target.ModelID
-				}
+	out := teamDigestPayload{Team: ch.Team, Self: ch.Self, MessageSeq: ch.MessageSeq, Workers: make([]teamDigestWorker, 0, len(ch.Members))}
+	if ch.Self != hub.TeamLead {
+		out.Team.LeadSessionID = ""
+	}
+	var pendingIDs []string
+	for _, w := range ch.Members {
+		dw := teamDigestWorker{ID: w.ID, Name: shortText(w.Name, 48), Lifecycle: string(w.Lifecycle)}
+		if ch.Self == hub.TeamLead {
+			dw.SessionID = w.SessionID
+			dw.Queued, dw.QueueHead, dw.QueueTail = w.Queued, w.QueueHead, w.QueueTail
+			dw.TaskSeq, dw.TaskStatus = w.TaskSeq, w.TaskStatus
+			if w.Workspace != "" {
+				dw.WorkspaceBase = filepath.Base(w.Workspace)
 			}
-		}
-		pump := t.Service.Teams.Status(w.ID)
-		dw.PumpActive = pump.Active
-		if pump.Error != "" {
-			dw.Error = shortText(pump.Error, 160)
-		}
-		if latest, ok := t.latestWorkerTask(ctx, store, team.Team.ID, w.ID); ok {
-			dw.TaskSeq = latest.Sequence
-			dw.TaskStatus = latest.Status
-			if latest.Status == "waiting" {
+			if w.EngineID != "" {
+				dw.Route = w.EngineID + "/" + w.ModelID
+			}
+			pump := t.Service.Teams.Status(w.ID)
+			dw.PumpActive, dw.Error = pump.Active, shortText(pump.Error, 160)
+			if w.TaskStatus == engine.Waiting || w.Status == engine.Waiting {
 				dw.WaitState = "waiting"
 			}
-			if latest.Outcome != nil && latest.Outcome.Summary != "" {
-				dw.Snippet = shortText(latest.Outcome.Summary, 160)
-			} else if latest.Scope != "" {
-				dw.Snippet = shortText(latest.Scope, 120)
+			if t.Service.MayHavePendingInteractions(w.SessionID) {
+				pending, e := t.Service.PendingInteractions(ctx, w.SessionID)
+				if e != nil {
+					return teamDigestPayload{}, e
+				}
+				dw.Pending = len(pending)
+				for _, item := range pending {
+					if dw.WaitState == "" {
+						dw.WaitState = string(item.View.Kind)
+					}
+					pendingIDs = append(pendingIDs, w.ID, item.request, item.BlockID, item.CallID)
+				}
+			}
+			if w.Summary != "" {
+				dw.Snippet = shortText(w.Summary, 160)
+			} else {
+				dw.Snippet = shortText(w.Scope, 120)
 			}
 		}
-		fmt.Fprintf(&fp, ";%s|%s|%d|%s|%t|%s|%s", dw.ID, dw.Lifecycle, dw.TaskSeq, dw.TaskStatus, dw.PumpActive, dw.WaitState, dw.Error)
-		workers = append(workers, dw)
+		out.Workers = append(out.Workers, dw)
 	}
-	seq := t.Service.Teams.ObserveDigest(team.Team.ID, fp.String())
-	out := teamDigestPayload{Team: team.Team, LatestSeq: seq, Workers: workers}
-	// Guarantee the batch digest always fits strictly within the 8 KiB tool budget.
-	if encoded, err := json.Marshal(out); err == nil && len(encoded) > 8<<10 {
-		for i := range out.Workers {
-			out.Workers[i].Snippet = shortText(out.Workers[i].Snippet, 48)
-			out.Workers[i].Error = shortText(out.Workers[i].Error, 64)
+	// Include the viewer in the key. A peer must not infer another peer's
+	// private mail by observing a change in its own wait cursor.
+	fp, err := json.Marshal([]any{out, pendingIDs})
+	if err != nil {
+		return teamDigestPayload{}, err
+	}
+	out.LatestSeq = t.Service.Teams.ObserveDigest(t.ProductID, string(fp))
+	// Leave room for wait's envelope. Drop display fields before IDs, queue
+	// state or message positions, even with heavily escaped UTF-8 names.
+	for stage := 0; stage < 3; stage++ {
+		if encoded, _ := json.Marshal(out); len(encoded) <= 8000 {
+			break
 		}
-	}
-	if encoded, err := json.Marshal(out); err == nil && len(encoded) > 8<<10 {
 		for i := range out.Workers {
-			out.Workers[i].Snippet = ""
-			out.Workers[i].Error = ""
+			w := &out.Workers[i]
+			switch stage {
+			case 0:
+				w.Snippet = shortText(w.Snippet, 48)
+				w.Error = shortText(w.Error, 64)
+			case 1:
+				w.Snippet, w.Error, w.WorkspaceBase, w.Route = "", "", "", ""
+			case 2:
+				w.Name = ""
+			}
 		}
 	}
 	return out, nil
@@ -494,11 +480,11 @@ func (t *TeamTool) teamWait(ctx context.Context, store hub.TeamStore, afterSeq u
 	if err != nil {
 		return nil, err
 	}
-	if digest.LatestSeq > afterSeq {
+	if digest.LatestSeq != afterSeq {
 		return map[string]any{"status": "changed", "latest_seq": digest.LatestSeq, "digest": digest}, nil
 	}
 	if timeoutMS == 0 {
-		return map[string]any{"status": "timeout", "latest_seq": digest.LatestSeq, "digest": digest}, nil
+		return map[string]any{"status": "timeout", "latest_seq": digest.LatestSeq}, nil
 	}
 	deadline := time.NewTimer(time.Duration(timeoutMS) * time.Millisecond)
 	defer deadline.Stop()
@@ -513,17 +499,16 @@ func (t *TeamTool) teamWait(ctx context.Context, store hub.TeamStore, afterSeq u
 			if dErr != nil {
 				return nil, dErr
 			}
-			status := "timeout"
-			if d.LatestSeq > afterSeq {
-				status = "changed"
+			if d.LatestSeq != afterSeq {
+				return map[string]any{"status": "changed", "latest_seq": d.LatestSeq, "digest": d}, nil
 			}
-			return map[string]any{"status": status, "latest_seq": d.LatestSeq, "digest": d}, nil
+			return map[string]any{"status": "timeout", "latest_seq": d.LatestSeq}, nil
 		case <-ticker.C:
 			d, dErr := t.teamDigest(ctx, store)
 			if dErr != nil {
 				return nil, dErr
 			}
-			if d.LatestSeq > afterSeq {
+			if d.LatestSeq != afterSeq {
 				return map[string]any{"status": "changed", "latest_seq": d.LatestSeq, "digest": d}, nil
 			}
 		}

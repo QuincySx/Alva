@@ -22,6 +22,7 @@ func teamMailboxSchema(ctx context.Context, tx *sql.Tx) error {
 			body TEXT NOT NULL,
 			created INTEGER NOT NULL
 		)`,
+		`CREATE INDEX IF NOT EXISTS hub_worker_latest ON hub_worker_tasks(worker,seq)`,
 		`CREATE INDEX IF NOT EXISTS hub_team_messages_team_seq ON hub_team_messages(team, seq)`,
 	} {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {
@@ -53,14 +54,14 @@ func (s *Store) PostTeamMessage(ctx context.Context, lead, team, fromWorker, toW
 		if t.Status != "active" {
 			return errors.New("team has ended")
 		}
-		if fromWorker != "" && fromWorker != "lead" {
+		if fromWorker != "" && fromWorker != hub.TeamLead {
 			if _, err = workerRecord(ctx, tx, team, fromWorker); err != nil {
 				return err
 			}
 		} else {
-			fromWorker = "lead"
+			fromWorker = hub.TeamLead
 		}
-		if toWorker != "" {
+		if toWorker != "" && toWorker != hub.TeamLead {
 			if _, err = workerRecord(ctx, tx, team, toWorker); err != nil {
 				return err
 			}
@@ -108,15 +109,21 @@ func (s *Store) TeamMessages(ctx context.Context, lead, team, toWorker string, a
 	if limit <= 0 || limit > 64 {
 		limit = 32
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
+	toWorker = strings.TrimSpace(toWorker)
+	err = s.readTransaction(ctx, func(tx *sql.Tx) error {
 		if _, err := teamRecord(ctx, tx, lead, team); err != nil {
 			return err
 		}
 		var rows *sql.Rows
-		if strings.TrimSpace(toWorker) != "" {
+		if toWorker != "" {
+			if toWorker != hub.TeamLead {
+				if _, err = workerRecord(ctx, tx, team, toWorker); err != nil {
+					return err
+				}
+			}
 			rows, err = tx.QueryContext(ctx,
 				`SELECT seq,id,team,from_worker,to_worker,topic,body,created FROM hub_team_messages WHERE team=? AND seq>? AND (to_worker='' OR to_worker=?) ORDER BY seq ASC LIMIT ?`,
-				team, afterSeq, strings.TrimSpace(toWorker), limit)
+				team, afterSeq, toWorker, limit)
 		} else {
 			rows, err = tx.QueryContext(ctx,
 				`SELECT seq,id,team,from_worker,to_worker,topic,body,created FROM hub_team_messages WHERE team=? AND seq>? ORDER BY seq ASC LIMIT ?`,

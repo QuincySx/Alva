@@ -59,15 +59,18 @@ func (s *HubService) TeamPendingInteractions(ctx context.Context, leadSessionID 
 	if s == nil || s.Teams == nil || s.Teams.Store == nil || leadSessionID == "" {
 		return nil, nil
 	}
-	team, err := s.Teams.Store.TeamForLead(ctx, leadSessionID)
+	team, err := s.leadChannel(ctx, leadSessionID)
 	if errors.Is(err, hub.ErrNotFound) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
+	return s.channelPendingInteractions(ctx, team)
+}
+func (s *HubService) channelPendingInteractions(ctx context.Context, team hub.TeamChannel) ([]WorkerPendingInteraction, error) {
 	var out []WorkerPendingInteraction
-	for _, w := range team.Workers {
+	for _, w := range team.Members {
 		if w.SessionID == "" {
 			continue
 		}
@@ -75,18 +78,12 @@ func (s *HubService) TeamPendingInteractions(ctx context.Context, leadSessionID 
 		if err != nil && !errors.Is(err, hub.ErrNotFound) {
 			return nil, err
 		}
-		var status engine.Outcome
+		status := w.Status
 		var waitPtr *WaitView
-		if detail, dErr := s.Store.Detail(ctx, w.SessionID); dErr == nil {
-			status = detail.Session.Status
-			if detail.Session.Status == engine.Waiting {
-				if wv, wErr := s.Waits(ctx, w.SessionID); wErr == nil {
-					copied := wv
-					waitPtr = &copied
-				}
+		if status == engine.Waiting {
+			if wv, wErr := s.Waits(ctx, w.SessionID); wErr == nil {
+				waitPtr = &wv
 			}
-		} else if !errors.Is(dErr, hub.ErrNotFound) {
-			return nil, dErr
 		}
 		if len(items) == 0 && waitPtr == nil && status != engine.Waiting {
 			continue
@@ -100,10 +97,7 @@ func (s *HubService) TeamPendingInteractions(ctx context.Context, leadSessionID 
 			Interactions: items,
 			Wait:         waitPtr,
 		}
-		if latest, ok := s.Teams.latestTaskSummary(ctx, leadSessionID, team.Team.ID, w.ID); ok {
-			entry.TaskID = latest.ID
-			entry.TurnID = latest.TurnID
-		}
+		entry.TaskID, entry.TurnID = w.TaskID, w.TurnID
 		out = append(out, entry)
 	}
 	return out, nil
@@ -522,11 +516,14 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 	if d.service == nil || d.service.Teams == nil || d.service.Teams.Store == nil {
 		return "", nil
 	}
-	team, err := d.service.Teams.Store.TeamForLead(ctx, leadSessionID)
+	team, err := d.service.leadChannel(ctx, leadSessionID)
 	if err != nil {
 		return "", err
 	}
-	pendingList, _ := d.service.TeamPendingInteractions(ctx, leadSessionID)
+	pendingList, err := d.service.channelPendingInteractions(ctx, team)
+	if err != nil {
+		return "", err
+	}
 	pendingByWorker := make(map[string]WorkerPendingInteraction, len(pendingList))
 	for _, p := range pendingList {
 		pendingByWorker[p.WorkerID] = p
@@ -535,9 +532,9 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 	digest := autoWakeDigest{
 		TeamID:  team.Team.ID,
 		Status:  team.Team.Status,
-		Workers: make([]autoWakeWorkerSummary, 0, len(team.Workers)),
+		Workers: make([]autoWakeWorkerSummary, 0, len(team.Members)),
 	}
-	for _, w := range team.Workers {
+	for _, w := range team.Members {
 		if len(digest.Workers) >= 16 {
 			break
 		}
@@ -546,19 +543,12 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 			Name:      shortText(w.Name, 40),
 			Lifecycle: string(w.Lifecycle),
 		}
-		if wd, dErr := d.service.Store.Detail(ctx, w.SessionID); dErr == nil && wd.Session.Workspace != "" {
-			item.WorkspaceBase = filepath.Base(wd.Session.Workspace)
+		if w.Workspace != "" {
+			item.WorkspaceBase = filepath.Base(w.Workspace)
 		}
-		if latest, ok := d.service.Teams.latestTaskSummary(ctx, leadSessionID, team.Team.ID, w.ID); ok {
-			item.TaskID = latest.ID
-			item.TaskStatus = latest.Status
-			if latest.Status == engine.Waiting {
-				item.Waiting = true
-			}
-			if latest.Outcome != nil && latest.Outcome.Summary != "" {
-				item.SummarySnippet = shortText(latest.Outcome.Summary, 120)
-			}
-		}
+		item.TaskID, item.TaskStatus = w.TaskID, w.TaskStatus
+		item.Waiting = w.TaskStatus == engine.Waiting
+		item.SummarySnippet = shortText(w.Summary, 120)
 		if p, ok := pendingByWorker[w.ID]; ok {
 			item.PendingCount = len(p.Interactions)
 			if p.Wait != nil || p.Status == engine.Waiting {

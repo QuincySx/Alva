@@ -77,18 +77,18 @@ type BotWorkerItem struct {
 	Name          string              `json:"name"`
 	SessionID     string              `json:"session_id"`
 	Lifecycle     hub.WorkerLifecycle `json:"lifecycle"`
-	EngineID      string          `json:"engine_id,omitempty"`
-	ModelID       string          `json:"model_id,omitempty"`
-	Route         string          `json:"route,omitempty"`
-	Workspace     string          `json:"workspace,omitempty"`
-	WorkspaceBase string          `json:"workspace_base,omitempty"`
-	TaskID        string          `json:"task_id,omitempty"`
-	TaskSeq       uint64          `json:"task_seq,omitempty"`
-	TaskStatus    engine.Outcome  `json:"task_status,omitempty"`
-	WaitState     string          `json:"wait_state,omitempty"`
-	PumpActive    bool            `json:"pump_active,omitempty"`
-	Snippet       string          `json:"snippet,omitempty"`
-	Error         string          `json:"error,omitempty"`
+	EngineID      string              `json:"engine_id,omitempty"`
+	ModelID       string              `json:"model_id,omitempty"`
+	Route         string              `json:"route,omitempty"`
+	Workspace     string              `json:"workspace,omitempty"`
+	WorkspaceBase string              `json:"workspace_base,omitempty"`
+	TaskID        string              `json:"task_id,omitempty"`
+	TaskSeq       uint64              `json:"task_seq,omitempty"`
+	TaskStatus    engine.Outcome      `json:"task_status,omitempty"`
+	WaitState     string              `json:"wait_state,omitempty"`
+	PumpActive    bool                `json:"pump_active,omitempty"`
+	Snippet       string              `json:"snippet,omitempty"`
+	Error         string              `json:"error,omitempty"`
 }
 
 // BotOverviewSnapshot is the single bounded control-center view for Alva Bot:
@@ -104,6 +104,7 @@ type BotOverviewSnapshot struct {
 	LeadActive          bool                       `json:"lead_active,omitempty"`
 	LeadTarget          hub.Target                 `json:"lead_target,omitempty"`
 	TeamID              string                     `json:"team_id,omitempty"`
+	MessageSeq          uint64                     `json:"message_seq,omitempty"`
 	Workers             []BotWorkerItem            `json:"workers,omitempty"`
 	PendingInteractions []WorkerPendingInteraction `json:"pending_interactions,omitempty"`
 	AutoWake            AutoWakeState              `json:"auto_wake"`
@@ -164,66 +165,42 @@ func (s *HubService) BotOverview(ctx context.Context, leadSessionID string) (Bot
 		snap.AutoWake = s.Delegation.State(leadID)
 	}
 	if s.Teams != nil && s.Teams.Store != nil {
-		team, tErr := s.Teams.Store.TeamForLead(ctx, leadID)
+		team, tErr := s.leadChannel(ctx, leadID)
 		if tErr != nil && !errors.Is(tErr, hub.ErrNotFound) {
 			return BotOverviewSnapshot{}, tErr
 		}
 		if tErr == nil {
-			snap.TeamID = team.Team.ID
-			snap.Workers = make([]BotWorkerItem, 0, len(team.Workers))
-			for _, w := range team.Workers {
+			snap.TeamID, snap.MessageSeq = team.Team.ID, team.MessageSeq
+			snap.Workers = make([]BotWorkerItem, 0, len(team.Members))
+			for _, w := range team.Members {
 				item := BotWorkerItem{
-					ID:        w.ID,
-					Name:      w.Name,
-					SessionID: w.SessionID,
-					Lifecycle: w.Lifecycle,
+					ID: w.ID, Name: w.Name, SessionID: w.SessionID, Lifecycle: w.Lifecycle,
+					Workspace: w.Workspace, EngineID: w.EngineID, ModelID: w.ModelID,
+					TaskID: w.TaskID, TaskSeq: w.TaskSeq, TaskStatus: w.TaskStatus,
+					Snippet: shortText(w.Summary, 120),
 				}
-				if w.Worktree != nil && w.Worktree.Binding.Path != "" {
-					item.Workspace = w.Worktree.Binding.Path
-					item.WorkspaceBase = filepath.Base(w.Worktree.Binding.Path)
+				if w.Workspace != "" {
+					item.WorkspaceBase = filepath.Base(w.Workspace)
 				}
-				if w.SessionID != "" {
-					if wd, wdErr := s.Store.Detail(ctx, w.SessionID); wdErr == nil {
-						if item.Workspace == "" && wd.Session.Workspace != "" {
-							item.Workspace = wd.Session.Workspace
-							item.WorkspaceBase = filepath.Base(wd.Session.Workspace)
-						}
-						if wb, wbErr := ActiveBranch(wd); wbErr == nil {
-							item.EngineID = wb.Target.EngineID
-							item.ModelID = wb.Target.ModelID
-							item.Route = wb.Target.EngineID + "/" + wb.Target.ModelID
-						}
-						if wd.Session.Status == engine.Waiting {
-							item.WaitState = "waiting"
-						}
-					}
+				if w.EngineID != "" {
+					item.Route = w.EngineID + "/" + w.ModelID
+				}
+				if w.Status == engine.Waiting || w.TaskStatus == engine.Waiting {
+					item.WaitState = "waiting"
 				}
 				pump := s.Teams.Status(w.ID)
 				item.PumpActive = pump.Active
-				if pump.Error != "" {
-					item.Error = shortText(pump.Error, 120)
+				item.Error = shortText(pump.Error, 120)
+				if item.Error == "" && w.TaskStatus == engine.Failed {
+					item.Error = item.Snippet
 				}
-				if latest, ok := s.Teams.latestTaskSummary(ctx, leadID, team.Team.ID, w.ID); ok {
-					item.TaskID = latest.ID
-					item.TaskSeq = latest.Sequence
-					item.TaskStatus = latest.Status
-					if latest.Status == engine.Waiting {
-						item.WaitState = "waiting"
-					}
-					if latest.Outcome != nil && latest.Outcome.Summary != "" {
-						item.Snippet = shortText(latest.Outcome.Summary, 120)
-						if latest.Status == engine.Failed && item.Error == "" {
-							item.Error = shortText(latest.Outcome.Summary, 120)
-						}
-					}
-					if item.Snippet == "" {
-						item.Snippet = shortText(latest.Scope, 120)
-					}
+				if item.Snippet == "" {
+					item.Snippet = shortText(w.Scope, 120)
 				}
 				snap.Workers = append(snap.Workers, item)
 			}
 		}
-		pending, pErr := s.TeamPendingInteractions(ctx, leadID)
+		pending, pErr := s.channelPendingInteractions(ctx, team)
 		if pErr != nil {
 			return BotOverviewSnapshot{}, pErr
 		}

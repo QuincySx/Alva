@@ -2,6 +2,7 @@ package product
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -38,7 +39,7 @@ type TeamCoordinator struct {
 	problems       map[string]string
 	stopping       map[string]bool
 	digestSeq      map[string]uint64
-	digestFP       map[string]string
+	digestFP       map[string][sha256.Size]byte
 	workerLastSeq  map[string]uint64
 	closed         bool
 }
@@ -51,24 +52,26 @@ func NewTeamCoordinator(store hub.TeamStore, runtime *hub.Runtime) *TeamCoordina
 		problems:      make(map[string]string),
 		stopping:      make(map[string]bool),
 		digestSeq:     make(map[string]uint64),
-		digestFP:      make(map[string]string),
+		digestFP:      make(map[string][sha256.Size]byte),
 		workerLastSeq: make(map[string]uint64),
 	}
 }
 
-// ObserveDigest advances the team's monotonic watermark when fingerprint changes.
-func (t *TeamCoordinator) ObserveDigest(teamID, fingerprint string) uint64 {
+// ObserveDigest advances a viewer's cursor when its visible state changes.
+// Retain only a bounded fingerprint, never queue text or private details.
+func (t *TeamCoordinator) ObserveDigest(viewerID, fingerprint string) uint64 {
+	sum := sha256.Sum256([]byte(fingerprint))
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.digestSeq == nil {
 		t.digestSeq = make(map[string]uint64)
-		t.digestFP = make(map[string]string)
+		t.digestFP = make(map[string][sha256.Size]byte)
 	}
-	seq := t.digestSeq[teamID]
-	if seq == 0 || t.digestFP[teamID] != fingerprint {
-		seq++
-		t.digestSeq[teamID] = seq
-		t.digestFP[teamID] = fingerprint
+	seq := t.digestSeq[viewerID]
+	if seq == 0 || t.digestFP[viewerID] != sum {
+		seq = max(seq+1, uint64(time.Now().UnixMilli()))
+		t.digestSeq[viewerID] = seq
+		t.digestFP[viewerID] = sum
 	}
 	return seq
 }
@@ -93,9 +96,9 @@ func (t *TeamCoordinator) setWorkerSeqHint(workerID string, seq uint64) {
 	t.mu.Unlock()
 }
 
-func (t *TeamCoordinator) latestTaskSummary(ctx context.Context, lead, teamID, workerID string) (hub.WorkerTask, bool) {
+func (t *TeamCoordinator) latestTaskSummary(ctx context.Context, lead, teamID, workerID string) (hub.WorkerTask, bool, error) {
 	if t == nil || t.Store == nil {
-		return hub.WorkerTask{}, false
+		return hub.WorkerTask{}, false, errors.New("team store unavailable")
 	}
 	hint := t.workerSeqHint(workerID)
 	var after uint64
@@ -107,7 +110,7 @@ func (t *TeamCoordinator) latestTaskSummary(ctx context.Context, lead, teamID, w
 	for range 16 {
 		page, err := t.Store.WorkerTasks(ctx, lead, teamID, workerID, after, 32)
 		if err != nil {
-			return latest, found
+			return hub.WorkerTask{}, false, err
 		}
 		if len(page.Tasks) > 0 {
 			latest = page.Tasks[len(page.Tasks)-1]
@@ -119,7 +122,7 @@ func (t *TeamCoordinator) latestTaskSummary(ctx context.Context, lead, teamID, w
 		}
 		after = page.Next
 	}
-	return latest, found
+	return latest, found, nil
 }
 func boundedProblem(err error) string {
 	s := err.Error()
