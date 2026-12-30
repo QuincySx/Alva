@@ -254,6 +254,9 @@ func (p *NativePage) sendPreparedWorkerFileDraftRevision(worker hub.Worker, prom
 				return
 			}
 			if err != nil {
+				if len(files) != 0 {
+					p.mediaPreview = nil
+				}
 				p.problem = err.Error()
 				return
 			}

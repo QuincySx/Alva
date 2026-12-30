@@ -278,8 +278,9 @@ func Open(ctx context.Context, config Config) (application *Application, result 
 	} else if !config.Demo {
 		target.ModelID = config.Provider.Model
 		target.ProviderID = string(config.ProviderKind)
-		target.AccountSource = "explicit-stdin-or-unauthenticated"
+		target.AccountSource = hub.ExplicitProviderAccount
 		target.BillingRoute = config.Provider.Endpoint
+		a.deps.LaunchImageCapable = config.ImageCapable
 	}
 	if err = a.openExternalAndFeatureServices(ctx, config, dir, features, flagged, target, connectionsOnly); err != nil {
 		return nil, err
@@ -605,7 +606,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		if !config.Demo {
 			expected.ModelID = config.Provider.Model
 			expected.ProviderID = string(config.ProviderKind)
-			expected.AccountSource = "explicit-stdin-or-unauthenticated"
+			expected.AccountSource = hub.ExplicitProviderAccount
 			expected.BillingRoute = config.Provider.Endpoint
 		}
 		runConfig := config

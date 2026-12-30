@@ -85,7 +85,7 @@ func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt st
 			return "", nil, err
 		}
 		reference := composerReference(f, false)
-		input := engine.InputFile{ID: f.ID, Name: f.Name, URI: reference.URI, Path: path, MediaType: f.MediaType, SHA256: f.SHA256, Bytes: f.Bytes}
+		input := engine.InputFile{DeliveryFingerprint: selection.DeliveryFingerprint, ID: f.ID, Name: f.Name, URI: reference.URI, Path: path, MediaType: f.MediaType, SHA256: f.SHA256, Bytes: f.Bytes}
 		if f.Text {
 			input.TextURI, input.TextPath, input.TextSHA256, input.TextBytes = input.URI, input.Path, input.SHA256, input.Bytes
 		} else if f.TextKey != "" {
@@ -108,7 +108,7 @@ func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt st
 	if err = engine.ValidateInputFiles(inputs); err != nil {
 		return "", nil, err
 	}
-	if err := s.validateMediaInputs(ctx, id, branch.Target, inputs); err != nil {
+	if err := s.bindMediaDeliveries(ctx, id, branch.Target, inputs); err != nil {
 		return "", nil, err
 	}
 	manifest, err := json.Marshal(index)
@@ -118,30 +118,41 @@ func (s *HubService) prepareComposerFileDraft(ctx context.Context, id, prompt st
 	return prompt + "\n\n[Attached files. Read or search only as needed for the task.]\n" + string(manifest), inputs, nil
 }
 
-// Reject a stale reader before consuming a composer draft. Bootstrap repeats
-// validation at actual execution, including the secret-store revision check.
-func (s *HubService) validateMediaInputs(ctx context.Context, id string, target hub.Target, files []engine.InputFile) error {
-	if target.EngineID != "alva" || !IsConnectionTarget(target) || s.Connections == nil {
-		return nil
-	}
+// Compare the composer's preview to current settings before consuming its
+// draft. For non-UI submissions this is the first delivery decision. Pin it
+// on the typed file, including for workers that may run much later.
+func (s *HubService) bindMediaDeliveries(ctx context.Context, id string, target hub.Target, files []engine.InputFile) error {
 	var entries []hub.ModelConnection
 	var support hub.MediaInputs
 	var readers hub.MediaFallback
 	var budget hub.MediaInputBudget
-	for _, file := range files {
-		if hub.InputMediaKind(file.MediaType) == "" {
+	loaded := false
+	for i := range files {
+		file := &files[i]
+		if !hub.NativeMediaTarget(target) || hub.InputMediaKind(file.MediaType) == "" {
+			if file.DeliveryFingerprint != "" {
+				return hub.ErrMediaDeliveryChanged
+			}
 			continue
 		}
-		if entries == nil {
+		if !loaded {
 			settings, err := s.EffectiveSettings(ctx, id)
 			if err != nil {
 				return err
 			}
 			readers = settings.MediaFallback
-			entries = s.Connections.Snapshot()
-			support = hub.MediaInputsFor(target, entries)
+			if s.Connections != nil {
+				entries = s.Connections.Snapshot()
+			}
+			support = hub.MediaInputsFor(target, entries, s.launchImageCapable)
+			loaded = true
 		}
 		reader, send := readers.Delivery(support, file.MediaType)
+		key := hub.MediaDeliveryFingerprint(target, reader, send)
+		if file.DeliveryFingerprint != "" && file.DeliveryFingerprint != key {
+			return hub.ErrMediaDeliveryChanged
+		}
+		file.DeliveryFingerprint = key
 		if !send {
 			continue
 		}

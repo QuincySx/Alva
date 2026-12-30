@@ -1,6 +1,9 @@
 package hub
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -148,21 +151,55 @@ func (f MediaFallback) Delivery(primary MediaInputs, mime string) (reader MediaR
 	return reader, reader != (MediaReader{})
 }
 
-// MediaInputsFor only consults the exact saved route. It does not classify
-// a CLI, a similarly named model on another account, or a retired endpoint.
-func MediaInputsFor(target Target, connections []ModelConnection) MediaInputs {
+// A native provider comes either from this process's single explicit launch
+// route or from a saved account. A CLI using the same account is a separate
+// transport and must not opt into native media delivery.
+const ExplicitProviderAccount = "explicit-stdin-or-unauthenticated"
+
+func NativeMediaTarget(t Target) bool {
+	_, saved := ConnectionAccount(t)
+	return saved || t.EngineID == "alva" && t.AccountSource == ExplicitProviderAccount
+}
+
+func MediaInputsFor(target Target, connections []ModelConnection, launchImage bool) MediaInputs {
+	if target.EngineID == "alva" && target.AccountSource == ExplicitProviderAccount {
+		return MediaInputs{Protocol: target.ProviderID, Image: launchImage}
+	}
+	id, ok := ConnectionAccount(target)
+	if !ok {
+		return MediaInputs{}
+	}
 	for _, c := range connections {
-		if !c.Enabled || target.AccountSource != "connection:"+c.ID {
+		if !c.Enabled || c.ID != id {
 			continue
 		}
 		for _, m := range c.Models {
-			if m.Enabled && m.ID == target.ModelID && RouteKey(c.Target(m)) == RouteKey(target) {
+			if m.Enabled && m.ID == target.ModelID && c.EffectiveProtocol(m) == target.ProviderID {
 				return c.MediaInputs(m)
 			}
 		}
 	}
 	return MediaInputs{}
 }
+
+// MediaDeliveryFingerprint records only where this file's original may go.
+// It also pins a reference-only decision, so enabling a reader in a second
+// window or after queueing cannot silently authorize an additional request.
+func MediaDeliveryFingerprint(target Target, reader MediaReader, send bool) string {
+	var direct string
+	if send && reader == (MediaReader{}) {
+		target.RequiredCapabilities = nil
+		direct = RouteKey(target)
+	}
+	payload, _ := json.Marshal(struct {
+		Reader MediaReader
+		Direct string
+	}{reader, direct})
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
+}
+
+var ErrMediaDeliveryChanged = errors.New("附件接收模型已变更，请核对后重新发送")
 
 // The budget is shared by the composer, draft admission and the actual
 // dispatch. Reference-only inputs and on-demand image views do not spend it.

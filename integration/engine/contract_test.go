@@ -6,6 +6,24 @@ import (
 	"testing"
 )
 
+func TestInputFileDeliveryFingerprintIsOptionalAndBounded(t *testing.T) {
+	f := InputFile{ID: "id", Name: "example", URI: "file://example", Path: t.TempDir(), MediaType: "image/png", SHA256: strings.Repeat("0", 64), Bytes: 10}
+	raw, err := json.Marshal(f)
+	if err != nil || strings.Contains(string(raw), "delivery_fingerprint") || ValidateInputFiles([]InputFile{f}) != nil {
+		t.Fatal("files without a delivery constraint must keep their wire format", err)
+	}
+	f.DeliveryFingerprint = strings.Repeat("b", 64)
+	if err := ValidateInputFiles([]InputFile{f}); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{strings.Repeat("a", 63), strings.Repeat("a", 65), strings.Repeat("A", 64), strings.Repeat("?", 64)} {
+		f.DeliveryFingerprint = invalid
+		if ValidateInputFiles([]InputFile{f}) == nil {
+			t.Fatal("accepted invalid delivery fingerprint", invalid)
+		}
+	}
+}
+
 func TestSingleTerminalAndFatalOnlyCompletion(t *testing.T) {
 	for _, events := range [][]Event{
 		{{Kind: SessionStarted, SessionID: "native"}, {Kind: MessageDelta, ID: "m", Text: "hello"}, {Kind: Completed, Outcome: Succeeded}},

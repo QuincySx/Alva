@@ -46,11 +46,26 @@ func (p *NativePage) captureWorkspacePastedText(text string) bool {
 }
 
 func (p *NativePage) captureWorkspaceComposerFiles() []product.ComposerFileSelection {
-	return append([]product.ComposerFileSelection(nil), p.composerFiles[p.selected]...)
+	files := append([]product.ComposerFileSelection(nil), p.composerFiles[p.selected]...)
+	// Keep the exact displayed recipients across async draft persistence,
+	// first-session creation and submission. Never stamp the stored selection.
+	s := p.mediaPreview
+	if s != nil && s.session == p.selected && s.shownTarget.EngineID != "" {
+		for i, sel := range files {
+			mime := p.composerFileRecords[sel.ID].MediaType
+			if hub.InputMediaKind(mime) == "" {
+				continue
+			}
+			reader, send := s.fallback.Delivery(s.shownInputs, mime)
+			files[i].DeliveryFingerprint = hub.MediaDeliveryFingerprint(s.shownTarget, reader, send)
+		}
+	}
+	return files
 }
 func (p *NativePage) consumeWorkspaceComposerFiles(id string, sent []product.ComposerFileSelection) {
 	seen := make(map[product.ComposerFileSelection]bool, len(sent))
 	for _, selection := range sent {
+		selection.DeliveryFingerprint = ""
 		seen[selection] = true
 	}
 	current := p.composerFiles[id][:0]

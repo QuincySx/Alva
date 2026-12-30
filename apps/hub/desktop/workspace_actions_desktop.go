@@ -3,6 +3,8 @@
 package hubdesktop
 
 import (
+	"slices"
+
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	view "github.com/QuincySx/Alva/apps/ui/chat"
@@ -53,12 +55,13 @@ func (p *NativePage) sendWorkspaceDraft() {
 			return
 		}
 		target, text := p.workspaceComposerTarget(), p.model.Draft
+		files := p.captureWorkspaceComposerFiles()
 		p.prepareWorkspaceDraftSubmission(func(draft workspaceDraftSubmission) {
 			// Saving is asynchronous. Never include later keystrokes or
 			// silently submit through a route chosen after Enter.
 			current := p.workspaceComposerTarget()
 			if p.workspaceComposerDraftScope() != draft.scope || p.workspaceDraftEntry(draft.scope).version != draft.version ||
-				p.model.Draft != text || hub.RouteKey(current) != hub.RouteKey(target) || current.ProviderID != target.ProviderID {
+				p.model.Draft != text || !slices.Equal(files, p.captureWorkspaceComposerFiles()) || hub.RouteKey(current) != hub.RouteKey(target) || current.ProviderID != target.ProviderID {
 				p.problem = "草稿或模型已更改，请确认后重新发送。"
 				return
 			}
@@ -202,6 +205,11 @@ func (p *NativePage) sendWorkspaceDraftReady(firstDraft workspaceDraftSubmission
 					p.composerFiles = make(map[string][]product.ComposerFileSelection)
 				}
 				p.composerFiles[session.ID] = p.composerFiles[""]
+				// The new session inherits this preview. Admission checks
+				// the frozen recipients against its effective settings.
+				if preview := p.mediaPreview; preview != nil && preview.session == "" && !preview.loading {
+					preview.session = session.ID
+				}
 				delete(p.composerFiles, "")
 				if len(files) != 0 {
 					p.workspaceFiles[session.ID] = files[len(imported):]

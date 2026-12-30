@@ -28,6 +28,9 @@ const maxComposerFileSelectionCount = 8
 // ComposerFileSelection captures ownership as well as identity. Knowing a URI,
 // path or SHA alone is insufficient authority for Read/Search/private paths.
 type ComposerFileSelection struct {
+	// Set on a submission copy only. Restored drafts always require a fresh preview.
+	DeliveryFingerprint string `json:"delivery_fingerprint,omitempty"`
+
 	Scope  hub.ComposerDraftScope `json:"scope"`
 	ID     string                 `json:"id"`
 	SHA256 string                 `json:"sha256"`

@@ -16,7 +16,12 @@ import (
 // Only typed, currently selected files participate. The form read is scoped
 // like EffectiveSettings, including an existing session override.
 type composerMediaPreview struct {
-	key               string
+	key, session string
+	launchImage  bool
+	// Remember the rendered route, even if the connections snapshot changes
+	// again while checking whether Send is allowed.
+	shownTarget       hub.Target
+	shownInputs       hub.MediaInputs
 	settingsEpoch     uint64
 	loading, override bool
 	fallback          hub.MediaFallback
@@ -32,7 +37,7 @@ func (p *NativePage) syncMediaPreview() {
 		return
 	}
 	target := p.workspaceComposerTarget()
-	if target.EngineID != "alva" || p.api().Settings() == nil || !product.IsConnectionTarget(target) {
+	if !hub.NativeMediaTarget(target) || p.api().Settings() == nil {
 		p.mediaPreview = nil
 		return
 	}
@@ -46,15 +51,15 @@ func (p *NativePage) syncMediaPreview() {
 		p.mediaPreview = nil
 		return
 	}
-	key := id + "\x00" + strings.Join(ids, "\x00")
-	if s := p.mediaPreview; s != nil && s.key == key && s.settingsEpoch == p.settingsForm.epoch {
+	key := strings.Join(ids, "\x00")
+	if s := p.mediaPreview; s != nil && s.session == id && s.key == key && s.settingsEpoch == p.settingsForm.epoch {
 		return
 	}
 	finish := p.referenceOwner.begin()
 	if finish == nil {
 		return
 	}
-	state := &composerMediaPreview{key: key, settingsEpoch: p.settingsForm.epoch, loading: true}
+	state := &composerMediaPreview{key: key, session: id, settingsEpoch: p.settingsForm.epoch, loading: true}
 	p.mediaPreview = state
 	ctx, svc := p.ctx, p.api().Settings()
 	go func() {
@@ -74,6 +79,7 @@ func (p *NativePage) syncMediaPreview() {
 				return
 			}
 			state.fallback, state.override = view.Capabilities.MediaFallback, override
+			state.launchImage = view.LaunchImageCapable
 		})
 	}()
 }
@@ -95,7 +101,7 @@ func (p *NativePage) composerMediaRoutes() []composerMediaRoute {
 	if entries, generation := p.api().Connections().SnapshotAfter(s.generation); generation != s.generation {
 		s.connections, s.generation = entries, generation
 	}
-	primary := hub.MediaInputsFor(p.workspaceComposerTarget(), s.connections)
+	primary := hub.MediaInputsFor(p.workspaceComposerTarget(), s.connections, s.launchImage)
 	var result []composerMediaRoute
 	counts := make(map[composerMediaRoute]int)
 	var budget hub.MediaInputBudget
@@ -149,7 +155,7 @@ func (p *NativePage) composerMediaProblem() string {
 	if p.mediaPreview == nil {
 		return ""
 	}
-	if p.mediaPreview.loading {
+	if p.mediaPreview.loading || p.mediaPreview.shownTarget.EngineID == "" {
 		return "正在检查附件所需的模型"
 	}
 	for _, row := range p.composerMediaRoutes() {
@@ -175,6 +181,10 @@ func workspaceAttachmentIcon(kind hub.MediaKind) kiticon.Name {
 
 func (p *NativePage) buildComposerMediaRoutes(c *ui.Context) {
 	rows := p.composerMediaRoutes()
+	if s := p.mediaPreview; s != nil && !s.loading && s.problem == "" {
+		s.shownTarget = p.workspaceComposerTarget()
+		s.shownInputs = hub.MediaInputsFor(s.shownTarget, s.connections, s.launchImage)
+	}
 	if len(rows) == 0 {
 		return
 	}

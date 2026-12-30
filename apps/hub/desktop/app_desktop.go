@@ -926,6 +926,9 @@ func (p *NativePage) sendPreparedFileSnapshot(prompt string, selections []produc
 				return
 			}
 			if err != nil {
+				if len(files) != 0 {
+					p.mediaPreview = nil
+				}
 				p.problem = err.Error()
 				return
 			}

@@ -25,7 +25,7 @@ func TestMediaReaderUsesExactEnabledDeclaredRoute(t *testing.T) {
 			t.Fatal("wrong format accepted", bad)
 		}
 	}
-	primary := MediaInputsFor(c.Target(m), entries)
+	primary := MediaInputsFor(c.Target(m), entries, false)
 	for _, tc := range []struct {
 		support MediaInputs
 		mime    string
@@ -101,5 +101,44 @@ func TestMediaReaderBatchBoundaries(t *testing.T) {
 	budget = MediaInputBudget{}
 	if budget.Include(MaxMediaInputBytes) != nil || budget.Include(1) == nil {
 		t.Fatal("aggregate byte limit")
+	}
+}
+
+func TestMediaPreviewUsesStableConnectionIdentity(t *testing.T) {
+	m := ConnectionModel{ID: "image", Enabled: true, ImageCapable: true}
+	c := ModelConnection{ID: "work", Enabled: true, Revision: 4, Protocol: "openai_chat", Models: []ConnectionModel{m}}
+	target := c.Target(m)
+	target.AccountSource += "@1"
+	if !MediaInputsFor(target, []ModelConnection{c}, false).Accepts("image/png") {
+		t.Fatal("historical revision suffix hid the primary image capability")
+	}
+	target.EngineID = "codex"
+	if MediaInputsFor(target, []ModelConnection{c}, false).Accepts("image/png") {
+		t.Fatal("CLI claimed a native image route")
+	}
+}
+
+func TestMediaDeliveryBindsOriginalToOneDestination(t *testing.T) {
+	target := Target{EngineID: "alva", AccountSource: "connection:one", ModelID: "primary"}
+	other := target
+	other.AccountSource = "connection:two"
+	reader := MediaReader{ConnectionID: "first", ModelID: "reader", Revision: 4}
+	second := reader
+	second.ConnectionID = "second"
+	changed := reader
+	changed.Revision++
+	seen := map[string]bool{}
+	for _, key := range []string{
+		MediaDeliveryFingerprint(target, MediaReader{}, false),
+		MediaDeliveryFingerprint(target, MediaReader{}, true),
+		MediaDeliveryFingerprint(other, MediaReader{}, true),
+		MediaDeliveryFingerprint(target, reader, true),
+		MediaDeliveryFingerprint(target, second, true),
+		MediaDeliveryFingerprint(target, changed, true),
+	} {
+		if len(key) != 64 || seen[key] {
+			t.Fatal("delivery decisions must remain distinct")
+		}
+		seen[key] = true
 	}
 }

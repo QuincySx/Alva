@@ -48,9 +48,15 @@ func (a *Application) planComposerMedia(ctx context.Context, req engine.Request,
 	}
 	primary := hub.MediaInputs{Protocol: req.Provider, Image: cfg.ImageCapable, Audio: cfg.audioCapable, Video: cfg.videoCapable}
 	plan := &composerMediaPlan{app: a, owner: req.OwnerID, session: nativeID, report: req.ReportActivity}
+	target := hub.Target{EngineID: "alva", ModelID: req.Model, ProviderID: req.Provider, AccountSource: req.AccountSource, BillingRoute: req.BillingRoute}
 	var budget hub.MediaInputBudget
 	for _, f := range req.InputFiles {
 		reader, send := fallback.Delivery(primary, f.MediaType)
+		// No new automatic delivery for an unstamped legacy input or a changed
+		// selection, even if the current reader is otherwise valid.
+		if (send || f.DeliveryFingerprint != "") && f.DeliveryFingerprint != hub.MediaDeliveryFingerprint(target, reader, send) {
+			return nil, hub.ErrMediaDeliveryChanged
+		}
 		if !send {
 			continue
 		}

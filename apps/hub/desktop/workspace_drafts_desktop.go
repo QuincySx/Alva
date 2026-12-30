@@ -118,7 +118,7 @@ func (p *NativePage) captureWorkspaceDurableDraft() (hub.ComposerDraft, error) {
 	for _, ref := range p.captureWorkspaceReferences() {
 		value.References = append(value.References, hub.ComposerDraftReference{Kind: ref.Kind, ID: ref.ID, SHA256: ref.SHA256})
 	}
-	for _, file := range p.captureWorkspaceComposerFiles() {
+	for _, file := range p.composerFiles[p.selected] {
 		value.References = append(value.References, file.DraftSelection())
 	}
 	return value, value.Validate()

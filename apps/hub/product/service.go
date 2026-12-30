@@ -139,11 +139,12 @@ type HubService struct {
 	// do not serialize behind one global lock; draftMu protects only the small
 	// published draft lists so observers never wait for disk/admission I/O.
 	explicitOptionalModules bool
+	launchImageCapable      bool
 	mu                      sync.Mutex
-	sessionMu           [64]sync.Mutex
-	draftMu             sync.RWMutex
-	attachments         map[string][]DraftAttachment
-	workspaceReferences map[string][]DraftWorkspaceReference
+	sessionMu               [64]sync.Mutex
+	draftMu                 sync.RWMutex
+	attachments             map[string][]DraftAttachment
+	workspaceReferences     map[string][]DraftWorkspaceReference
 }
 
 func (s *HubService) sessionLock(id string) *sync.Mutex {
@@ -241,6 +242,9 @@ type HubServiceDependencies struct {
 	DataDirectory     string
 	Demo              bool
 
+	// Only for the explicit in-process Alva provider.
+	LaunchImageCapable bool
+
 	// MCPConnector is installed on Settings when both exist; WorkspaceMemory
 	// binds a memory backend per workspace and yields the Memory service.
 	MCPConnector    MCPConnector
@@ -308,6 +312,7 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 	store, runtime := deps.Store, deps.Runtime
 	service := &HubService{Store: store, Runtime: runtime, Repository: deps.Repository, DefaultTarget: deps.DefaultTarget, LaunchEngine: deps.LaunchEngine, Targets: targets, DataDirectory: dir, Demo: deps.Demo, Context: NewContextService(), attachments: make(map[string][]DraftAttachment),
 		explicitOptionalModules: deps.ExplicitOptionalModules,
+		launchImageCapable:      deps.LaunchImageCapable,
 		ValidateWaitRecipe:      deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
 		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews, Plugins: deps.Plugins, ArtifactFeedback: deps.ArtifactFeedback, remoteCommands: deps.RemoteCommands,
 		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes, PullRequests: deps.PullRequests}

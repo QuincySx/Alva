@@ -81,6 +81,9 @@ type SessionSettingsView struct {
 
 // SettingsView is the redacted form model; secret values are SecretKept.
 type SettingsView struct {
+	// Read-only declaration for the single explicit native launch route.
+	LaunchImageCapable bool `json:"launch_image_capable,omitempty"`
+
 	App               bool                 `json:"app"`
 	SessionID         string               `json:"session_id,omitempty"`
 	SessionTitle      string               `json:"session_title,omitempty"`
@@ -433,7 +436,7 @@ func (s *SettingsService) Load(ctx context.Context, scope SettingsScope) (Settin
 
 func (s *SettingsService) view(scope SettingsScope, source settingsSource) SettingsView {
 	c := source.capabilities(scope)
-	view := SettingsView{App: scope.App, SessionID: scope.SessionID, Revision: source.app.Revision, Idle: true, DefaultPermission: source.app.DefaultPermission.Effective(),
+	view := SettingsView{LaunchImageCapable: s.service.launchImageCapable, App: scope.App, SessionID: scope.SessionID, Revision: source.app.Revision, Idle: true, DefaultPermission: source.app.DefaultPermission.Effective(),
 		Capabilities: redactCapabilities(c), Fingerprints: make(map[string]string, len(settingsSections))}
 	for _, section := range settingsSections {
 		view.Fingerprints[section] = s.fingerprint(c, section)

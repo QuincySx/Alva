@@ -9,6 +9,10 @@ import (
 )
 
 type InputFile struct {
+	// DeliveryFingerprint pins an optional per-file delivery decision made
+	// before admission. It carries no endpoint, credentials or file content.
+	DeliveryFingerprint string `json:"delivery_fingerprint,omitempty"`
+
 	ID         string `json:"id"`
 	Name       string `json:"name"`
 	URI        string `json:"uri"`
@@ -32,8 +36,11 @@ func ValidateInputFiles(files []InputFile) error {
 		return s != "" && len(s) <= max && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 	}
 	hash := func(s string) bool {
-		b, err := hex.DecodeString(s)
-		return err == nil && len(b) == 32 && s == strings.ToLower(s)
+		if len(s) != 64 {
+			return false
+		}
+		_, err := hex.DecodeString(s)
+		return err == nil && s == strings.ToLower(s)
 	}
 	seen := make(map[string]bool)
 	for _, f := range files {
@@ -41,6 +48,9 @@ func ValidateInputFiles(files []InputFile) error {
 			return errors.New("invalid explicit engine input file")
 		}
 		seen[f.ID] = true
+		if f.DeliveryFingerprint != "" && !hash(f.DeliveryFingerprint) {
+			return errors.New("invalid input file delivery fingerprint")
+		}
 		if f.TextPath == "" {
 			if f.TextURI != "" || f.TextSHA256 != "" || f.TextBytes != 0 {
 				return errors.New("text derivative has no captured path")

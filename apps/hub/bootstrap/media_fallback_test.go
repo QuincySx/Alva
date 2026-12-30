@@ -402,8 +402,21 @@ func TestMediaFallbackStaleRevisionStopsBeforeAdmissionAndWaitSkipsReader(t *tes
 		t.Fatal("continuation did not bypass media work", err)
 	}
 	req.WaitRevision = 0
+	if _, err := a.planComposerMedia(ctx, req, "test", Config{}, choice, a.Service.Connections); !errors.Is(err, hub.ErrMediaDeliveryChanged) {
+		t.Fatal("unstamped input acquired a new recipient", err)
+	}
+	req.InputFiles[0].DeliveryFingerprint = hub.MediaDeliveryFingerprint(hub.Target{}, choice.Image, true)
 	if _, err := a.planComposerMedia(ctx, req, "test", Config{}, choice, a.Service.Connections); err == nil || !strings.Contains(err.Error(), "重新选择") {
 		t.Fatal("stale attempt not blocked", err)
+	}
+	other := choice
+	other.Image.Revision = disabled.Revision + 1
+	if _, err := a.planComposerMedia(ctx, req, "test", Config{}, other, a.Service.Connections); !errors.Is(err, hub.ErrMediaDeliveryChanged) {
+		t.Fatal("queued file accepted changed reader", err)
+	}
+	req.InputFiles[0].DeliveryFingerprint = hub.MediaDeliveryFingerprint(hub.Target{}, hub.MediaReader{}, false)
+	if _, err := a.planComposerMedia(ctx, req, "test", Config{}, other, a.Service.Connections); !errors.Is(err, hub.ErrMediaDeliveryChanged) {
+		t.Fatal("reference-only input uploaded after enabling reader", err)
 	}
 	if plan, err := a.planComposerMedia(ctx, req, "test", Config{ImageCapable: true}, choice, a.Service.Connections); err != nil || plan != nil {
 		t.Fatal("capable image model tried stale reader", err)
