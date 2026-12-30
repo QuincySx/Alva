@@ -14,7 +14,7 @@ func companionRound(ctx context.Context, q querier, owner, id string) (hub.Compa
 	if err != nil {
 		return r, err
 	}
-	if r.ID != id || r.OwnerID != owner || !r.ValidContextSelection() || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
+	if r.ID != id || r.OwnerID != owner || !r.ValidContextSelection() || !r.ValidParallelAdmissions() || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
 		return hub.CompanionRound{}, errors.New("companion round progress is corrupt")
 	}
 	return r, nil
@@ -31,11 +31,42 @@ func writeCompanionRound(ctx context.Context, tx *sql.Tx, r hub.CompanionRound) 
 	_, err = tx.ExecContext(ctx, `UPDATE hub_companion_rounds SET status=?,data=? WHERE owner=? AND id=?`, r.Status, b, r.OwnerID, r.ID)
 	return err
 }
+
+// An admission batch is frozen before any model call. Only the next
+// recorded slot may move into the normal one-at-a-time publication path.
+// The TurnIDs are supplied by BeginComposerTurn, not by progress writes.
+func validParallelProgress(a, b hub.CompanionRound) bool {
+	if !b.ValidParallelAdmissions() {
+		return false
+	}
+	if reflect.DeepEqual(a.Parallel, b.Parallel) {
+		return true
+	}
+	if len(a.Parallel) == 0 {
+		if b.Stage != "ready" || b.Status != "running" || len(b.Parallel) < 2 || b.Parallel[0].Slot != a.NextMember || a.ParallelEnd() != a.NextMember+len(b.Parallel) {
+			return false
+		}
+		for _, pending := range b.Parallel {
+			if pending.TurnID != "" {
+				return false
+			}
+		}
+		return true
+	}
+	if a.Stage != "ready" || len(b.Parallel) != len(a.Parallel)-1 || len(b.Parallel) > 0 && !reflect.DeepEqual(a.Parallel[1:], b.Parallel) {
+		return false
+	}
+	first := a.Parallel[0]
+	return first.Slot == a.NextMember && b.ActiveBranchID == first.BranchID && b.BeforeTurnID == first.BeforeTurnID &&
+		b.PendingPromptSHA256 == first.PromptSHA256 && b.ActiveTurnID == first.TurnID &&
+		(first.TurnID != "" && b.Stage == "executing" || first.TurnID == "" && b.Stage == "admitting")
+}
+
 func sameCompanionRound(a, b hub.CompanionRound) bool {
 	if a.ID != b.ID || a.OwnerID != b.OwnerID || a.GroupID != b.GroupID || a.GroupRevision != b.GroupRevision || a.ContextMode != b.ContextMode || a.Prompt != b.Prompt || a.CreatedAt != b.CreatedAt {
 		return false
 	}
-	if !b.ValidContextSelection() || b.Blackboard.Validate() != nil {
+	if !b.ValidContextSelection() || !validParallelProgress(a, b) || b.Blackboard.Validate() != nil {
 		return false
 	}
 	if len(b.Members) == 0 || len(b.Members) > hub.MaxCompanionRoundSteps || b.RevisionCycle < a.RevisionCycle || b.RevisionCycle > hub.MaxCompanionRefineRevisions {

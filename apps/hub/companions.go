@@ -309,6 +309,17 @@ type CompanionConversation struct {
 	CreatedAt     int64            `json:"created_at"`
 }
 
+// CompanionAdmission is a durable claim on an already-authorized slot. The
+// prompt itself stays in its member session. A missing TurnID means a crash
+// may have interrupted admission, so reconcile the branch before any restart.
+type CompanionAdmission struct {
+	Slot         int    `json:"slot"`
+	BranchID     string `json:"branch_id"`
+	BeforeTurnID string `json:"before_turn_id,omitempty"`
+	PromptSHA256 string `json:"prompt_sha256"`
+	TurnID       string `json:"turn_id,omitempty"`
+}
+
 // Each round pins the original member order and profile revisions. Messages
 // from another revision/private conversation are never implicitly inherited.
 type CompanionRound struct {
@@ -323,6 +334,7 @@ type CompanionRound struct {
 	ActiveTurnID        string                            `json:"active_turn_id,omitempty"`
 	BeforeTurnID        string                            `json:"before_turn_id,omitempty"`
 	PendingPromptSHA256 string                            `json:"pending_prompt_sha256,omitempty"`
+	Parallel            []CompanionAdmission              `json:"parallel,omitempty"`
 	KnowledgeFrozen     bool                              `json:"knowledge_frozen,omitempty"`
 	KnowledgeCitations  []CompanionGroupKnowledgeCitation `json:"knowledge_citations,omitempty"`
 	KnowledgeDeliveries []CompanionGroupKnowledgeDelivery `json:"knowledge_deliveries,omitempty"`
@@ -341,6 +353,79 @@ type CompanionRound struct {
 	Error               string                            `json:"error,omitempty"`
 	CreatedAt           int64                             `json:"created_at"`
 	EndedAt             int64                             `json:"ended_at"`
+}
+
+// ParallelEnd returns the exclusive end slot index when slots
+// [r.NextMember .. end) are mutually independent and safe to run concurrently.
+func (r CompanionRound) ParallelEnd() int {
+	if len(r.Parallel) != 0 || r.Stage != "ready" || r.NextMember < 0 || r.NextMember >= len(r.Members) {
+		return r.NextMember
+	}
+	// Never parallelize slot 0 while Auto still needs slot 0 to choose the mode.
+	if r.ContextMode == CompanionContextAuto && r.NextMember == 0 {
+		return r.NextMember
+	}
+	mode := r.EffectiveContextMode()
+	start := r.NextMember
+	end := start
+	switch mode {
+	case CompanionContextVote:
+		if start == 0 && len(r.Members) >= 3 {
+			end = len(r.Members) - 1
+		}
+	case CompanionContextCritic:
+		if start == 1 && len(r.Members) >= 3 {
+			end = len(r.Members)
+		}
+	case CompanionContextRefine:
+		base := r.BaseMembers
+		if base <= 0 {
+			base = len(r.Members)
+		}
+		passStart := r.RevisionCycle * base
+		passEnd := min(passStart+base, len(r.Members))
+		if start == passStart+1 && passEnd-start >= 2 {
+			end = passEnd
+		}
+	case CompanionContextLead:
+		if start == 1 && len(r.Members) >= 4 {
+			end = len(r.Members) - 1
+		}
+	}
+	if end-start < 2 {
+		return start
+	}
+	// Parallel fan-out requires distinct sessions across all slots in the batch.
+	seen := make(map[string]bool, end-start)
+	for i := start; i < end; i++ {
+		sid := r.Members[i].SessionID
+		if sid == "" || seen[sid] {
+			return start
+		}
+		seen[sid] = true
+	}
+	return end
+}
+
+// ValidParallelAdmissions guards persisted references before looking up a
+// branch. Pending slots follow the current slot or start exactly at it.
+func (r CompanionRound) ValidParallelAdmissions() bool {
+	if len(r.Parallel) == 0 {
+		return true
+	}
+	start := r.Parallel[0].Slot
+	if r.NextMember < 0 || start < r.NextMember || start > r.NextMember+1 ||
+		start >= len(r.Members) || len(r.Parallel) > len(r.Members)-start ||
+		(start == r.NextMember && r.Stage != "ready") {
+		return false
+	}
+	for i, a := range r.Parallel {
+		if a.Slot != start+i || a.BranchID == "" || len(a.PromptSHA256) != 64 ||
+			a.TurnID != "" && a.TurnID == a.BeforeTurnID {
+			return false
+		}
+	}
+	return true
 }
 
 // ValidContextSelection distinguishes a pending decision from a deliberate

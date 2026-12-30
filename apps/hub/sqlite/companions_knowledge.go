@@ -134,10 +134,9 @@ func markCompanionGroupWorkspaceChangedStale(ctx context.Context, tx *sql.Tx, ow
 	return err
 }
 
-// recordCompanionKnowledgeDeliveryTx atomically records proof that a frozen
-// knowledge prompt was admitted into a group member's Turn inside the same
-// SQLite transaction as BeginComposerTurn.
-func recordCompanionKnowledgeDeliveryTx(ctx context.Context, tx *sql.Tx, sessionID, turnID, prompt string, at int64) error {
+// Record each parallel admission in the same transaction as its Turn.
+// The scheduler may disappear before receiving even the first TurnID.
+func recordCompanionAdmissionTx(ctx context.Context, tx *sql.Tx, sessionID, branchID, turnID, prompt string, at int64) error {
 	c, err := read[hub.CompanionConversation](ctx, tx, `SELECT data FROM hub_companion_conversations WHERE session=?`, sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -160,15 +159,28 @@ func recordCompanionKnowledgeDeliveryTx(ctx context.Context, tx *sql.Tx, session
 	if err != nil {
 		return err
 	}
-	if !r.KnowledgeFrozen || len(r.KnowledgeCitations) == 0 {
-		return nil
+	var pending *hub.CompanionAdmission
+	for i, a := range r.Parallel {
+		if r.Members[a.Slot].SessionID == sessionID {
+			pending = &r.Parallel[i]
+			break
+		}
 	}
-	if r.Stage != "admitting" || r.NextMember >= len(r.Members) || r.Members[r.NextMember].SessionID != sessionID || r.PendingPromptSHA256 == "" {
+	knowledge := r.KnowledgeFrozen && len(r.KnowledgeCitations) != 0
+	if pending == nil && (!knowledge || r.Stage != "admitting" || r.NextMember >= len(r.Members) || r.Members[r.NextMember].SessionID != sessionID) {
 		return nil
 	}
 	sum := sha256.Sum256([]byte(prompt))
 	promptSHA := hex.EncodeToString(sum[:])
-	if promptSHA != r.PendingPromptSHA256 {
+	if pending != nil {
+		if pending.TurnID != "" || pending.BranchID != branchID || pending.PromptSHA256 != promptSHA {
+			return hub.ErrCompanionConflict
+		}
+		pending.TurnID = turnID
+		if !knowledge {
+			return writeCompanionRound(ctx, tx, r)
+		}
+	} else if promptSHA != r.PendingPromptSHA256 {
 		return nil
 	}
 	for _, existing := range r.KnowledgeDeliveries {

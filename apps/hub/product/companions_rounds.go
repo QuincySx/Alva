@@ -33,7 +33,7 @@ func (s *CompanionService) round(ctx context.Context, owner, id string) (hub.Com
 	if err != nil {
 		return hub.CompanionRound{}, companionError(err)
 	}
-	if r.ID != id || r.OwnerID != owner || !r.ValidContextSelection() || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
+	if r.ID != id || r.OwnerID != owner || !r.ValidContextSelection() || !r.ValidParallelAdmissions() || r.Revision == 0 || r.NextMember < 0 || r.NextMember > len(r.Members) {
 		return hub.CompanionRound{}, companionReceiptError()
 	}
 	return r, nil
@@ -261,6 +261,46 @@ func companionKnowledgePromptBudget(r hub.CompanionRound) int {
 	return avail
 }
 
+func (s *HubService) companionMemberContext(ctx context.Context, group hub.CompanionGroup, r hub.CompanionRound, c hub.CompanionConversation, knowledgeBlock string) (string, error) {
+	memberKnowledgeBlock := knowledgeBlock
+	if sharedAndExp := s.buildGroupSharedAndMemberExpBlock(ctx, r.OwnerID, r.GroupID, c.Profile.ID); sharedAndExp != "" {
+		if memberKnowledgeBlock != "" {
+			memberKnowledgeBlock += "\n\n"
+		}
+		memberKnowledgeBlock += sharedAndExp
+	}
+	return s.groupContext(ctx, group, r, c, memberKnowledgeBlock)
+}
+
+func (s *HubService) prepareCompanionAdmissionLocked(ctx context.Context, c hub.CompanionConversation, slot int, shared string) (string, hub.CompanionAdmission, error) {
+	a := hub.CompanionAdmission{Slot: slot}
+	prompt, err := s.companionPromptLocked(ctx, c, shared)
+	if err != nil {
+		return "", a, err
+	}
+	detail, err := s.Store.Detail(ctx, c.SessionID)
+	if err != nil {
+		return "", a, err
+	}
+	a.BranchID = detail.Session.ActiveBranchID
+	before, err := s.Store.BranchTurn(ctx, c.SessionID, a.BranchID)
+	if err != nil && !errors.Is(err, hub.ErrNotFound) {
+		return "", a, err
+	}
+	a.BeforeTurnID = before.ID
+	a.PromptSHA256 = companionPromptHash(prompt)
+	return prompt, a, nil
+}
+
+func activateCompanionAdmission(r *hub.CompanionRound, a hub.CompanionAdmission) {
+	r.Status, r.Stage, r.Error = "running", "admitting", ""
+	r.ActiveBranchID, r.BeforeTurnID, r.PendingPromptSHA256 = a.BranchID, a.BeforeTurnID, a.PromptSHA256
+	r.ActiveTurnID = a.TurnID
+	if r.ActiveTurnID != "" {
+		r.Stage = "executing"
+	}
+}
+
 func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionRound, resume *WaitTarget) (hub.CompanionRound, error) {
 	group, groupErr := s.Companions.readGroup(ctx, r.OwnerID, r.GroupID)
 	if groupErr != nil {
@@ -294,6 +334,18 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 		c := r.Members[r.NextMember]
 		if err := ctx.Err(); err != nil {
 			return s.finishCompanionRound(ctx, r, "cancelled", err)
+		}
+		if r.Stage == "ready" && len(r.Parallel) > 0 && r.Parallel[0].Slot == r.NextMember {
+			activateCompanionAdmission(&r, r.Parallel[0])
+			r.Parallel = r.Parallel[1:]
+			if len(r.Parallel) == 0 {
+				r.Parallel = nil
+			}
+			var err error
+			r, err = s.saveCompanionProgress(ctx, r)
+			if err != nil {
+				return r, err
+			}
 		}
 		if r.Stage == "admitting" || r.Stage == "executing" || r.Stage == "waiting" || r.Stage == "publishing" || r.Stage == "unknown" {
 			detail, err := s.Store.Detail(ctx, c.SessionID)
@@ -341,6 +393,10 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 			}
 			switch turn.Status {
 			case engine.Waiting:
+				if resume == nil && r.Stage != "waiting" {
+					r.Status, r.Stage = "waiting", "waiting"
+					return s.saveCompanionProgress(ctx, r)
+				}
 				if resume == nil {
 					return r, errors.New("resolve and review the original member checkpoint, then explicitly continue this group round")
 				}
@@ -429,46 +485,25 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 			}
 			knowledgeBlock = block
 		}
-		if batchEnd := parallelFanOutEnd(r); batchEnd > r.NextMember+1 {
-			nextRound, stopRound, batchErr := s.executeCompanionParallelBatch(ctx, group, r, knowledgeBlock, batchEnd)
-			if stopRound || batchErr != nil {
+		if batchEnd := r.ParallelEnd(); batchEnd > r.NextMember+1 {
+			nextRound, batchErr := s.executeCompanionParallelBatch(ctx, group, r, knowledgeBlock, batchEnd)
+			if batchErr != nil {
 				return nextRound, batchErr
 			}
 			r = nextRound
 			continue
 		}
-		memberKnowledgeBlock := knowledgeBlock
-		if sharedAndExp := s.buildGroupSharedAndMemberExpBlock(ctx, r.OwnerID, r.GroupID, c.Profile.ID); sharedAndExp != "" {
-			if memberKnowledgeBlock != "" {
-				memberKnowledgeBlock += "\n\n"
-			}
-			memberKnowledgeBlock += sharedAndExp
-		}
-		shared, err := s.groupContext(ctx, group, r, c, memberKnowledgeBlock)
+		shared, err := s.companionMemberContext(ctx, group, r, c, knowledgeBlock)
 		if err != nil {
 			return r, err
 		}
 		s.mu.Lock()
-		prepared, err := s.companionPromptLocked(ctx, c, shared)
+		prepared, a, err := s.prepareCompanionAdmissionLocked(ctx, c, r.NextMember, shared)
 		if err != nil {
 			s.mu.Unlock()
 			return r, err
 		}
-		detail, err := s.Store.Detail(ctx, c.SessionID)
-		if err != nil {
-			s.mu.Unlock()
-			return r, err
-		}
-		before, err := s.Store.BranchTurn(ctx, c.SessionID, detail.Session.ActiveBranchID)
-		if err != nil && !errors.Is(err, hub.ErrNotFound) {
-			s.mu.Unlock()
-			return r, err
-		}
-		r.Status = "running"
-		r.Stage = "admitting"
-		r.ActiveBranchID = detail.Session.ActiveBranchID
-		r.BeforeTurnID = before.ID
-		r.PendingPromptSHA256 = companionPromptHash(prepared)
+		activateCompanionAdmission(&r, a)
 		r, err = s.saveCompanionProgress(ctx, r)
 		if err != nil {
 			s.mu.Unlock()
@@ -584,14 +619,23 @@ func (s *HubService) TerminateCompanionGroup(ctx context.Context, owner, id stri
 			return r, errors.New("stop and join the actual member execution before terminating the round")
 		}
 	}
+	// An earlier slot can be abandoned while another independently parked
+	// sibling is still awaiting a decision. Do not orphan that checkpoint.
+	pending := make([]int, 0, len(r.Parallel)+1)
 	if r.NextMember < len(r.Members) && r.Stage != "ready" {
-		c := r.Members[r.NextMember]
+		pending = append(pending, r.NextMember)
+	}
+	for _, a := range r.Parallel {
+		pending = append(pending, a.Slot)
+	}
+	for _, slot := range pending {
+		c := r.Members[slot]
 		view, err := s.Waits(ctx, c.SessionID)
 		if err != nil {
 			return r, err
 		}
-		if view.Snapshot.State.Status != durable.Idle {
-			return r, errors.New("review and abandon the original member checkpoint in Waiting tasks before terminating this group round")
+		if view.Snapshot.State.Status != durable.Idle || view.Status == engine.Waiting {
+			return r, fmt.Errorf("review and abandon the original member checkpoint for %s in Waiting tasks before terminating this group round", c.Profile.Name)
 		}
 	}
 	status := "cancelled"

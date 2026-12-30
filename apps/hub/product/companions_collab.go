@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/integration/engine"
 )
 
 // The header is internal even if a specialist echoes it. Only the first
@@ -354,242 +353,84 @@ func verifyRoundMessage(r hub.CompanionRound, slot int, m hub.CompanionMessage) 
 		utf8.ValidString(m.Text)
 }
 
-// parallelFanOutEnd returns the exclusive end slot index when slots
-// [r.NextMember .. end) are mutually independent and safe to run concurrently.
-func parallelFanOutEnd(r hub.CompanionRound) int {
-	if r.Stage != "ready" || r.NextMember >= len(r.Members) {
-		return r.NextMember
+// executeCompanionParallelBatch only starts and joins mutually independent
+// work. Sequential, parallel and recovered replies use one publication path.
+func (s *HubService) executeCompanionParallelBatch(ctx context.Context, group hub.CompanionGroup, r hub.CompanionRound, knowledgeBlock string, end int) (hub.CompanionRound, error) {
+	type run struct {
+		prompt, execution, turn string
+		done                    <-chan error
+		err                     error
 	}
-	// Never parallelize slot 0 while Auto still needs slot 0 to choose the mode.
-	if r.ContextMode == hub.CompanionContextAuto && r.NextMember == 0 {
-		return r.NextMember
-	}
-	mode := r.EffectiveContextMode()
-	start := r.NextMember
-	end := start
-	switch mode {
-	case hub.CompanionContextVote:
-		if start == 0 && len(r.Members) >= 3 {
-			end = len(r.Members) - 1
-		}
-	case hub.CompanionContextCritic:
-		if start == 1 && len(r.Members) >= 3 {
-			end = len(r.Members)
-		}
-	case hub.CompanionContextRefine:
-		base := r.BaseMembers
-		if base <= 0 {
-			base = len(r.Members)
-		}
-		passStart := r.RevisionCycle * base
-		passEnd := min(passStart+base, len(r.Members))
-		if start == passStart+1 && passEnd-start >= 2 {
-			end = passEnd
-		}
-	case hub.CompanionContextLead:
-		if start == 1 && len(r.Members) >= 4 {
-			end = len(r.Members) - 1
-		}
-	}
-	if end-start < 2 {
-		return start
-	}
-	// Parallel fan-out requires distinct sessions across all slots in the batch.
-	seen := make(map[string]bool, end-start)
-	for i := start; i < end; i++ {
-		sid := r.Members[i].SessionID
-		if sid == "" || seen[sid] {
-			return start
-		}
-		seen[sid] = true
-	}
-	return end
-}
-
-type parallelSlotRun struct {
-	slot      int
-	member    hub.CompanionConversation
-	branchID  string
-	beforeID  string
-	promptSHA string
-	turnID    string
-	execution string
-	done      <-chan error
-	runErr    error
-	turn      hub.Turn
-	turnErr   error
-}
-
-// executeCompanionParallelBatch runs mutually independent slots [r.NextMember .. end)
-// concurrently and publishes completed results in deterministic slot order.
-func (s *HubService) executeCompanionParallelBatch(ctx context.Context, group hub.CompanionGroup, r hub.CompanionRound, knowledgeBlock string, end int) (hub.CompanionRound, bool, error) {
-	start := r.NextMember
-	count := end - start
-	runs := make([]parallelSlotRun, count)
-
-	// Phase 1: Prepare all prompts deterministically before starting any execution.
-	preparedPrompts := make([]string, count)
-	for i := 0; i < count; i++ {
-		slot := start + i
+	runs := make([]run, end-r.NextMember)
+	pending := make([]hub.CompanionAdmission, len(runs))
+	for i := range runs {
+		slot := r.NextMember + i
 		c := r.Members[slot]
-		memberKnowledgeBlock := knowledgeBlock
-		if sharedAndExp := s.buildGroupSharedAndMemberExpBlock(ctx, r.OwnerID, r.GroupID, c.Profile.ID); sharedAndExp != "" {
-			if memberKnowledgeBlock != "" {
-				memberKnowledgeBlock += "\n\n"
-			}
-			memberKnowledgeBlock += sharedAndExp
-		}
-		slotRound := r
-		slotRound.NextMember = slot
-		shared, err := s.groupContext(ctx, group, slotRound, c, memberKnowledgeBlock)
+		snapshot := r
+		snapshot.NextMember = slot
+		shared, err := s.companionMemberContext(ctx, group, snapshot, c, knowledgeBlock)
 		if err != nil {
-			return r, false, err
+			return r, err
 		}
 		s.mu.Lock()
-		prepared, err := s.companionPromptLocked(ctx, c, shared)
-		detail, detErr := s.Store.Detail(ctx, c.SessionID)
-		var before hub.Turn
-		var beforeErr error
-		if err == nil && detErr == nil {
-			before, beforeErr = s.Store.BranchTurn(ctx, c.SessionID, detail.Session.ActiveBranchID)
-			if errors.Is(beforeErr, hub.ErrNotFound) {
-				beforeErr = nil
-			}
-		}
+		runs[i].prompt, pending[i], err = s.prepareCompanionAdmissionLocked(ctx, c, slot, shared)
 		s.mu.Unlock()
 		if err != nil {
-			return r, false, err
-		}
-		if detErr != nil {
-			return r, false, detErr
-		}
-		if beforeErr != nil {
-			return r, false, beforeErr
-		}
-		preparedPrompts[i] = prepared
-		runs[i] = parallelSlotRun{
-			slot:      slot,
-			member:    c,
-			branchID:  detail.Session.ActiveBranchID,
-			beforeID:  before.ID,
-			promptSHA: companionPromptHash(prepared),
+			return r, err
 		}
 	}
-
-	// Phase 2: Admit and start all independent turns concurrently.
-	var startErr error
-	startedCount := 0
-	for i := 0; i < count; i++ {
+	// Persist all original branch heads and prompt fingerprints *before*
+	// starting any work, even if the first receipt never reaches us.
+	r.Parallel = pending
+	r.Status = "running"
+	r, err := s.saveCompanionProgress(ctx, r)
+	if err != nil {
+		return r, err
+	}
+	var wg sync.WaitGroup
+	for i, a := range r.Parallel {
+		sid := r.Members[a.Slot].SessionID
+		task := &runs[i]
 		s.mu.Lock()
-		turn, execution, done, err := s.Runtime.StartOnBranchOwned(ctx, runs[i].member.SessionID, runs[i].branchID, preparedPrompts[i])
+		task.turn, task.execution, task.done, err = s.Runtime.StartOnBranchOwned(ctx, sid, a.BranchID, task.prompt)
 		s.mu.Unlock()
 		if err != nil {
-			startErr = err
 			break
 		}
-		runs[i].turnID = turn
-		runs[i].execution = execution
-		runs[i].done = done
-		startedCount++
-	}
-
-	// Phase 3: Wait concurrently for all started runs, cancelling on ctx.Done().
-	var wg sync.WaitGroup
-	for i := 0; i < startedCount; i++ {
 		wg.Add(1)
-		go func(idx int) {
+		go func() {
 			defer wg.Done()
-			runs[idx].runErr = s.waitCompanionExecution(ctx, runs[idx].member.SessionID, runs[idx].execution, runs[idx].done)
-			if runs[idx].runErr == nil {
-				runs[idx].turn, runs[idx].turnErr = s.Store.BranchTurn(context.WithoutCancel(ctx), runs[idx].member.SessionID, runs[idx].branchID)
-			}
-		}(i)
+			task.err = s.waitCompanionExecution(ctx, sid, task.execution, task.done)
+		}()
 	}
 	wg.Wait()
-
+	for _, task := range runs {
+		err = errors.Join(err, task.err)
+	}
+	actual, readErr := s.Companions.round(context.WithoutCancel(ctx), r.OwnerID, r.ID)
+	if readErr != nil {
+		return r, errors.Join(err, readErr)
+	}
+	if actual.Revision != r.Revision || actual.NextMember != r.NextMember || len(actual.Parallel) != len(pending) {
+		return r, errors.Join(err, companionReceiptError())
+	}
+	for i, a := range actual.Parallel {
+		claim := pending[i]
+		claim.TurnID = a.TurnID
+		// A store without atomic TurnID receipts can still recover using
+		// the branch head and exact prompt, like single-member admission.
+		if a != claim || runs[i].turn != "" && a.TurnID != "" && a.TurnID != runs[i].turn {
+			return r, errors.Join(err, companionReceiptError())
+		}
+	}
 	if ctx.Err() != nil {
-		out, err := s.finishCompanionRound(ctx, r, "cancelled", ctx.Err())
-		return out, true, err
+		return s.finishCompanionRound(ctx, actual, "cancelled", errors.Join(ctx.Err(), err))
 	}
-
-	// Phase 4: Publish completed prefix in strict deterministic slot order.
-	for i := 0; i < startedCount; i++ {
-		run := runs[i]
-		if r.KnowledgeFrozen && len(r.KnowledgeCitations) > 0 {
-			if reloaded, reloadErr := s.Companions.round(context.WithoutCancel(ctx), r.OwnerID, r.ID); reloadErr == nil {
-				r.KnowledgeDeliveries = reloaded.KnowledgeDeliveries
-			}
-		}
-		// Record active turn metadata before publishing/waiting/unknown.
-		r.Status = "running"
-		r.Stage = "executing"
-		r.ActiveBranchID = run.branchID
-		r.BeforeTurnID = run.beforeID
-		r.PendingPromptSHA256 = run.promptSHA
-		r.ActiveTurnID = run.turnID
-		saved, saveErr := s.saveCompanionProgress(context.WithoutCancel(ctx), r)
-		if saveErr != nil {
-			return r, true, saveErr
-		}
-		r = saved
-
-		if run.runErr != nil {
-			r.Status = "unknown"
-			r.Error = boundedProblem(run.runErr)
-			r.Stage = "unknown"
-			saved, saveErr = s.saveCompanionProgress(context.WithoutCancel(ctx), r)
-			return saved, true, errors.Join(run.runErr, saveErr)
-		}
-		if run.turnErr != nil {
-			return r, true, run.turnErr
-		}
-		if run.turn.Status == engine.Waiting {
-			r.Status = "waiting"
-			r.Stage = "waiting"
-			saved, saveErr = s.saveCompanionProgress(context.WithoutCancel(ctx), r)
-			return saved, true, saveErr
-		}
-		if run.turn.Status != engine.Succeeded {
-			return r, true, fmt.Errorf("original member ended %s; review effects and explicitly terminate this round; it will not be replayed", run.turn.Status)
-		}
-		text, err := s.companionTurnText(ctx, run.member.SessionID, &r, run.turn.ActiveAttemptID)
-		if err != nil {
-			return r, true, err
-		}
-		r.Status = "running"
-		r.Stage = "publishing"
-		r, err = s.saveCompanionProgress(ctx, r)
-		if err != nil {
-			return r, true, err
-		}
-		m := hub.CompanionMessage{
-			ID:            hub.CompanionRoundMessageID(r.ID, r.Members, r.NextMember),
-			RoundID:       r.ID,
-			GroupID:       r.GroupID,
-			GroupRevision: r.GroupRevision,
-			CompanionID:   run.member.CompanionID,
-			Author:        run.member.Profile.Name,
-			Text:          text,
-			SessionID:     run.member.SessionID,
-			TurnID:        r.ActiveTurnID,
-			Status:        "completed",
-			CreatedAt:     r.CreatedAt,
-		}
-		out, err := s.Companions.store.PublishCompanionReply(ctx, r.OwnerID, r.ID, r.Revision, m)
-		if err != nil {
-			return r, true, companionError(err)
-		}
-		actual, e := s.Companions.round(context.WithoutCancel(ctx), r.OwnerID, r.ID)
-		if e != nil {
-			return r, true, e
-		}
-		if out.Revision != actual.Revision || actual.NextMember != run.slot+1 {
-			return r, true, companionReceiptError()
-		}
-		r = actual
+	if err != nil {
+		actual.Status = "unknown"
+		actual.Error = boundedProblem(err)
+		saved, saveErr := s.saveCompanionProgress(context.WithoutCancel(ctx), actual)
+		return saved, errors.Join(err, saveErr)
 	}
-	if startErr != nil {
-		return r, true, startErr
-	}
-	return r, false, nil
+	return actual, nil
 }

@@ -124,6 +124,7 @@ func body(value any) ([]byte, error) {
 	}
 	return data, nil
 }
+
 type skipInlineSearchIndexKey struct{}
 
 func inlineSearchIndexSkipped(ctx context.Context) bool {
@@ -721,7 +722,7 @@ func beginComposerTurnAs(ctx context.Context, tx *sql.Tx, id string, input hub.C
 		if err = saveHandoff(ctx, tx, id, turn.ID, attempt.ID, h); err != nil {
 			return err
 		}
-		if err = recordCompanionKnowledgeDeliveryTx(ctx, tx, id, turn.ID, prompt, at); err != nil {
+		if err = recordCompanionAdmissionTx(ctx, tx, id, branch.ID, turn.ID, prompt, at); err != nil {
 			return err
 		}
 		if usedIndex {
