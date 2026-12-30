@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 )
@@ -40,11 +39,8 @@ func (s *Store) PostTeamMessage(ctx context.Context, lead, team, fromWorker, toW
 	toWorker = strings.TrimSpace(toWorker)
 	topic = strings.TrimSpace(topic)
 	msgBody = strings.TrimSpace(msgBody)
-	if msgBody == "" || len(msgBody) > hub.MaxTeamMessageBodyBytes || !utf8.ValidString(msgBody) || strings.ContainsRune(msgBody, 0) {
-		return out, errors.New("team message body requires 1..4096 UTF-8 bytes")
-	}
-	if len(topic) > 120 || !utf8.ValidString(topic) || strings.ContainsAny(topic, "\x00\r\n") {
-		return out, errors.New("team message topic must be <=120 single-line UTF-8 bytes")
+	if err = hub.ValidateTeamMessage(topic, msgBody); err != nil {
+		return out, err
 	}
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
 		t, err := teamRecord(ctx, tx, lead, team)
@@ -54,16 +50,25 @@ func (s *Store) PostTeamMessage(ctx context.Context, lead, team, fromWorker, toW
 		if t.Status != "active" {
 			return errors.New("team has ended")
 		}
-		if fromWorker != "" && fromWorker != hub.TeamLead {
-			if _, err = workerRecord(ctx, tx, team, fromWorker); err != nil {
-				return err
-			}
-		} else {
+		if fromWorker == "" {
 			fromWorker = hub.TeamLead
 		}
+		if fromWorker != hub.TeamLead {
+			from, e := workerRecord(ctx, tx, team, fromWorker)
+			if e != nil {
+				return e
+			}
+			if from.Lifecycle != hub.WorkerActive {
+				return hub.ErrWorkerDormant
+			}
+		}
 		if toWorker != "" && toWorker != hub.TeamLead {
-			if _, err = workerRecord(ctx, tx, team, toWorker); err != nil {
-				return err
+			to, e := workerRecord(ctx, tx, team, toWorker)
+			if e != nil {
+				return e
+			}
+			if to.Lifecycle == hub.WorkerArchived {
+				return hub.ErrWorkerDormant
 			}
 		}
 		var count int

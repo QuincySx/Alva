@@ -130,6 +130,17 @@ type TeamMessage struct {
 	CreatedAt    int64  `json:"created_at"`
 }
 
+// ValidateTeamMessage checks the normalized payload at approval and storage.
+func ValidateTeamMessage(topic, body string) error {
+	if body == "" || len(body) > MaxTeamMessageBodyBytes || !utf8.ValidString(body) || strings.ContainsRune(body, 0) {
+		return errors.New("team message body requires 1..4096 UTF-8 bytes")
+	}
+	if len(topic) > 120 || !utf8.ValidString(topic) || strings.ContainsAny(topic, "\x00\r\n") {
+		return errors.New("team message topic must be <=120 single-line UTF-8 bytes")
+	}
+	return nil
+}
+
 // TeamDAGStore extends TeamStore with dependency-aware task enqueueing.
 type TeamDAGStore interface {
 	EnqueueWorkerWithDeps(ctx context.Context, lead, team, worker, scope string, claims []ResourceClaim, dependsOn []string, routeKey, authFingerprint string) (WorkerTask, error)
