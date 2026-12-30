@@ -374,7 +374,11 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 		if timeoutMS > 20000 {
 			timeoutMS = 20000
 		}
-		payload, err = t.teamWait(ctx, store, a.AfterSeq, timeoutMS)
+		if timeoutMS > 0 {
+			payload, err = hub.AwaitTeam(ctx, t.ProductID, func() (map[string]any, error) { return t.teamWait(ctx, store, a.AfterSeq, timeoutMS) })
+		} else {
+			payload, err = t.teamWait(ctx, store, a.AfterSeq, 0)
+		}
 	case "routes":
 		payload, err = t.routePage(a.After)
 
@@ -457,7 +461,11 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 	case "send_message":
 		payload, err = mail.send(ctx, a)
 	case "messages":
-		payload, err = mail.inbox(ctx, a)
+		if a.TimeoutMS != nil && *a.TimeoutMS > 0 && a.Offset == 0 {
+			payload, err = hub.AwaitTeam(ctx, t.ProductID, func() (teamMailPage, error) { return mail.inbox(ctx, a) })
+		} else {
+			payload, err = mail.inbox(ctx, a)
+		}
 	case "edit":
 		err = store.EditQueuedTask(ctx, t.ProductID, a.TeamID, a.WorkerID, a.TaskID, a.Scope, a.Claims)
 	case "cancel":

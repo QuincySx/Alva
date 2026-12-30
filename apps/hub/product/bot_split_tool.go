@@ -112,7 +112,10 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		if a.TimeoutMS == nil {
 			wait = 0
 		}
-		return s.Teams.split.review(ctx, before.reviewTeam, wait)
+		if wait == 0 {
+			return s.Teams.split.review(ctx, before.reviewTeam, 0)
+		}
+		return hub.AwaitTeam(ctx, t.ProductID, func() (reviewPage, error) { return s.Teams.split.review(ctx, before.reviewTeam, wait) })
 	}
 	target, name, err := t.reviewTarget(ctx, a)
 	if err != nil {
@@ -122,16 +125,20 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		return nil, t.closedReview()
 	}
 	if a.Action == "request_check" {
-		return s.Teams.split.request(ctx, target, strings.TrimSpace(a.Body), wait, func() bool {
-			execution, active := s.Runtime.ActiveExecution(target.session)
-			return active && execution == target.execution
+		return hub.AwaitTeam(ctx, t.ProductID, func() (reviewPage, error) {
+			return s.Teams.split.request(ctx, target, strings.TrimSpace(a.Body), wait, func() bool {
+				execution, active := s.Runtime.ActiveExecution(target.session)
+				return active && execution == target.execution
+			})
 		})
 	}
 	if a.Action == "check_in" {
-		reply, err := s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
-			if s.Delegation != nil {
-				s.Delegation.NotifyWorkerUpdate(target.lead, target.worker, "check_in:"+target.worker)
-			}
+		reply, err := hub.AwaitTeam(ctx, t.ProductID, func() (workerGuidance, error) {
+			return s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
+				if s.Delegation != nil {
+					s.Delegation.NotifyWorkerUpdate(target.lead, target.worker, "check_in:"+target.worker)
+				}
+			})
 		})
 		if err == nil && t.step != nil {
 			t.step.resolved(reply)

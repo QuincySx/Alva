@@ -896,33 +896,43 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 		r.mu.Lock()
 		scheduler := r.scheduler
 		r.mu.Unlock()
-		var releaseAdmission func()
-		var admissionSchedulerErr error
-		if scheduler != nil {
-			connID, _ := ConnectionAccountID(claim.Attempt.Target.AccountSource)
-			req := AdmissionRequest{
-				ConnectionID: connID,
-				EngineID:     claim.Attempt.Target.EngineID,
-				Background:   claim.Turn.AutomationID != "" || IsBackgroundAdmission(ctx),
-				NonBlocking:  IsNonBlockingAdmission(ctx),
-			}
-			releaseAdmission, admissionSchedulerErr = scheduler.AcquireAdmission(ctx, req)
-			if releaseAdmission != nil {
-				defer releaseAdmission()
-			}
-		}
-		if admissionSchedulerErr != nil {
-			executeErr = admissionSchedulerErr
-			if errors.Is(admissionSchedulerErr, ErrRuntimeCapacity) {
-				failure = engine.FailureStartup
-			}
+		// Always take the workspace before the scheduler. A tool parked on a
+		// team receive retains its workspace and later reacquires admission.
+		// An overlapping exclusive session must not tie up that slot.
+		release, uncontended, admissionErr := r.workspaces.acquireObserved(ctx, claim.Session.Workspace, !target.Capabilities().ToolControl)
+		if admissionErr != nil {
+			executeErr = admissionErr
 		} else {
-			release, uncontended, admissionErr := r.workspaces.acquireObserved(ctx, claim.Session.Workspace, !target.Capabilities().ToolControl)
-			if admissionErr != nil {
-				executeErr = admissionErr
+			seal, retain, freeze := observableWorkspace(release)
+			defer seal()
+			executionCtx := ctx
+			var admissionSchedulerErr error
+			if scheduler != nil {
+				connID, _ := ConnectionAccountID(claim.Attempt.Target.AccountSource)
+				req := AdmissionRequest{
+					ConnectionID: connID,
+					EngineID:     claim.Attempt.Target.EngineID,
+					Background:   claim.Turn.AutomationID != "" || IsBackgroundAdmission(ctx),
+					NonBlocking:  IsNonBlockingAdmission(ctx),
+				}
+				var giveBack func()
+				giveBack, admissionSchedulerErr = scheduler.AcquireAdmission(ctx, req)
+				if giveBack != nil {
+					if req.EngineID == "alva" && target.Capabilities().ToolControl {
+						slot := &teamAdmission{session: claim.Session.ID, owner: ctx, cancel: active.cancel, scheduler: scheduler, request: req, release: giveBack}
+						defer slot.close()
+						executionCtx = context.WithValue(ctx, teamAdmissionKey{}, slot)
+					} else {
+						defer giveBack()
+					}
+				}
+			}
+			if admissionSchedulerErr != nil {
+				executeErr = admissionSchedulerErr
+				if errors.Is(admissionSchedulerErr, ErrRuntimeCapacity) {
+					failure = engine.FailureStartup
+				}
 			} else {
-				seal, retain, freeze := observableWorkspace(release)
-				defer seal()
 				handoff, handoffErr := EncodeHandoff(claim.Handoff)
 				if handoffErr != nil {
 					executeErr = handoffErr
@@ -969,7 +979,7 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 								}
 							}
 						}()
-						executeErr = target.Execute(ctx, request, observe)
+						executeErr = target.Execute(executionCtx, request, observe)
 						if request.Fork != nil && errors.Is(executeErr, engine.ErrForkUnreachable) {
 							// The engine could not reach the recorded cut and reported
 							// nothing. Turn the branch into an index continuation in one
@@ -983,7 +993,7 @@ func (r *Runtime) attempt(ctx context.Context, active *activeRun, claim *Claim) 
 									if encodeErr == nil {
 										request.Fork, request.Prompt = nil, indexed+claim.Turn.Prompt
 										claim.Branch.Fork = nil
-										executeErr = target.Execute(ctx, request, observe)
+										executeErr = target.Execute(executionCtx, request, observe)
 									}
 								}
 							}

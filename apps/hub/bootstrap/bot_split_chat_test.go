@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -19,9 +20,16 @@ import (
 )
 
 func TestBotSplitChatBeforeFinalDelivery(t *testing.T) {
-	for _, mode := range []string{"correct", "question", "resubmit", "deny", "stop", "unanswered", "escalate"} {
+	for _, mode := range []string{"correct", "one-slot", "question", "resubmit", "deny", "stop", "unanswered", "escalate"} {
 		t.Run(mode, func(t *testing.T) { testBotCheck(t, mode) })
 	}
+}
+
+type sharedBotConnection struct{ *product.AdmissionScheduler }
+
+func (s sharedBotConnection) AcquireAdmission(ctx context.Context, req hub.AdmissionRequest) (func(), error) {
+	req.ConnectionID = "restricted"
+	return s.AdmissionScheduler.AcquireAdmission(ctx, req)
 }
 
 func testBotCheck(t *testing.T, mode string) {
@@ -102,6 +110,10 @@ func testBotCheck(t *testing.T, mode string) {
 				sendTool(w, `{"action":"check_in","body":"PREVIEW-9","timeout_ms":50}`)
 				return
 			}
+			if mode == "one-slot" {
+				sendTool(w, `{"action":"check_in","body":"PREVIEW-9","timeout_ms":2500}`)
+				return
+			}
 			sendTool(w, `{"action":"check_in","body":"PREVIEW-9"}`)
 			return
 		}
@@ -124,6 +136,15 @@ func testBotCheck(t *testing.T, mode string) {
 	}))
 	t.Cleanup(server.Close)
 	s, _, lead, team, w := botReviewFixture(t, server.URL, mode != "unanswered", rounds)
+	if mode == "one-slot" {
+		slots := sharedBotConnection{product.NewAdmissionScheduler(product.SchedulerConfig{PerConnectionLimit: 1})}
+		s.Runtime.SetAdmissionScheduler(slots)
+		defer func() {
+			if v := slots.Snapshot(); v.ActiveGlobal != 0 || v.Queued != 0 {
+				t.Error("leaked permits", v)
+			}
+		}()
+	}
 	task, err := s.Teams.EnqueueWorker(ctx, lead, team, w.ID, "WORKER-RAW-47", nil)
 	if err != nil {
 		t.Fatal(err)
