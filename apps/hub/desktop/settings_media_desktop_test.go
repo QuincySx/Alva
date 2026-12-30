@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -73,23 +74,37 @@ func TestMediaReaderSettingsAndComposerDisclosure(t *testing.T) {
 	shot("media-settings")
 	p.showConversation()
 	tester.Frame()
-	var img bytes.Buffer
+	attach := func(pic image.Image) {
+		t.Helper()
+		var img bytes.Buffer
+		if err := png.Encode(&img, pic); err != nil {
+			t.Fatal(err)
+		}
+		file, err := service.CaptureComposerImage(ctx, p.workspaceComposerDraftScope(), img.Bytes())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.retainWorkspaceComposerFiles("", []hub.ComposerFile{file})
+		waitWorkspace(t, p, tester, func() bool {
+			if p.mediaPreview == nil || p.mediaPreview.loading {
+				return false
+			}
+			for _, sel := range p.composerFiles[""] {
+				if entry := p.composerPictures.entries[sel]; entry == nil || entry.thumb == nil {
+					return false
+				}
+			}
+			return true
+		})
+	}
 	pic := image.NewRGBA(image.Rect(0, 0, 36, 36))
 	for i := range 36 {
 		for j := range 36 {
 			pic.SetRGBA(i, j, color.RGBA{R: uint8(15 + i*3), G: uint8(102 + j*4), B: 235, A: 255})
 		}
 	}
-	if err := png.Encode(&img, pic); err != nil {
-		t.Fatal(err)
-	}
-	file, err := service.CaptureComposerImage(ctx, p.workspaceComposerDraftScope(), img.Bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.retainWorkspaceComposerFiles("", []hub.ComposerFile{file})
+	attach(pic)
 	p.model.Draft = "读一下这张图"
-	waitWorkspace(t, p, tester, func() bool { return p.mediaPreview != nil && !p.mediaPreview.loading })
 	label := "图片识别 · 工作账号 · Vision"
 	if _, ok := tester.Find(label); !ok {
 		t.Fatal("missing pre-send reader account", p.composerMediaRoutes(), p.workspaceComposerTarget())
@@ -98,6 +113,25 @@ func TestMediaReaderSettingsAndComposerDisclosure(t *testing.T) {
 		t.Fatal("valid media attachment blocked", problem)
 	}
 	shot("media-preview")
+	second := image.NewRGBA(image.Rect(0, 0, 72, 36))
+	for x := range 72 {
+		for y := range 36 {
+			second.SetRGBA(x, y, color.RGBA{R: 255, G: uint8(105 + x*2), B: uint8(y * 3), A: 255})
+		}
+	}
+	attach(second)
+	routes := p.composerMediaRoutes()
+	if len(routes) != 1 || routes[0].label != "图片识别 ×2 · 工作账号 · Vision" || !strings.Contains(routes[0].tip, "2 次") {
+		t.Fatalf("missing individual request count for two files: %+v", routes)
+	}
+	p.model.Draft = "对比一下这两张图"
+	shot("media-pair")
+	p.model.Draft = "读一下这张图"
+	connectionClick(t, tester, "移除截图 2")
+	waitWorkspace(t, p, tester, func() bool { return p.mediaPreview != nil && !p.mediaPreview.loading && len(p.composerFiles[""]) == 1 })
+	if _, ok := tester.Find(label); !ok {
+		t.Fatal("removing a file did not refresh the reader count")
+	}
 	p.composer.target = images.Target(images.Models[0])
 	tester.Frame()
 	if _, ok := tester.Find(label); ok {

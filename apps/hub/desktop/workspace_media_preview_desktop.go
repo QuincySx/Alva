@@ -3,6 +3,7 @@
 package hubdesktop
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -78,9 +79,9 @@ func (p *NativePage) syncMediaPreview() {
 }
 
 type composerMediaRoute struct {
-	kind       hub.MediaKind
-	label, tip string
-	problem    bool
+	kind               hub.MediaKind
+	label, tip, reader string
+	problem            bool
 }
 
 func (p *NativePage) composerMediaRoutes() []composerMediaRoute {
@@ -96,6 +97,7 @@ func (p *NativePage) composerMediaRoutes() []composerMediaRoute {
 	}
 	primary := hub.MediaInputsFor(p.workspaceComposerTarget(), s.connections)
 	var result []composerMediaRoute
+	counts := make(map[composerMediaRoute]int)
 	var budget hub.MediaInputBudget
 	for _, selection := range p.composerFiles[p.selected] {
 		f, ok := p.composerFileRecords[selection.ID]
@@ -118,20 +120,24 @@ func (p *NativePage) composerMediaRoutes() []composerMediaRoute {
 			if err != nil {
 				row.label, row.tip, row.problem = kind.Label()+" · 需重新选择", err.Error(), true
 			} else {
-				row.label = kind.Label() + " · " + name
-				row.tip = "此附件将单独发给 " + name + "，按该模型计费"
+				row = composerMediaRoute{kind: kind, reader: name}
 			}
 		}
-		duplicate := false
-		for _, existing := range result {
-			if existing == row {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
+		counts[row]++
+		if counts[row] == 1 {
 			result = append(result, row)
 		}
+	}
+	for i, row := range result {
+		if row.reader == "" {
+			continue
+		}
+		label := row.kind.Label()
+		if n := counts[row]; n > 1 {
+			label += fmt.Sprintf(" ×%d", n)
+		}
+		result[i].label = label + " · " + row.reader
+		result[i].tip = fmt.Sprintf("将向 %s 发送 %d 次独立请求，按该模型计费", row.reader, counts[row])
 	}
 	return result
 }
