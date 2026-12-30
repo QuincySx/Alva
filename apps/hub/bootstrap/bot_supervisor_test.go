@@ -19,7 +19,7 @@ import (
 // One real native run per task on a shared single-slot connection. Only the
 // provider is scripted. No prompt, tool grants or responses are injected.
 func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
-	for _, mode := range []string{"local", "escalate", "stop-manager", "verify-id", "batch", "stop-before-check"} {
+	for _, mode := range []string{"local", "escalate", "stop-manager", "verify-id", "batch", "redundant-report", "stop-before-check"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var tools, managerCalls, leadCalls, workerCalls atomic.Int32
@@ -78,7 +78,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 					}
 					n := managerCalls.Add(1)
 					switch {
-					case mode == "batch":
+					case mode == "batch" || mode == "redundant-report":
 						if n != 1 || !strings.Contains(text, "SAMPLE-44") {
 							t.Error("unexpected manager invocation", n)
 							waitReply(w, "", "", "error")
@@ -116,9 +116,19 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 					if strings.Contains(text, "PRIVATE-CTO") || strings.Contains(text, "LEAD-RULE") || strings.Contains(text, "REQUEST-EXCEPTION") {
 						t.Error("report saw supervisor context")
 					}
-					if workerCalls.Add(1) == 1 {
+					if n := workerCalls.Add(1); n == 1 {
 						send(`{"action":"check_in","body":"SAMPLE-44","timeout_ms":8000}`)
 					} else {
+						if mode == "redundant-report" && n == 2 {
+							if !strings.Contains(text, "checkpoint_complete") {
+								t.Error("missing terminal checkpoint receipt")
+							}
+							send(`{"action":"check_in","body":"FINAL-20"}`)
+							return
+						}
+						if mode == "redundant-report" && !strings.Contains(text, "already completed") {
+							t.Error("no local correction for the redundant report")
+						}
 						want := "LOCAL-20"
 						if mode == "escalate" {
 							want = "LOCAL-30"
@@ -157,7 +167,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				return job
 			}
 			count := 0
-			if mode == "batch" || mode == "stop-before-check" {
+			if mode == "batch" || mode == "redundant-report" || mode == "stop-before-check" {
 				count = 1
 			}
 			sup := queue(manager, hub.WorkerAssignment{Scope: "PRIVATE-CTO", Supervise: true, ReviewCount: count})
@@ -168,7 +178,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				}
 			}
 			stopped := false
-			managerApprovals := 0
+			managerApprovals, workerApprovals := 0, 0
 			deadline := time.Now().Add(14 * time.Second)
 			for s.Teams.Status(manager.ID).Active || s.Teams.Status(dev.ID).Active || s.Runtime.SessionActive(lead) {
 				if time.Now().After(deadline) {
@@ -182,6 +192,9 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 					for _, a := range pp {
 						if a.ToolName != "hub_team" {
 							t.Fatal(a.ToolName)
+						}
+						if sid == dev.SessionID {
+							workerApprovals++
 						}
 						if sid == manager.SessionID && strings.HasPrefix(a.Effect.Description, "Reply to live") {
 							managerApprovals++
@@ -240,11 +253,18 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				}
 				expected++
 			}
+			wantWorkerCalls := int32(2)
+			if mode == "redundant-report" {
+				wantWorkerCalls = 3
+				if workerApprovals != 1 || managerApprovals != 1 {
+					t.Fatalf("redundant approval: %d/%d", workerApprovals, managerApprovals)
+				}
+			}
 			if mode == "stop-manager" || mode == "stop-before-check" {
 				if !stopped || check.Status != engine.Failed || workerCalls.Load() != 1 {
 					t.Fatal("manager stop allowed work", stopped, check, workerCalls.Load())
 				}
-			} else if check.Status != engine.Succeeded || workerCalls.Load() != 2 || int(managerCalls.Load()) != 3+expected-2*count {
+			} else if check.Status != engine.Succeeded || workerCalls.Load() != wantWorkerCalls || int(managerCalls.Load()) != 3+expected-2*count {
 				t.Fatalf("status=%v outcome=%+v calls=%d/%d manager=%+v", check.Status, check.Outcome, workerCalls.Load(), managerCalls.Load(), s.Teams.Status(manager.ID))
 			}
 			if v := slots.Snapshot(); v.ActiveGlobal != 0 || v.Queued != 0 {

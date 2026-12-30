@@ -61,9 +61,10 @@ type workerBrief struct {
 }
 
 type workerGuidance struct {
-	Status   string `json:"status"`
-	Decision string `json:"decision,omitempty"`
-	Body     string `json:"body,omitempty"`
+	CheckpointComplete bool   `json:"checkpoint_complete,omitempty"`
+	Status             string `json:"status"`
+	Decision           string `json:"decision,omitempty"`
+	Body               string `json:"body,omitempty"`
 }
 
 type reviewPage struct {
@@ -386,8 +387,11 @@ func (h *botSplitChat) guide(ctx context.Context, owner reviewOwner, id, decisio
 	if q == nil || q.owner != owner {
 		return errStaleReview
 	}
+	// Only a fixed roster has a terminal decision per assignment. The
+	// supervisor can still be reviewing the other members in this room.
+	done := h.rooms[owner.reviewTeam].supervisorTask != "" && (decision == "revise" || decision == "proceed")
 	h.remove(owner.reviewTeam, q)
-	q.answer <- workerGuidance{Status: "answered", Decision: decision, Body: strings.TrimSpace(body)}
+	q.answer <- workerGuidance{Status: "answered", Decision: decision, Body: strings.TrimSpace(body), CheckpointComplete: done}
 	return nil
 }
 

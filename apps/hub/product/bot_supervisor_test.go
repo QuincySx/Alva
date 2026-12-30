@@ -54,7 +54,7 @@ func TestBotSupervisorSeparateRoomsAndStop(t *testing.T) {
 	if err := split.guide(ctx, book, q2.CheckID, "revise", "local"); err != nil {
 		t.Fatal(err)
 	}
-	if r := workerReceive(t, b); r.Status != "answered" || r.Body != "local" {
+	if r := workerReceive(t, b); r.Status != "answered" || r.Body != "local" || r.CheckpointComplete {
 		t.Fatal(r)
 	}
 	if len(split.rooms) != 0 {
@@ -84,5 +84,57 @@ func TestBotSupervisorCommunicationOnly(t *testing.T) {
 	}
 	if err := w.BeforeTool(t.Context(), abi.ToolExecutionContext{}, bad); err == nil {
 		t.Fatal("allowed transformed project mutation")
+	}
+}
+
+func TestBotSupervisorTerminalDecisionIsPerReport(t *testing.T) {
+	ctx := t.Context()
+	for _, decision := range []string{"revise", "proceed", "resubmit", "clarify"} {
+		t.Run(decision, func(t *testing.T) {
+			var split botSplitChat
+			defer split.close()
+			key := reviewTeam{lead: "lead", team: "team", supervisor: "cto", execution: "mgr"}
+			split.watchReports(key, "task-cto")
+			owner := reviewOwner{key, "dev", "worker", "task-dev", "turn", "exec"}
+			result := make(chan workerGuidance, 1)
+			go func() { v, _ := split.checkIn(ctx, owner, "dev", "sample", time.Second, nil); result <- v }()
+			page, err := split.review(ctx, key, time.Second)
+			if err != nil || len(page.Checks) != 1 {
+				t.Fatal(page, err)
+			}
+			if err = split.guide(ctx, owner, page.Checks[0].CheckID, decision, "guidance"); err != nil {
+				t.Fatal(err)
+			}
+			reply := workerReceive(t, result)
+			done := decision == "revise" || decision == "proceed"
+			if reply.CheckpointComplete != done {
+				t.Fatal(reply)
+			}
+			w := workerReview{checkpoint: true, assignment: hub.WorkerReview{SupervisorTaskID: "task-cto", TaskID: "task-dev"}}
+			w.resolved(reply)
+			c := wire.ToolCall{ID: "try-again", Name: "hub_team", Arguments: []byte(`{"action":"check_in","body":"second"}`)}
+			for i := 0; i < 3; i++ {
+				pre, e := w.PrepareTool(ctx, abi.ToolPreparationContext{ActualTool: &TeamTool{}}, c)
+				if e != nil || (pre.Result != nil) != done {
+					t.Fatal(pre, e)
+				}
+				if (w.BeforeTool(ctx, abi.ToolExecutionContext{ActualTool: &TeamTool{}}, c) != nil) != done {
+					t.Error("transformed check escaped the gate")
+				}
+				if (w.blocked != nil) != (done && i == 2) {
+					t.Error("incorrect retry stop")
+				}
+				if done && i == 0 {
+					if e = w.AfterModel(ctx, abi.RuntimeContext{}, &wire.Message{}); e != nil {
+						t.Error("failed to allow delivery", e)
+					}
+					w.requireCheck = true
+					if w.redundantCheck(c) {
+						t.Error("explicit question cannot be ignored")
+					}
+					w.requireCheck = false
+				}
+			}
+		})
 	}
 }

@@ -19,6 +19,7 @@ type workerReview struct {
 	native                   string
 	mu                       sync.Mutex
 	checkpoint               bool
+	checkpointComplete       bool
 	assignment               hub.WorkerReview
 	batch                    *supervisorBatch
 	requireCheck             bool
@@ -57,6 +58,7 @@ func (w *workerReview) resolved(reply workerGuidance) {
 		w.blocked = errors.New("主控需要用户确认，已停止当前任务。请查看本次指导")
 	case reply.Decision == "revise" || reply.Decision == "proceed":
 		w.requireCheck, w.checkpoint = false, false
+		w.checkpointComplete = reply.CheckpointComplete && w.assignment.SupervisorTaskID != ""
 	default:
 		w.requireCheck = true
 	}
@@ -134,6 +136,18 @@ func (w *workerReview) AfterModel(_ context.Context, _ abi.RuntimeContext, msg *
 	return nil
 }
 
+const alreadyReviewed = "The assigned checkpoint was already completed. Nothing sent. Apply the recorded decision and continue without another check_in. Stop and report any new blocker."
+
+// A fresh explicit question still requires a response. Ordinary lead and
+// open-ended supervisor conversations can have multiple check-ins.
+func (w *workerReview) redundantCheck(call wire.ToolCall) bool {
+	if !w.checkpointComplete || w.requireCheck || call.Name != "hub_team" {
+		return false
+	}
+	var a struct{ Action string }
+	return json.Unmarshal(call.Arguments, &a) == nil && a.Action == "check_in"
+}
+
 const mismatchBrief = "Brief not sent. Return only the sample matching the assigned brief_pattern in check_in body. Omit commentary and raw data."
 
 func (w *workerReview) invalidBrief(call wire.ToolCall) bool {
@@ -158,6 +172,12 @@ func (w *workerReview) PrepareTool(_ context.Context, pc abi.ToolPreparationCont
 	}
 	var reason string
 	switch {
+	case w.redundantCheck(call):
+		w.invalidSamples++
+		if w.invalidSamples >= 3 {
+			w.blocked = errors.New("主管已完成核对，成员仍重复送审，已停止任务")
+		}
+		return rejectedGuidance(call.ID, alreadyReviewed), nil
 	case w.invalidBrief(call):
 		w.invalidSamples++
 		if w.invalidSamples >= 3 {
@@ -195,6 +215,9 @@ func (w *workerReview) BeforeTool(_ context.Context, e abi.ToolExecutionContext,
 	}
 	if w.assignment.Supervise && call.Name != "hub_team" {
 		return errors.New("主管任务仅可使用团队通信")
+	}
+	if w.redundantCheck(call) {
+		return errors.New(alreadyReviewed)
 	}
 	if w.invalidBrief(call) {
 		return errors.New(mismatchBrief)
