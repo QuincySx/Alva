@@ -2,6 +2,7 @@ package product
 
 import (
 	"math"
+	"slices"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -200,6 +201,7 @@ func (w *TranscriptWindow) Blocks() []Block {
 		blocks[i].AttemptStatus = w.view.outcomes[blocks[i].AttemptID]
 		blocks[i].AttemptSpan = w.view.spans[blocks[i].AttemptID]
 		blocks[i].Ref = cloneReference(blocks[i].Ref)
+		blocks[i].Files = slices.Clone(blocks[i].Files)
 		blocks[i].History = w.view.blocks[i].last
 		if _, yielded := w.view.yielded[blocks[i].ID]; yielded {
 			// Its end event only said it yielded; the call ends after the wait.
@@ -244,6 +246,9 @@ func (w *TranscriptWindow) MoreAfter() bool { return w.moreAfter }
 
 func blockBytes(b *Block) int {
 	size := blockOverhead + len(b.ID) + len(b.SessionID) + len(b.TurnID) + len(b.AttemptID) + len(b.Name) + len(b.Phase) + len(b.AttemptStatus) + len(b.Text) + len(b.NativeSessionID) + len(b.HandoffID) + toolViewBytes(b.Tool) + interactionViewBytes(b.Interaction)
+	for _, file := range b.Files {
+		size += 40 + len(file.Name) + len(file.Kind)
+	}
 	if b.Usage != nil {
 		size += 48
 	}

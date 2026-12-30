@@ -3,12 +3,22 @@ package product
 import (
 	"context"
 	"errors"
+	"path"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
 )
+
+// TranscriptFile is a display-only snapshot. It carries no read grant,
+// source path or content, even after the original attachment has expired.
+type TranscriptFile struct {
+	Name  string
+	Kind  hub.MediaKind
+	Bytes int64
+}
 
 // BlockKind is the presentation type of one content block. Interfaces render
 // by kind, never by tool or engine name.
@@ -97,7 +107,8 @@ type Block struct {
 	Failure engine.FailureKind
 	// Rich marks a user block whose Turn carried files or Skills: it cannot be
 	// edited, regenerated or queued.
-	Rich bool
+	Rich  bool
+	Files []TranscriptFile
 	// Span is a tool call as committed: the commit times of its start and end
 	// events (zero for an edge outside the window, a call still running, or
 	// one whose end only said it yielded into a durable wait).
@@ -516,6 +527,13 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 		if !b.final {
 			b.Text, b.final = entry.Input, true
 			b.Rich = len(entry.InputFiles) > 0 || len(entry.InputSkills) > 0
+			for _, file := range entry.InputFiles {
+				name := sanitizeSingleLineField(path.Base(strings.ReplaceAll(file.Name, "\\", "/")))
+				if name == "" || name == "." || name == ".." || name == "/" {
+					name = "附件"
+				}
+				b.Files = append(b.Files, TranscriptFile{Name: name, Kind: hub.InputMediaKind(file.MediaType), Bytes: file.Bytes})
+			}
 		}
 		return changed
 	}

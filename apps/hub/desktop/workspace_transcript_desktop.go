@@ -1088,17 +1088,17 @@ func (p *NativePage) buildWorkspaceUserTurn(c *ui.Context, row view.Message) {
 		return
 	}
 	if interjected {
-		p.buildWorkspaceUserBubble(c, row, "插话", p.traceBubbleActions(c, p.transcriptBinding(), block))
+		p.buildWorkspaceUserBubble(c, row, "插话", block.Files, p.traceBubbleActions(c, p.transcriptBinding(), block))
 		return
 	}
-	p.buildWorkspaceUserBubble(c, row, "", func(visible bool) {
+	p.buildWorkspaceUserBubble(c, row, "", block.Files, func(visible bool) {
 		p.buildWorkspaceUserActions(c, block, visible)
 	})
 }
 
 // The bubble leads from the right. Its actions share the line when they fit,
 // and wrap below a wide bubble without changing geometry on hover or focus.
-func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, actions func(visible bool)) {
+func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, caption string, files []product.TranscriptFile, actions func(visible bool)) {
 	t := c.Theme()
 	bubbleText := t.Text.Mix(t.Surface, .05)
 	userKey := "user\x00" + p.selected + "\x00" + row.ID
@@ -1110,6 +1110,17 @@ func (p *NativePage) buildWorkspaceUserBubble(c *ui.Context, row view.Message, c
 	}
 	turn := ui.Column(c).Label("User turn " + row.ID).FillWidth().Gap(4).AlignItems(ui.End)
 	turn.Children(func() {
+		if len(files) > 0 {
+			ui.Row(c.Key("sent-files-" + row.ID)).FillWidth().MaxWidth(560).Wrap().Justify(ui.End).Gap(10).Children(func() {
+				for i, file := range files {
+					tip := file.Name + " · " + formatWorkspaceFileSize(file.Bytes)
+					ui.Row(c.Key(fmt.Sprintf("file-%d", i))).Tooltip(tip).MaxWidthPercent(100).MinWidth(0).Gap(4).AlignItems(ui.Center).Children(func() {
+						kit.Icon(c, workspaceAttachmentIcon(file.Kind), kit.IconProps{Small: true}).Size(14, 14).TextColor(t.TextMuted).Shrink(0)
+						ui.Text(c, file.Name).MinWidth(0).Shrink(1).SingleLine().TruncateMiddle().FontSize(workspaceFontCaption).TextColor(navigationSecondary(c))
+					})
+				}
+			})
+		}
 		if caption != "" || hasEN {
 			ui.Row(c.Key("user-meta-" + row.ID)).Gap(6).AlignItems(ui.Center).Children(func() {
 				if caption != "" {

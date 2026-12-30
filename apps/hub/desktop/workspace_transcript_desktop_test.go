@@ -728,6 +728,41 @@ func TestWorkspaceTranscriptBodyFollowsSavedGeneralSizeAndSystemScale(t *testing
 	}
 }
 
+func TestWorkspaceSentFilesStayWithTheirUserMessage(t *testing.T) {
+	p, inspector, _ := transcriptPageFixture(t, false, false)
+	entries := transcriptFixtureHistory(p.selected, "native-transcript", nil, false)
+	long := strings.Repeat("参考图", 36) + ".png"
+	entries[0].InputFiles = []engine.InputFile{
+		{Name: long, MediaType: "image/png", Path: "/private/path-secret", URI: "composer://secret"},
+		{Name: "样本.wav", MediaType: "audio/wav", Bytes: 4096},
+	}
+	replaceTranscript(t, p, entries...)
+	for _, width := range []int{320, 800} {
+		tester := ui.NewTester(func(c *ui.Context) {
+			p.applyPreferences(c)
+			ui.Column(c).Fill().Children(func() {
+				p.buildWorkspaceUserTurn(c, view.Message{ID: "turn/input", Role: "You", Text: entries[0].Input})
+				p.buildWorkspaceUserTurn(c, view.Message{ID: "followup/input", Role: "You", Text: "追问"})
+			})
+		}, width, 620)
+		tester.Frame()
+		first, ok := tester.Find("User turn turn/input")
+		if !ok || !tester.HasText("样本.wav") || !tester.HasText(long) {
+			t.Fatal("sent attachment names missing", tester.Texts())
+		}
+		for _, name := range []string{long, "样本.wav"} {
+			box, ok := tester.Find(name)
+			if !ok || box.W < 12 || box.X < first.X || box.X+box.W > first.X+first.W+1 || box.Y+box.H > first.Y+first.H+1 {
+				t.Fatalf("sent file outside prompt at %d: %v %v", width, box, first)
+			}
+		}
+		text := strings.Join(tester.Texts(), " ")
+		if strings.Contains(text, "secret") || strings.Count(text, "样本.wav") != 1 || inspector.reads.Load() != 0 {
+			t.Fatal("attachments duplicated, read or exposed private paths", text)
+		}
+	}
+}
+
 func TestWorkspaceUserBubbleHugsAndWrapsRealContent(t *testing.T) {
 	for _, width := range []int{320, 800} {
 		for _, text := range []string{"好", strings.Repeat("很长的消息 mixed text ", 300), strings.Repeat("VeryLongUnbrokenIdentifier0123456789", 256)} {

@@ -154,6 +154,19 @@ func (p *NativePage) composerMediaProblem() string {
 	return ""
 }
 
+func workspaceAttachmentIcon(kind hub.MediaKind) kiticon.Name {
+	switch kind {
+	case hub.MediaImage:
+		return kiticon.Image
+	case hub.MediaAudio:
+		return kiticon.Microphone
+	case hub.MediaVideo:
+		return kiticon.Play
+	default:
+		return kiticon.File
+	}
+}
+
 func (p *NativePage) buildComposerMediaRoutes(c *ui.Context) {
 	rows := p.composerMediaRoutes()
 	if len(rows) == 0 {
@@ -178,13 +191,7 @@ func (p *NativePage) buildComposerMediaRoutes(c *ui.Context) {
 				action.Background(workspaceToolbarHoverFill(c))
 			}
 			action.Children(func() {
-				icon := kiticon.Image
-				if row.kind == hub.MediaAudio {
-					icon = kiticon.Microphone
-				} else if row.kind == hub.MediaVideo {
-					icon = kiticon.Play
-				}
-				kit.Icon(c, icon, kit.IconProps{Small: true}).Size(14, 14).TextColor(color).Shrink(0)
+				kit.Icon(c, workspaceAttachmentIcon(row.kind), kit.IconProps{Small: true}).Size(14, 14).TextColor(color).Shrink(0)
 				ui.Text(c, row.label).TextColor(color).SingleLine().TruncateMiddle().FontSize(workspaceFontCaption).MinWidth(0).Shrink(1)
 				ui.Icon(c, workspaceIcon("chevron-right")).Size(12, 12).TextColor(color).Shrink(0)
 			})

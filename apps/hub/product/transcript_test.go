@@ -67,6 +67,29 @@ func (m *memoryHistory) HistoryBefore(_ context.Context, _ string, before uint64
 	return page, nil
 }
 
+func TestTranscriptRetainsOnlySentFileLabelsWithTheirOriginalTurn(t *testing.T) {
+	w := NewTranscriptWindow(0)
+	entry := hub.HistoryEntry{Sequence: 1, TurnID: "first", Input: "检查", InputFiles: []engine.InputFile{
+		{Name: "/private/hidden/示例\n1.png", Path: "/private/secret", MediaType: "image/png", Bytes: 57},
+		{Name: "C:\\temp\\讲稿.txt", MediaType: "text/plain"},
+	}}
+	w.Reset(chunkOf(entry))
+	b := blockByID(t, w, "first/input")
+	if !b.Rich || len(b.Files) != 2 || b.Files[0] != (TranscriptFile{Name: "示例 1.png", Kind: hub.MediaImage, Bytes: 57}) || b.Files[1].Name != "讲稿.txt" || b.Text != entry.Input {
+		t.Fatal(b)
+	}
+	size := blockBytes(&b)
+	b.Files[0].Name = "changed"
+	b.Files = nil
+	if size <= blockBytes(&b) || w.Blocks()[0].Files[0].Name != "示例 1.png" {
+		t.Fatal("file labels are unbudgeted or mutable")
+	}
+	w.ApplyNewer(chunkOf(entry, hub.HistoryEntry{Sequence: 2, TurnID: "next", Input: "继续"}))
+	if len(w.Blocks()) != 2 || len(w.Blocks()[0].Files) != 2 || len(w.Blocks()[1].Files) != 0 {
+		t.Fatal("attachment labels crossed turn or page boundaries")
+	}
+}
+
 func TestTranscriptStableIDsPagingAndDistinctTypes(t *testing.T) {
 	t.Parallel()
 	entries := []hub.HistoryEntry{{Sequence: 1, TurnID: "turn", Input: "user"}, {Sequence: 2, AttemptID: "attempt", Event: engine.Event{Kind: engine.MessageDelta, ID: "assistant", Text: "a"}}, {Sequence: 3, AttemptID: "attempt", Event: engine.Event{Kind: engine.MessageDelta, ID: "assistant", Text: "b"}}, {Sequence: 4, AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolStart, ID: "tool", Name: "read"}}, {Sequence: 5, AttemptID: "attempt", Event: engine.Event{Kind: engine.ToolEnd, ID: "tool", Name: "read", Text: "small ref", Reference: &engine.Reference{SessionID: "native", RecordID: "record"}}}, {Sequence: 6, AttemptID: "attempt", Event: engine.Event{Kind: engine.Completed, Outcome: engine.Succeeded}}}

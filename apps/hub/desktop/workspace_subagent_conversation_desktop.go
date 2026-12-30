@@ -375,7 +375,7 @@ func (p *NativePage) buildSubagentConversationRow(c *ui.Context, key string, row
 	}
 	switch {
 	case shown && block.Kind == product.BlockKindUser:
-		p.buildWorkspaceUserBubble(c, row, "任务", p.traceBubbleActions(c, binding, block))
+		p.buildWorkspaceUserBubble(c, row, "任务", block.Files, p.traceBubbleActions(c, binding, block))
 	case shown && block.Kind == product.BlockKindInteraction:
 		p.buildWorkspaceInteractionCard(c, row, block)
 	case shown && block.Usage != nil:
