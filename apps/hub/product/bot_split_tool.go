@@ -33,7 +33,7 @@ func (t *TeamTool) prepareGuidance(ctx context.Context, pc abi.ToolPreparationCo
 	if _, err := a.assignment(); err != nil {
 		return rejectedGuidance(call.ID, err.Error()), nil
 	}
-	if a.Action == "enqueue" || a.Action == "resume" {
+	if a.Action == "enqueue" || a.Action == "enqueue_review" || a.Action == "resume" {
 		if err := a.validateTarget(); err != nil {
 			return rejectedGuidance(call.ID, err.Error()), nil
 		}

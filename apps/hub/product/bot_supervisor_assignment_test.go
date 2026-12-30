@@ -29,6 +29,14 @@ func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"task","action":"digest"}`, "duplicate JSON key"},
 		{`{"action":"enqueue","worker_id":"w","scope":"review","supervise":true}`, "team_id"},
 		{`{"action":"resume","team_id":"t","worker_id":"w"}`, ""},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[{"worker_id":"w","scope":"ship","checkpoint":"one"}]}`, ""},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[]}`, "reports"},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[{"worker_id":"w","scope":"ship"}]}`, "checkpoint"},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[{"worker_id":"c","scope":"ship","checkpoint":"one"}]}`, "distinct"},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[{"worker_id":"w","scope":"a","checkpoint":"x"},{"worker_id":"w","scope":"b","checkpoint":"y"}]}`, "distinct"},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","claims":[{"path":"."}],"reports":[{"worker_id":"w","scope":"ship","checkpoint":"one"}]}`, "claims"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"ship","reports":[]}`, "enqueue_review"},
+		{`{"action":"enqueue_review","team_id":"t","worker_id":"c","scope":"check","reports":[{"worker_id":"w","scope":"ship","checkpoint":"one","checkpoint":"duplicate"}]}`, "duplicate JSON key"},
 	} {
 		call := wire.ToolCall{ID: "dispatch", Name: "hub_team", Arguments: []byte(tc.args)}
 		result, err := tool.prepareGuidance(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)

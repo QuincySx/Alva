@@ -119,7 +119,7 @@ func (t *TeamTool) Description() string {
 	if t.workerTeam != "" {
 		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic. For mid-task review call check_in(body) alone with a brief fact, plan or question (max 512 UTF-8 bytes). It waits for your assigned reviewer. proceed keeps your plan unchanged. After revise, apply the correction and continue. For resubmit return a corrected sample via check_in. For clarify check_in with the missing fact. Stop on escalate or unanswered. No permissions granted."
 	}
-	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. To spot-check an active Alva worker use request_check(worker_id,task_id,body) from digest. This waits up to 20s for the next step. Only pending includes a live check. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Use routes only for add. Include team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue checkpoint requires a short sample via check_in before changes or delivery. The lead answers unless supervisor_task_id is set. Omit brief_pattern unless a strict full RE2 match is needed. Answer via review/guide or enable a lead wake first. Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
+	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. To spot-check an active Alva worker use request_check(worker_id,task_id,body) from digest. This waits up to 20s for the next step. Only pending includes a live check. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Use routes only for add. Include team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). For a supervisor and reports use enqueue_review(team_id,worker_id=supervisor,scope=review criteria,reports=[{worker_id,scope,checkpoint}]) in ONE call, then resume supervisor and each member individually. Enqueue checkpoint requires a short sample via check_in before changes or delivery. The lead answers unless supervisor_task_id is set. Omit brief_pattern unless a strict full RE2 match is needed. Answer via review/guide or enable a lead wake first. Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.reply != nil {
@@ -131,10 +131,11 @@ func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.workerTeam != "" {
 		return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["digest","wait","messages","send_message","check_in"]},"team_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000}},"required":["action"],"additionalProperties":false}`)
 	}
-	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","review","request_check","guide","routes","create","add","tasks","read","enqueue","edit","cancel","resume","stop","active","hibernated","archived","end","send_message","messages"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"from_worker_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"check_id":{"type":"string","maxLength":128},"decision":{"enum":["proceed","revise","resubmit","clarify","escalate"]},"task_id":{"type":"string","maxLength":128},"checkpoint":{"type":"string","maxLength":512},"brief_pattern":{"type":"string","maxLength":256},"supervise":{"type":"boolean","description":"Set true on the reviewer enqueue only. No checkpoint or claims."},"review_count":{"type":"integer","minimum":1,"maximum":16},"supervisor_task_id":{"type":"string","maxLength":128,"description":"On the reviewed worker enqueue, use task_id from the supervise=true result. Requires checkpoint."},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"depends_on":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
+	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list","digest","wait","review","request_check","guide","routes","create","add","tasks","read","enqueue","enqueue_review","edit","cancel","resume","stop","active","hibernated","archived","end","send_message","messages"]},"team_id":{"type":"string","maxLength":128},"worker_id":{"type":"string","maxLength":128},"from_worker_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"name":{"type":"string","maxLength":80},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"companion_id":{"type":"string","maxLength":128},"check_id":{"type":"string","maxLength":128},"decision":{"enum":["proceed","revise","resubmit","clarify","escalate"]},"task_id":{"type":"string","maxLength":128},"checkpoint":{"type":"string","maxLength":512},"brief_pattern":{"type":"string","maxLength":256},"supervise":{"type":"boolean","description":"Set true on the reviewer enqueue only. No checkpoint or claims."},"review_count":{"type":"integer","minimum":1,"maximum":16},"supervisor_task_id":{"type":"string","maxLength":128,"description":"On the reviewed worker enqueue, use task_id from the supervise=true result. Requires checkpoint."},"scope":{"type":"string","maxLength":16384},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}},"reports":{"type":"array","description":"Only for enqueue_review. One item per distinct member. Put any claims inside each item.","minItems":1,"maxItems":16,"items":{"type":"object","properties":{"worker_id":{"type":"string","maxLength":128},"scope":{"type":"string","maxLength":16384},"checkpoint":{"type":"string","maxLength":512},"brief_pattern":{"type":"string","maxLength":256},"claims":{"type":"array","maxItems":16,"items":{"type":"object","properties":{"path":{"type":"string","maxLength":1024},"write":{"type":"boolean"}},"required":["path","write"],"additionalProperties":false}}},"required":["worker_id","scope","checkpoint"],"additionalProperties":false}},"depends_on":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":4096},"after":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000},"sequence":{"type":"integer","minimum":1},"offset":{"type":"integer","minimum":0}},"required":["action"],"additionalProperties":false}`)
 }
 
 type teamArgs struct {
+	Reports          []hub.ReviewReport  `json:"reports"`
 	CheckID          string              `json:"check_id"`
 	Decision         string              `json:"decision"`
 	Action           string              `json:"action"`
@@ -180,11 +181,24 @@ func parseTeamArgs(data []byte) (teamArgs, error) {
 	return args, nil
 }
 
+func (a teamArgs) reviewPlan() hub.ReviewPlan {
+	return hub.ReviewPlan{SupervisorID: a.WorkerID, Scope: a.Scope, Reports: a.Reports}
+}
+
 // Validate the assignment before consent, then check it again at execution.
 func (a teamArgs) assignment() (hub.WorkerAssignment, error) {
 	assignment := hub.WorkerAssignment{
 		Scope: a.Scope, Claims: a.Claims, DependsOn: a.DependsOn, Checkpoint: a.Checkpoint,
 		BriefPattern: a.BriefPattern, Supervise: a.Supervise, ReviewCount: a.ReviewCount, SupervisorTaskID: a.SupervisorTaskID,
+	}
+	if a.Action == "enqueue_review" {
+		if assignment.RequiresReview() || len(a.Claims) != 0 || len(a.DependsOn) != 0 {
+			return assignment, errors.New("enqueue_review: use team_id, worker_id (supervisor), scope and reports only. Put each checkpoint and optional claims inside reports. Review count and links are automatic")
+		}
+		return assignment, a.reviewPlan().Validate()
+	}
+	if a.Reports != nil {
+		return assignment, errors.New("use action=enqueue_review for reports, never enqueue them separately")
 	}
 	if !assignment.RequiresReview() {
 		return assignment, nil
@@ -213,7 +227,7 @@ func (a teamArgs) validateTarget() error {
 		if strings.TrimSpace(a.TeamID) == "" {
 			return errors.New("team_id is required: use team.id from digest or list")
 		}
-	case "tasks", "read", "enqueue", "edit", "cancel", "resume", "stop", "active", "hibernated", "archived":
+	case "tasks", "read", "enqueue", "enqueue_review", "edit", "cancel", "resume", "stop", "active", "hibernated", "archived":
 		if strings.TrimSpace(a.TeamID) == "" || strings.TrimSpace(a.WorkerID) == "" {
 			return errors.New("team_id and worker_id are required: copy team.id and the intended workers[].id from digest or list")
 		}
@@ -299,6 +313,9 @@ func (t *TeamTool) DescribeEffect(call wire.ToolCall) abi.Effect {
 	}
 	if a.Action == "guide" {
 		return abi.Effect{Kind: abi.EffectUnknown, Description: "Reply to live worker check " + a.CheckID + " (" + a.Decision + "). Grants no tool permissions."}
+	}
+	if a.Action == "enqueue_review" {
+		return abi.Effect{Kind: abi.EffectUnknown, Description: fmt.Sprintf("Queue one supervisor (%s) and %d reviewed tasks together. Does not start workers. Check all assignments and accounts.", a.WorkerID, len(a.Reports)), Billable: true}
 	}
 	if a.Action == "add" && t.Service != nil {
 		extra := ""
@@ -503,10 +520,25 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 			Total      int    `json:"total"`
 			Processing string `json:"processing"`
 		}{string(data[a.Offset:end]), end, len(data), "Selected committed product task byte range only; terminal outcome is actual, absent changed-file/verification claims are not success evidence."}
+	case "enqueue_review":
+		var tasks []hub.WorkerTask
+		tasks, err = t.Service.EnqueueReview(ctx, t.ProductID, a.TeamID, a.reviewPlan())
+		if err == nil {
+			type entry struct {
+				WorkerID         string `json:"worker_id"`
+				TaskID           string `json:"task_id"`
+				SupervisorTaskID string `json:"supervisor_task_id,omitempty"`
+			}
+			queued := make([]entry, 0, len(tasks))
+			for _, task := range tasks {
+				queued = append(queued, entry{task.WorkerID, task.ID, task.SupervisorTaskID})
+			}
+			payload = map[string]any{"queued": queued, "processing": "Linked. Resume the first worker (supervisor), then each member separately with team_id and worker_id. Do not enqueue again."}
+		}
 	case "enqueue":
 		task, e := t.Service.EnqueueWorkerAssignment(ctx, t.ProductID, a.TeamID, a.WorkerID, assignment)
 		err = e
-		payload = map[string]any{"task_id": task.ID, "sequence": task.Sequence, "status": task.Status, "depends_on": task.DependsOn, "processing": "Queued only; call resume explicitly after consent. Do not resend on observation failure."}
+		payload = map[string]any{"task_id": task.ID, "sequence": task.Sequence, "status": task.Status, "depends_on": task.DependsOn, "supervise": task.Supervise, "supervisor_task_id": task.SupervisorTaskID, "processing": "Queued only; call resume explicitly after consent. Do not resend on observation failure."}
 	case "send_message":
 		payload, err = mail.send(ctx, a)
 		if err == nil && t.supervising() {

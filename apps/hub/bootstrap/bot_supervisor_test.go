@@ -349,3 +349,97 @@ func TestBotSupervisorCorrectOnlyInvalidAssignment(t *testing.T) {
 		t.Fatal(parent, child)
 	}
 }
+
+// The lead cannot create a half-linked team by omitting a checkpoint. The
+// corrected request consumes one approval, never starts work and retains
+// the same per-worker isolation as individually approved enqueues.
+func TestBotSupervisorEnqueueReviewConsent(t *testing.T) {
+	for _, approve := range []bool{false, true} {
+		t.Run(fmt.Sprint(approve), func(t *testing.T) {
+			ctx := t.Context()
+			var count atomic.Int32
+			var request atomic.Value
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var in struct{ Messages json.RawMessage }
+				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&in); err != nil {
+					t.Error(err)
+					return
+				}
+				n := count.Add(1)
+				if n > 2 {
+					if approve && (!strings.Contains(string(in.Messages), "supervisor_task_id") || !strings.Contains(string(in.Messages), "Linked.")) {
+						t.Error("missing receipt")
+					}
+					waitReply(w, "", "", "end")
+					return
+				}
+				args := request.Load().(string)
+				if n == 1 {
+					args = strings.Replace(args, `,"checkpoint":"one"`, "", 1)
+				} else if !strings.Contains(string(in.Messages), "reports[0].checkpoint") {
+					t.Error("missing correction")
+				}
+				reply := httptest.NewRecorder()
+				waitReply(reply, "hub_team", args, "")
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = w.Write([]byte(strings.Replace(reply.Body.String(), "wait-call", fmt.Sprintf("group-%d", n), 1)))
+			}))
+			t.Cleanup(srv.Close)
+			s, p, lead, team, member := botReviewFixture(t, srv.URL, false, 1)
+			manager, err := s.AddWorker(ctx, lead, team, "CTO", p.Target, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Store(fmt.Sprintf(`{"action":"enqueue_review","team_id":"%s","worker_id":"%s","scope":"check","reports":[{"worker_id":"%s","scope":"deliver","checkpoint":"one"}]}`, team, manager.ID, member.ID))
+			if _, err = s.SubmitCompanion(ctx, hub.LocalCompanionOwner, p.ID, "dispatch", true, p); err != nil {
+				t.Fatal(err)
+			}
+			approvals := 0
+			end := time.Now().Add(10 * time.Second)
+			for s.Runtime.SessionActive(lead) {
+				if time.Now().After(end) {
+					t.Fatal("stuck")
+				}
+				pending, e := s.PendingApprovals(ctx, lead)
+				if e != nil {
+					t.Fatal(e)
+				}
+				for _, a := range pending {
+					if a.ToolName != "hub_team" || !a.Effect.Billable || !strings.Contains(a.Effect.Description, "Queue one supervisor") || count.Load() != 2 {
+						t.Fatal("unexpected approval", a.ToolName, a.Effect)
+					}
+					approvals++
+					if e = s.RespondApproval(ctx, lead, a.ID, approve); e != nil {
+						t.Fatal(e)
+					}
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			if approvals != 1 || count.Load() > 3 || approve && count.Load() != 3 {
+				t.Fatal("unexpected approvals or extra inference", approvals, count.Load())
+			}
+			var parent string
+			for _, w := range []hub.Worker{manager, member} {
+				q, e := s.Teams.WorkerTasks(ctx, lead, team, w.ID, 0, 2)
+				if e != nil || !approve && len(q.Tasks) != 0 || approve && len(q.Tasks) != 1 {
+					t.Fatal(q, e)
+				}
+				if !approve {
+					continue
+				}
+				job := q.Tasks[0]
+				if job.Status != hub.TaskQueued || job.TurnID != "" {
+					t.Fatal("implicit execution", job)
+				}
+				if w.ID == manager.ID {
+					if !job.Supervise || job.ReviewCount != 1 {
+						t.Fatal(job)
+					}
+					parent = job.ID
+				} else if parent == "" || job.SupervisorTaskID != parent || job.Checkpoint != "one" {
+					t.Fatal(job)
+				}
+			}
+		})
+	}
+}

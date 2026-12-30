@@ -492,9 +492,6 @@ func (s *Store) EnqueueWorkerWithDeps(ctx context.Context, lead, team, id, scope
 
 func (s *Store) EnqueueWorkerAssignment(ctx context.Context, lead, team, id string, assignment hub.WorkerAssignment, routeKey, authFingerprint string) (task hub.WorkerTask, err error) {
 	defer func() { err = normalizeStoreError(err) }()
-	if len(routeKey) > 2048 || len(authFingerprint) > 256 || !utf8.ValidString(routeKey) || !utf8.ValidString(authFingerprint) {
-		return task, errors.New("worker task auth pin exceeds bounds")
-	}
 	return s.enqueueWorker(ctx, lead, team, id, "", assignment, nil, routeKey, authFingerprint)
 }
 func (s *Store) EnqueueWorkerOnBranch(ctx context.Context, lead, team, id, branch, scope string, claims []hub.ResourceClaim) (providerResult0 hub.WorkerTask, providerResult1 error) {
@@ -567,6 +564,23 @@ func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string
 
 func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch string, assignment hub.WorkerAssignment, composer *hub.ComposerTurnInput, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
 	var task hub.WorkerTask
+	pin := hub.WorkerRoutePin{RouteKey: expectedRouteKey, AuthFingerprint: expectedAuthFP}
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
+		var err error
+		task, err = enqueueWorkerTx(ctx, tx, lead, team, id, requiredBranch, assignment, composer, pin)
+		return err
+	})
+	return task, err
+}
+
+// The same admission path is used for independent and jointly reviewed work.
+// A caller can include several admissions in a single rollback boundary.
+func enqueueWorkerTx(ctx context.Context, tx *sql.Tx, lead, team, id, requiredBranch string, assignment hub.WorkerAssignment, composer *hub.ComposerTurnInput, pin hub.WorkerRoutePin) (hub.WorkerTask, error) {
+	expectedRouteKey, expectedAuthFP := pin.RouteKey, pin.AuthFingerprint
+	var task hub.WorkerTask
+	if len(expectedRouteKey) > 2048 || len(expectedAuthFP) > 256 || !utf8.ValidString(expectedRouteKey) || !utf8.ValidString(expectedAuthFP) {
+		return task, errors.New("worker task auth pin exceeds bounds")
+	}
 	scope, claims, dependsOn := assignment.Scope, assignment.Claims, assignment.DependsOn
 	if err := assignment.ValidateReview(); err != nil {
 		return task, err
@@ -580,109 +594,109 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 	if err := hub.ValidateTaskDependencies(dependsOn); err != nil {
 		return task, err
 	}
-	err := s.transaction(ctx, func(tx *sql.Tx) error {
-		t, err := teamRecord(ctx, tx, lead, team)
+	t, err := teamRecord(ctx, tx, lead, team)
+	if err != nil {
+		return task, err
+	}
+	if t.Status != "active" {
+		return task, errors.New("team has ended")
+	}
+	w, err := workerRecord(ctx, tx, team, id)
+	if err != nil {
+		return task, err
+	}
+	if w.Lifecycle == hub.WorkerArchived {
+		return task, errors.New("archived Worker requires explicit restore")
+	}
+	if assignment.SupervisorTaskID != "" {
+		st, e := supervisorStatus(ctx, tx, team, id, assignment.SupervisorTaskID)
+		if e != nil {
+			return task, e
+		}
+		if st != hub.TaskQueued && st != hub.Running {
+			return task, errors.New("supervisor_task_id must identify another active or queued supervisor task in this team")
+		}
+		if e = adjustReportCount(ctx, tx, team, assignment.SupervisorTaskID, 1); e != nil {
+			return task, e
+		}
+	}
+	if requiredBranch != "" || assignment.RequiresReview() {
+		current, err := read[hub.Session](ctx, tx, liveSessionQuery, w.SessionID)
 		if err != nil {
-			return err
+			return task, err
 		}
-		if t.Status != "active" {
-			return errors.New("team has ended")
-		}
-		w, err := workerRecord(ctx, tx, team, id)
-		if err != nil {
-			return err
-		}
-		if w.Lifecycle == hub.WorkerArchived {
-			return errors.New("archived Worker requires explicit restore")
-		}
-		if assignment.SupervisorTaskID != "" {
-			st, e := supervisorStatus(ctx, tx, team, id, assignment.SupervisorTaskID)
+		if assignment.RequiresReview() {
+			branch, e := read[hub.Branch](ctx, tx, `SELECT data FROM hub_branches WHERE session=? AND id=?`, w.SessionID, current.ActiveBranchID)
 			if e != nil {
-				return e
+				return task, e
 			}
-			if st != hub.TaskQueued && st != hub.Running {
-				return errors.New("supervisor_task_id must identify another active or queued supervisor task in this team")
+			if branch.Target.EngineID != "alva" {
+				return task, errors.New("worker checkpoints require an Alva worker")
 			}
-			if e = adjustReportCount(ctx, tx, team, assignment.SupervisorTaskID, 1); e != nil {
-				return e
+			if expectedRouteKey != "" && expectedRouteKey != hub.RouteKey(branch.Target) {
+				return task, errors.New("review route changed before queue admission")
 			}
+			requiredBranch = current.ActiveBranchID
 		}
-		if requiredBranch != "" || assignment.RequiresReview() {
-			current, err := read[hub.Session](ctx, tx, liveSessionQuery, w.SessionID)
-			if err != nil {
-				return err
-			}
-			if assignment.RequiresReview() {
-				branch, e := read[hub.Branch](ctx, tx, `SELECT data FROM hub_branches WHERE session=? AND id=?`, w.SessionID, current.ActiveBranchID)
-				if e != nil {
-					return e
-				}
-				if branch.Target.EngineID != "alva" {
-					return errors.New("worker checkpoints require an Alva worker")
-				}
-				requiredBranch = current.ActiveBranchID
-			}
-			if current.ActiveBranchID != requiredBranch {
-				return errors.New("Worker draft branch changed before queue admission; draft retained")
-			}
+		if current.ActiveBranchID != requiredBranch {
+			return task, errors.New("Worker draft branch changed before queue admission; draft retained")
 		}
-		if composer != nil {
-			if err = validateWorkerComposerInput(ctx, tx, w.SessionID, *composer); err != nil {
-				return err
-			}
+	}
+	if composer != nil {
+		if err = validateWorkerComposerInput(ctx, tx, w.SessionID, *composer); err != nil {
+			return task, err
 		}
-		var local, global int
-		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE worker=? AND status=?`, id, hub.TaskQueued).Scan(&local); err != nil {
-			return err
+	}
+	var local, global int
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE worker=? AND status=?`, id, hub.TaskQueued).Scan(&local); err != nil {
+		return task, err
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE status=?`, hub.TaskQueued).Scan(&global); err != nil {
+		return task, err
+	}
+	if local >= 32 || global >= 256 {
+		return task, errors.New("queued task budget reached: 32 per Worker, 256 globally")
+	}
+	for _, depID := range dependsOn {
+		var depCount int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE team=? AND id=?`, team, depID).Scan(&depCount); err != nil {
+			return task, err
 		}
-		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE status=?`, hub.TaskQueued).Scan(&global); err != nil {
-			return err
+		if depCount == 0 {
+			return task, errors.New("dependency task does not exist in this team: " + depID)
 		}
-		if local >= 32 || global >= 256 {
-			return errors.New("queued task budget reached: 32 per Worker, 256 globally")
+	}
+	tid, err := hub.NewID("task-")
+	if err != nil {
+		return task, err
+	}
+	task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Supervise: assignment.Supervise, ReviewCount: assignment.ReviewCount, SupervisorTaskID: assignment.SupervisorTaskID, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
+	data, err := body(task)
+	if err != nil {
+		return task, err
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO hub_worker_tasks(id,team,worker,status,data) VALUES(?,?,?,?,?)`, tid, team, id, task.Status, data)
+	if err != nil {
+		return task, err
+	}
+	seq, err := result.LastInsertId()
+	if err != nil {
+		return task, err
+	}
+	task.Sequence = uint64(seq)
+	if expectedRouteKey != "" || expectedAuthFP != "" {
+		if err = writeStoredTask(ctx, tx, storedWorkerTask{
+			WorkerTask:              task,
+			ExpectedRouteKey:        expectedRouteKey,
+			ExpectedAuthFingerprint: expectedAuthFP,
+		}); err != nil {
+			return task, err
 		}
-		for _, depID := range dependsOn {
-			var depCount int
-			if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM hub_worker_tasks WHERE team=? AND id=?`, team, depID).Scan(&depCount); err != nil {
-				return err
-			}
-			if depCount == 0 {
-				return errors.New("dependency task does not exist in this team: " + depID)
-			}
-		}
-		tid, err := hub.NewID("task-")
-		if err != nil {
-			return err
-		}
-		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Supervise: assignment.Supervise, ReviewCount: assignment.ReviewCount, SupervisorTaskID: assignment.SupervisorTaskID, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
-		data, err := body(task)
-		if err != nil {
-			return err
-		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO hub_worker_tasks(id,team,worker,status,data) VALUES(?,?,?,?,?)`, tid, team, id, task.Status, data)
-		if err != nil {
-			return err
-		}
-		seq, err := result.LastInsertId()
-		if err != nil {
-			return err
-		}
-		task.Sequence = uint64(seq)
-		if expectedRouteKey != "" || expectedAuthFP != "" {
-			if err = writeStoredTask(ctx, tx, storedWorkerTask{
-				WorkerTask:              task,
-				ExpectedRouteKey:        expectedRouteKey,
-				ExpectedAuthFingerprint: expectedAuthFP,
-			}); err != nil {
-				return err
-			}
-		} else if err = writeTask(ctx, tx, task); err != nil {
-			return err
-		}
-		w.Lifecycle = hub.WorkerActive
-		return writeWorker(ctx, tx, w)
-	})
-	return task, err
+	} else if err = writeTask(ctx, tx, task); err != nil {
+		return task, err
+	}
+	w.Lifecycle = hub.WorkerActive
+	return task, writeWorker(ctx, tx, w)
 }
 
 // Only a lead can attach an assignment, and only to a different worker's

@@ -673,11 +673,52 @@ func (s *HubService) EnqueueWorkerWithAuthPin(ctx context.Context, lead, team, w
 	return task, nil
 }
 
+// EnqueueReview binds each participant to its own account. Never fall back to
+// independent enqueues: after a partial admission a retry could duplicate work.
+func (s *HubService) EnqueueReview(ctx context.Context, lead, team string, plan hub.ReviewPlan) ([]hub.WorkerTask, error) {
+	if s.Teams == nil {
+		return nil, engine.ErrUnsupported
+	}
+	store, ok := s.Teams.Store.(hub.TeamReviewPlanStore)
+	if !ok {
+		return nil, engine.ErrUnsupported
+	}
+	if err := plan.Validate(); err != nil {
+		return nil, err
+	}
+	detail, err := s.Teams.Store.Team(ctx, lead, team)
+	if err != nil {
+		return nil, err
+	}
+	pins := make(map[string]hub.WorkerRoutePin, 1+len(plan.Reports))
+	pin := func(id string) error {
+		route, fp, e := s.workerAuthPin(ctx, detail, id)
+		if e != nil {
+			return e
+		}
+		pins[id] = hub.WorkerRoutePin{RouteKey: route, AuthFingerprint: fp}
+		return nil
+	}
+	if err = pin(plan.SupervisorID); err != nil {
+		return nil, err
+	}
+	for _, r := range plan.Reports {
+		if err = pin(r.WorkerID); err != nil {
+			return nil, err
+		}
+	}
+	return store.EnqueueReview(ctx, lead, team, plan, pins)
+}
+
 func (s *HubService) workerCurrentAuthPin(ctx context.Context, lead, team, worker string) (routeKey, authFP string, err error) {
 	detail, err := s.Teams.Store.Team(ctx, lead, team)
 	if err != nil {
 		return "", "", err
 	}
+	return s.workerAuthPin(ctx, detail, worker)
+}
+
+func (s *HubService) workerAuthPin(ctx context.Context, detail hub.TeamDetail, worker string) (routeKey, authFP string, err error) {
 	var sessionID string
 	for _, w := range detail.Workers {
 		if w.ID == worker {
