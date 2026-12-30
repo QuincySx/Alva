@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
@@ -24,7 +26,15 @@ const (
 	splitChatWindowBytes = 4 << 20
 )
 
+type splitChatDraftKey struct{ owner, tab, session string }
+type splitChatDraft struct{ prompt, target, problem string }
 type workspaceSplitChatState struct {
+	ownerID          string
+	liveID           string
+	nextPoll         time.Time
+	readProblem      string
+	scroll           ui.ScrollState
+	paused, unseen   bool
 	tabID            string
 	sessionID        string
 	detail           hub.Detail
@@ -33,7 +43,7 @@ type workspaceSplitChatState struct {
 	blocks           []product.Block
 	rawRows          map[string]bool
 	prompt           string
-	drafts           map[string]string
+	drafts           map[splitChatDraftKey]splitChatDraft
 	targetKey        string
 	loading          bool
 	polling          bool
@@ -97,14 +107,17 @@ func (p *NativePage) bindWorkspaceSplitChatPanel() workspacePanel {
 		stop: p.stopSplitChatObserver,
 		reset: func(sessionChanged bool) {
 			if sessionChanged {
-				p.stopSplitChatObserver()
-				p.splitChat.tabID = ""
+				p.detachSplitChat()
 			}
 		},
 		forget: func(id string) {
 			if p.splitChat.tabID == id {
-				p.stopSplitChatObserver()
-				p.splitChat.tabID = ""
+				p.detachSplitChat()
+			}
+			for key := range p.splitChat.drafts {
+				if key.tab == id {
+					delete(p.splitChat.drafts, key)
+				}
 			}
 		},
 	}
@@ -162,7 +175,7 @@ func (p *NativePage) openSessionInSplitChat(session hub.Session) {
 }
 
 func (p *NativePage) splitChatPersistTarget(tab *hub.WorkspaceTab, sessionID, title string) {
-	if tab == nil {
+	if tab == nil || tab.Kind != splitChatPanelKind {
 		return
 	}
 	nextURI := ""
@@ -179,176 +192,6 @@ func (p *NativePage) splitChatPersistTarget(tab *hub.WorkspaceTab, sessionID, ti
 	tab.URI = nextURI
 	tab.Title = nextTitle
 	p.changedWorkspaceResources()
-}
-
-func (p *NativePage) loadSplitChatTab(tab *hub.WorkspaceTab) {
-	if tab == nil {
-		return
-	}
-	v := &p.splitChat
-	v.tabID = tab.ID
-	targetID := splitChatSessionFromURI(tab.URI)
-	if !v.companionsLoaded && !v.companionsBusy && p.api().Companions() != nil {
-		p.loadSplitChatCompanions()
-	}
-	if targetID == "" {
-		p.stopSplitChatObserver()
-		v.sessionID = ""
-		v.detail = hub.Detail{}
-		v.detailLoaded = false
-		v.window = nil
-		v.blocks = nil
-		v.problem = ""
-		return
-	}
-	if v.sessionID == targetID && v.detailLoaded && v.window != nil {
-		v.follow = true
-		p.pollSplitChat()
-		return
-	}
-	p.selectSplitChatSession(tab, targetID, "")
-}
-
-func (p *NativePage) selectSplitChatSession(tab *hub.WorkspaceTab, sessionID, title string) {
-	v := &p.splitChat
-	if v.drafts == nil {
-		v.drafts = map[string]string{}
-	}
-	if strings.TrimSpace(v.prompt) != "" {
-		v.drafts[v.sessionID] = v.prompt
-	} else {
-		delete(v.drafts, v.sessionID)
-	}
-	p.stopSplitChatObserver()
-	v.sessionID = sessionID
-	v.prompt = v.drafts[sessionID]
-	v.detail = hub.Detail{}
-	v.detailLoaded = false
-	v.window = nil
-	v.blocks = nil
-	v.rawRows = nil
-	v.problem = ""
-	v.follow = true
-	p.splitChatPersistTarget(tab, sessionID, title)
-	if sessionID == "" {
-		return
-	}
-	if p.api().Workspace() == nil || p.api().Transcripts() == nil {
-		v.problem = "当前工作台未提供会话读取服务。"
-		return
-	}
-	ctx, cancel := context.WithCancel(p.ctx)
-	v.cancel = cancel
-	v.loading = true
-	v.epoch++
-	epoch := v.epoch
-	go func() {
-		detail, err := p.api().Workspace().Detail(ctx, sessionID)
-		var chunk product.TranscriptChunk
-		if err == nil {
-			chunk, err = p.api().Transcripts().Tail(ctx, sessionID)
-		}
-		p.dispatch(func() {
-			cancel()
-			if v.epoch != epoch || v.sessionID != sessionID {
-				return
-			}
-			v.cancel = nil
-			v.loading = false
-			if err != nil {
-				v.problem = err.Error()
-				return
-			}
-			v.detail = detail
-			v.detailLoaded = true
-			v.window = product.NewTranscriptWindow(splitChatWindowBytes)
-			v.window.Reset(chunk)
-			v.window.Trim(true)
-			p.projectSplitChatBlocks()
-			v.problem = ""
-			if active := p.workspaceActiveResource(); active != nil && active.Kind == splitChatPanelKind {
-				p.splitChatPersistTarget(active, sessionID, splitChatSessionTitle(detail.Session))
-			}
-		})
-	}()
-}
-
-func (p *NativePage) tickSplitChatTab(tab *hub.WorkspaceTab) {
-	if tab == nil {
-		return
-	}
-	v := &p.splitChat
-	if v.sessionID == "" || v.loading || v.polling || v.sending {
-		return
-	}
-	if !v.follow && (!v.detailLoaded || !hub.BlocksInput(v.detail.Session.Status)) {
-		return
-	}
-	p.pollSplitChat()
-}
-
-func (p *NativePage) pollSplitChat() {
-	v := &p.splitChat
-	if v.sessionID == "" || v.loading || v.polling || p.api().Workspace() == nil || p.api().Transcripts() == nil {
-		return
-	}
-	sessionID := v.sessionID
-	after := uint64(0)
-	readMessages := true
-	if v.window != nil {
-		after = v.window.Last()
-		readMessages = !v.window.MoreAfter()
-	}
-	ctx, cancel := context.WithCancel(p.ctx)
-	v.cancel = cancel
-	v.polling = true
-	v.epoch++
-	epoch := v.epoch
-	go func() {
-		detail, err := p.api().Workspace().Detail(ctx, sessionID)
-		var newer product.TranscriptChunk
-		if err == nil && readMessages {
-			if after > 0 {
-				newer, err = p.api().Transcripts().Newer(ctx, sessionID, after)
-			} else {
-				newer, err = p.api().Transcripts().Tail(ctx, sessionID)
-			}
-		}
-		p.dispatch(func() {
-			cancel()
-			if v.epoch != epoch || v.sessionID != sessionID {
-				return
-			}
-			v.cancel = nil
-			v.polling = false
-			if err != nil {
-				v.problem = err.Error()
-				v.follow = false
-				return
-			}
-			prevStatus := v.detail.Session.Status
-			prevLoaded := v.detailLoaded
-			v.detail = detail
-			v.detailLoaded = true
-			if readMessages {
-				if v.window == nil {
-					v.window = product.NewTranscriptWindow(splitChatWindowBytes)
-					v.window.Reset(newer)
-				} else if after > 0 {
-					v.window.ApplyNewer(newer)
-				} else {
-					v.window.Reset(newer)
-				}
-				v.window.Trim(true)
-				p.projectSplitChatBlocks()
-			}
-			v.problem = ""
-			v.follow = hub.BlocksInput(detail.Session.Status)
-			if prevLoaded && prevStatus != detail.Session.Status {
-				p.refreshWorkspaceNavigation()
-			}
-		})
-	}()
 }
 
 func (p *NativePage) loadSplitChatOlder() {
@@ -377,6 +220,7 @@ func (p *NativePage) loadSplitChatOlder() {
 			}
 			v.window.ApplyOlder(chunk)
 			v.window.Trim(false)
+			v.paused = v.window.MoreAfter()
 			p.projectSplitChatBlocks()
 		})
 	}()
@@ -467,23 +311,33 @@ func (p *NativePage) splitChatSelectedTarget() hub.Target {
 				return t
 			}
 		}
+		return hub.UnconfiguredTarget()
 	}
 	if current := p.workspaceComposerTarget(); !hub.IsUnconfiguredTarget(current) {
-		return current
+		for _, t := range targets {
+			if hub.RouteKey(t) == hub.RouteKey(current) {
+				return t
+			}
+		}
 	}
 	if len(targets) > 0 {
 		return targets[0]
 	}
-	return hub.Target{}
+	return hub.UnconfiguredTarget()
 }
 
 func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 	v := &p.splitChat
 	prompt := strings.TrimSpace(v.prompt)
-	if prompt == "" || v.sending || v.loading {
+	if tab == nil || tab.ID != v.tabID || p.selected != v.ownerID || prompt == "" || v.sending || v.loading {
 		return
 	}
-	if v.sessionID != "" && v.detailLoaded && hub.BlocksInput(v.detail.Session.Status) {
+	if v.sessionID != "" && (!v.detailLoaded || v.readProblem != "" || hub.BlocksInput(v.detail.Session.Status)) {
+		return
+	}
+	target := p.splitChatSelectedTarget()
+	if v.sessionID == "" && hub.IsUnconfiguredTarget(target) {
+		v.problem = "所选模型不可用，请重新选择。"
 		return
 	}
 	if !p.allowWorkspaceModeSend(v.sessionID) {
@@ -491,11 +345,11 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 		return
 	}
 	binding := p.captureWorkspaceMode()
+	p.stopSplitChatObserver()
 	v.sending = true
 	v.problem = ""
 	sessionID := v.sessionID
-	epoch := v.epoch
-	target := p.splitChatSelectedTarget()
+	key := v.draftKey()
 	workspace := p.detail.Session.Workspace
 	if workspace == "" {
 		workspace = p.workspace
@@ -506,11 +360,7 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 		if createdID == "" {
 			title := product.SessionTitle("", prompt)
 			var session hub.Session
-			if !hub.IsUnconfiguredTarget(target) {
-				session, err = p.api().CreateWithRoute(p.ctx, title, workspace, target)
-			} else {
-				session, err = p.api().Create(p.ctx, title, workspace)
-			}
+			session, err = p.api().CreateWithRoute(p.ctx, title, workspace, target)
 			if err == nil {
 				createdID = session.ID
 				bindErr = binding.bind(createdID)
@@ -521,45 +371,69 @@ func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 			_, err = p.api().SubmitComposerFileDraft(p.ctx, createdID, prompt, nil, nil, nil)
 		}
 		p.dispatch(func() {
-			v.sending = false
 			if bindErr != nil {
 				p.recordFailedModeBinding(createdID, binding)
 			}
 			if sessionID == "" && createdID != "" {
 				p.refreshWorkspaceNavigation()
 			}
-			if v.epoch != epoch || v.sessionID != sessionID {
-				return
-			}
-			if err != nil {
-				if sessionID == "" && createdID != "" {
-					// Bind the created session so retrying Send does not create orphan sessions.
-					if active := p.workspaceActiveResource(); active != nil && active.Kind == splitChatPanelKind {
-						p.selectSplitChatSession(active, createdID, product.SessionTitle("", prompt))
-					} else {
-						v.sessionID = createdID
-					}
-					v.prompt = prompt
-				}
-				v.problem = err.Error()
-				return
-			}
-			if v.prompt == prompt || strings.TrimSpace(v.prompt) == prompt {
-				v.prompt = ""
-				delete(v.drafts, sessionID)
-			}
-			if sessionID == "" {
-				active := tab
-				if cur := p.workspaceActiveResource(); cur != nil && cur.Kind == splitChatPanelKind {
-					active = cur
-				}
-				p.selectSplitChatSession(active, createdID, product.SessionTitle("", prompt))
-				return
-			}
-			v.follow = true
-			p.pollSplitChat()
+			p.finishSplitChatSend(key, prompt, createdID, err)
 		})
 	}()
+}
+
+// Completion belongs to the original composer even if the lead, panel or
+// right-hand conversation changed while the write was being admitted.
+func (p *NativePage) finishSplitChatSend(key splitChatDraftKey, prompt, createdID string, err error) {
+	v := &p.splitChat
+	v.sending = false
+	current := v.draftKey() == key
+	d := v.drafts[key]
+	if current {
+		d = splitChatDraft{prompt: v.prompt, target: v.targetKey}
+	}
+	if err != nil {
+		d.problem = err.Error()
+	} else if strings.TrimSpace(d.prompt) == prompt {
+		d.prompt, d.problem = "", ""
+	}
+	if current {
+		v.prompt, v.problem = d.prompt, d.problem
+	}
+	delete(v.drafts, key)
+	if key.session == "" && createdID != "" {
+		// A failed first turn may have created a session. Attach it to
+		// the initiating tab so retrying doesn't create a second session.
+		if s := p.resources.sessions[key.owner]; s != nil {
+			for i := range s.view.Tabs {
+				tab := &s.view.Tabs[i]
+				if tab.ID != key.tab || tab.Kind != splitChatPanelKind || tab.URI != "" {
+					continue
+				}
+				tab.URI = splitChatURIPrefix + createdID
+				tab.Title = "分屏 · " + product.SessionTitle("", prompt)
+				s.changed++
+				p.saveWorkspaceResources(s)
+				key.session = createdID
+				d.target = ""
+				if current {
+					v.sessionID, v.targetKey = createdID, ""
+					if p.workspaceResourcesVisible() && s.view.Active == key.tab {
+						p.pollSplitChat()
+					}
+				}
+				break
+			}
+		}
+	} else if current && err == nil {
+		p.pollSplitChat()
+	}
+	if !current && (d.prompt != "" || d.problem != "") {
+		if v.drafts == nil {
+			v.drafts = make(map[splitChatDraftKey]splitChatDraft)
+		}
+		v.drafts[key] = d
+	}
 }
 
 func (p *NativePage) stopSplitChatExecution() {
@@ -568,18 +442,20 @@ func (p *NativePage) stopSplitChatExecution() {
 		return
 	}
 	id := v.sessionID
-	epoch := v.epoch
-	execID, active := p.api().Workspace().Active(id)
-	if !active || execID == "" {
+	key, execID, work := v.draftKey(), v.liveID, p.api().Workspace()
+	if execID == "" {
 		p.pollSplitChat()
 		return
 	}
 	v.stopping = true
 	go func() {
-		err := p.api().Workspace().Stop(p.ctx, id, execID)
+		var err error
+		if current, ok := work.Active(id); ok && current == execID {
+			err = work.Stop(p.ctx, id, execID)
+		}
 		p.dispatch(func() {
 			v.stopping = false
-			if v.epoch != epoch || v.sessionID != id {
+			if v.draftKey() != key {
 				return
 			}
 			if err != nil {
@@ -679,6 +555,16 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 			p.buildSplitChatMessages(c)
 		}
 
+		if v.paused || v.unseen {
+			ui.Row(c.Key("split-chat-latest-bar")).FillWidth().Justify(ui.Center).Padding(4).Children(func() {
+				kit.Button(c, "回到最新", kit.ButtonProps{Key: "split-chat-latest", Kind: kit.Ghost, Disabled: v.loading || v.polling, OnClick: func() {
+					v.scroll.Y = math.MaxFloat32
+					v.unseen = false
+					p.pollSplitChat()
+				}}).Label("Show latest split chat messages")
+			})
+		}
+
 		// Waiting banner (actionable jump to handle approval/wait cleanly).
 		if waiting {
 			ui.Row(c.Key("split-chat-wait-banner")).FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).
@@ -696,9 +582,9 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 		}
 
 		// Error notice.
-		if v.problem != "" {
+		if problem := strings.TrimSpace(v.problem + "\n" + v.readProblem); problem != "" {
 			ui.Row(c.Key("split-chat-problem")).FillWidth().Padding(6, 12).Children(func() {
-				kit.Text(c, v.problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "problem"}).Wrap()
+				kit.Text(c, problem, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, Key: "problem"}).Wrap()
 			})
 		}
 
@@ -709,7 +595,6 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 
 func (p *NativePage) buildSplitChatEmptyState(c *ui.Context, tab *hub.WorkspaceTab) {
 	v := &p.splitChat
-	t := c.Theme()
 	ui.Scroll(c.Key("split-chat-empty-scroll")).Label("Split chat picker").FillWidth().Grow(1).MinHeight(0).Padding(16, 14).Children(func() {
 		ui.Column(c.Key("split-chat-empty")).FillWidth().Gap(14).Children(func() {
 			ui.Row(c.Key("split-chat-empty-head")).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -756,8 +641,6 @@ func (p *NativePage) buildSplitChatEmptyState(c *ui.Context, tab *hub.WorkspaceT
 						}
 					}
 				})
-			} else if len(v.companions) == 0 {
-				ui.Text(c, "在下方直接输入，即可在右侧开始新对话。").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
 			}
 		})
 	})
@@ -766,7 +649,7 @@ func (p *NativePage) buildSplitChatEmptyState(c *ui.Context, tab *hub.WorkspaceT
 func (p *NativePage) buildSplitChatMessages(c *ui.Context) {
 	v := &p.splitChat
 	t := c.Theme()
-	ui.Scroll(c.Key("split-chat-messages")).Label("Split chat transcript").FillWidth().Grow(1).MinHeight(0).Padding(12, 14).Children(func() {
+	ui.Scroll(c.Key("split-chat-messages")).TrackScroll(&v.scroll).Label("Split chat transcript").FillWidth().Grow(1).MinHeight(0).Padding(12, 14).Children(func() {
 		ui.Column(c.Key("split-chat-list")).FillWidth().Gap(10).Children(func() {
 			if v.window != nil && v.window.MoreBefore() {
 				ui.Row(c.Key("split-chat-older-row")).FillWidth().Justify(ui.Center).Children(func() {
@@ -862,7 +745,7 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 	if v.sessionID == "" {
 		placeholder = "输入内容，在右侧新建分屏对话…"
 	}
-	disabled := v.sending || v.loading || running || waiting
+	disabled := v.sending || v.loading || running || waiting || v.sessionID != "" && (!v.detailLoaded || v.readProblem != "")
 
 	ui.Column(c.Key("split-chat-composer")).FillWidth().Padding(10, 12, 12, 12).Gap(8).
 		DrawOver(func(pt *ui.Painter, r ui.Rect) {
@@ -878,7 +761,7 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 				if len(targets) > 0 {
 					labels := p.companionTargetOptionLabels(targets)
 					current := p.splitChatSelectedTarget()
-					selected := labels[0]
+					selected := "重新选择模型"
 					for i, tgt := range targets {
 						if hub.RouteKey(tgt) == hub.RouteKey(current) {
 							selected = labels[i]
@@ -890,6 +773,7 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 						for i, label := range labels {
 							if label == selected {
 								v.targetKey = hub.RouteKey(targets[i])
+								v.problem = ""
 								break
 							}
 						}
@@ -915,7 +799,7 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 					Kind:     kit.Secondary,
 					Icon:     kiticon.Stop,
 					Busy:     v.stopping,
-					Disabled: v.stopping,
+					Disabled: v.stopping || v.liveID == "",
 					OnClick:  p.stopSplitChatExecution,
 				}).Label("Stop split chat")
 			} else {
@@ -924,7 +808,7 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 					Kind:     kit.Primary,
 					Icon:     kiticon.ArrowUp,
 					Busy:     v.sending,
-					Disabled: disabled || strings.TrimSpace(v.prompt) == "",
+					Disabled: disabled || strings.TrimSpace(v.prompt) == "" || v.sessionID == "" && hub.IsUnconfiguredTarget(p.splitChatSelectedTarget()),
 					OnClick:  func() { p.sendSplitChat(tab) },
 				}).Label("Send split chat")
 			}
