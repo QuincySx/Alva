@@ -14,10 +14,11 @@ import (
 // A coordinator auto-wake serves only its live checkpoints. An ordinary
 // user turn retains the coordinator's original tools, context and follow-up.
 type reviewReply struct {
-	split  *botSplitChat
-	native string
-	mu     sync.Mutex
-	batch  []acceptedGuide
+	split    *botSplitChat
+	native   string
+	leadRoom reviewTeam
+	mu       sync.Mutex
+	batch    []acceptedGuide
 }
 
 type acceptedGuide struct {
@@ -59,11 +60,23 @@ func (r *reviewReply) WrapModel(ctx context.Context, rt abi.RuntimeContext, req 
 	batch := r.batch
 	r.batch = nil
 	r.mu.Unlock()
-	if rt.InvocationSessionID != r.native || rt.RunID == "" || len(batch) == 0 {
+	if rt.InvocationSessionID != r.native || rt.RunID == "" {
 		return next(ctx, rt, req, emit)
 	}
 	text := approvedBatchReply(rt.RunID, batch, req.Messages)
 	if text == "" {
+		// A malformed guide or denied approval can outlive the worker
+		// that requested it. Do not spend another round on an empty
+		// wake. Supervisors wait for their reports in workerReview.
+		if r.leadRoom.lead != "" {
+			page, err := r.split.review(ctx, r.leadRoom, 0)
+			if err != nil {
+				return err
+			}
+			if len(page.Checks) == 0 {
+				return errStaleReview
+			}
+		}
 		return next(ctx, rt, req, emit)
 	}
 	p, err := r.split.review(ctx, batch[0].key, 0)
@@ -71,6 +84,16 @@ func (r *reviewReply) WrapModel(ctx context.Context, rt abi.RuntimeContext, req 
 		return err
 	}
 	if len(p.Checks) > 0 {
+		// A lead wake has only the guide action. Refresh its bounded
+		// page after an accepted batch. Supervisors already receive
+		// their live reports in workerReview.BeforeModel.
+		if batch[0].key.supervisor == "" {
+			prompt, err := reviewWakePrompt(p)
+			if err != nil {
+				return err
+			}
+			req.Messages = append(req.Messages, wire.TextMessage(wire.RoleSystem, prompt))
+		}
 		return next(ctx, rt, req, emit)
 	}
 	if err = ctx.Err(); err != nil {

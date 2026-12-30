@@ -32,6 +32,9 @@ func (t *TeamTool) prepareGuidance(ctx context.Context, pc abi.ToolPreparationCo
 	if err != nil {
 		return rejectedGuidance(call.ID, "This call was not executed: "+shortText(err.Error(), 192)+". Correct only this call. Do not repeat any successful action."), nil
 	}
+	if t.reply != nil && a.Action != "guide" {
+		return rejectedGuidance(call.ID, invalidGuide), nil
+	}
 	if _, err := a.assignment(); err != nil {
 		return rejectedGuidance(call.ID, err.Error()), nil
 	}

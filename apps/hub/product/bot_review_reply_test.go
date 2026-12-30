@@ -2,12 +2,42 @@ package product
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
+
+func TestBotReviewReplySchemaRequiresWholeGuide(t *testing.T) {
+	auto := &TeamTool{reply: &reviewReply{}}
+	var schema struct {
+		Properties map[string]struct{ Enum []string }
+		Required   []string
+	}
+	if err := json.Unmarshal(auto.ParametersSchema(), &schema); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(schema.Properties["action"].Enum, []string{"guide"}) || len(schema.Required) != 4 {
+		t.Fatalf("complete, guide-only schema required: %s", auto.ParametersSchema())
+	}
+	for _, k := range []string{"action", "check_id", "decision", "body"} {
+		_, ok := schema.Properties[k]
+		if !ok || !slices.Contains(schema.Required, k) {
+			t.Fatalf("%s must be required on review wake", k)
+		}
+	}
+	for _, t1 := range []*TeamTool{{}, {workerTeam: "t", step: &workerReview{assignment: hub.WorkerReview{Supervise: true, TaskID: "supervisor"}}}} {
+		if !strings.Contains(string(t1.ParametersSchema()), `"review"`) {
+			t.Fatal("lost on-demand review")
+		}
+	}
+}
 
 func TestBotReviewReplyRequiresMatchingTurnAndLastReceipt(t *testing.T) {
 	for _, mode := range []string{"accepted", "unapproved", "other-run", "other-session", "new-input", "batch", "other-call", "denied", "other-check", "another-worker"} {
@@ -56,7 +86,18 @@ func TestBotReviewReplyRequiresMatchingTurnAndLastReceipt(t *testing.T) {
 			}
 			paid := false
 			var emitted []wire.StreamChunk
-			err := r.WrapModel(ctx, rt, req, func(c wire.StreamChunk) error { emitted = append(emitted, c); return nil }, func(context.Context, abi.RuntimeContext, abi.ModelRequest, func(wire.StreamChunk) error) error {
+			err := r.WrapModel(ctx, rt, req, func(c wire.StreamChunk) error { emitted = append(emitted, c); return nil }, func(_ context.Context, _ abi.RuntimeContext, next abi.ModelRequest, _ func(wire.StreamChunk) error) error {
+				if mode == "another-worker" {
+					if len(next.Messages) != len(req.Messages)+1 {
+						t.Fatalf("missing next live brief")
+					}
+					msg := next.Messages[len(next.Messages)-1]
+					if msg.Role != wire.RoleSystem || len(msg.Content) != 1 || !strings.Contains(msg.Content[0].Text, "need guidance") || strings.Contains(msg.Content[0].Text, "check sample") {
+						t.Fatalf("unexpected brief %+v", msg)
+					}
+				} else if len(next.Messages) != len(req.Messages) {
+					t.Fatal("unrelated follow-up changed")
+				}
 				paid = true
 				return nil
 			})
@@ -127,5 +168,36 @@ func TestBotReviewReplyAllOrNothingAcrossWorkers(t *testing.T) {
 				t.Fatalf("partial batch reused, reply=%q", text)
 			}
 		})
+	}
+}
+
+func TestBotReviewReplyStopsBeforeAnotherRequestWhenLastBriefExpired(t *testing.T) {
+	var split botSplitChat
+	defer split.close()
+	key := reviewTeam{lead: "lead", team: "team"}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ready, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = split.checkIn(ctx, reviewOwner{reviewTeam: key, worker: "waiting"}, "member", "sample", time.Minute, func() { close(ready) })
+	}()
+	<-ready
+	reply := &reviewReply{split: &split, native: "native", leadRoom: key}
+	rt := abi.RuntimeContext{InvocationSessionID: "native", RunID: "run"}
+	calls := 0
+	request := func() error {
+		return reply.WrapModel(t.Context(), rt, abi.ModelRequest{}, nil, func(_ context.Context, _ abi.RuntimeContext, _ abi.ModelRequest, _ func(wire.StreamChunk) error) error {
+			calls++
+			return nil
+		})
+	}
+	if err := request(); err != nil || calls != 1 {
+		t.Fatal("active check", err, calls)
+	}
+	cancel()
+	<-done
+	if err := request(); !errors.Is(err, errStaleReview) || calls != 1 {
+		t.Fatal("stale retry", err, calls)
 	}
 }

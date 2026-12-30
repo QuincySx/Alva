@@ -64,7 +64,11 @@ func NewTeamTool(ctx context.Context, s *HubService, productID, nativeID string,
 			return nil, err
 		}
 		if err == nil && turn.Origin == hub.TurnOriginBotReview && turn.Status == hub.Running {
-			t.reply = &reviewReply{split: &s.Teams.split, native: nativeID}
+			who, _, err := t.reviewTarget(ctx, teamArgs{Action: "review"})
+			if err != nil {
+				return nil, err
+			}
+			t.reply = &reviewReply{split: &s.Teams.split, native: nativeID, leadRoom: who.reviewTeam}
 		}
 	}
 	return t, nil
@@ -107,7 +111,7 @@ func (t *TeamTool) configuredTargets() []hub.Target {
 func (*TeamTool) Name() string { return "hub_team" }
 func (t *TeamTool) Description() string {
 	if t.reply != nil {
-		return "guide(check_id,decision,body) answers a paused worker. Up to 512 UTF-8 bytes. review lists pending checks. " + guidanceDecisions
+		return "Reply to each supplied check_id with a decision and body (up to 512 UTF-8 bytes). " + guidanceDecisions
 	}
 	if t.supervising() {
 		intake := "review(timeout_ms=20000) waits for samples."
@@ -123,7 +127,7 @@ func (t *TeamTool) Description() string {
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.reply != nil {
-		return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["guide","review"]},"check_id":{"type":"string","maxLength":128},"decision":{"enum":["proceed","revise","resubmit","clarify","escalate"]},"body":{"type":"string","maxLength":512}},"required":["action"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["guide"]},"check_id":{"type":"string","minLength":1,"maxLength":128},"decision":{"enum":["proceed","revise","resubmit","clarify","escalate"]},"body":{"type":"string","minLength":1,"maxLength":512}},"required":["action","check_id","decision","body"],"additionalProperties":false}`)
 	}
 	if t.supervising() {
 		return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["digest","wait","messages","send_message","check_in","review","guide","request_check"]},"worker_id":{"type":"string","maxLength":128},"task_id":{"type":"string","maxLength":128},"to_worker_id":{"type":"string","maxLength":128},"check_id":{"type":"string","maxLength":128},"decision":{"enum":["proceed","revise","resubmit","clarify","escalate"]},"topic":{"type":"string","maxLength":120},"body":{"type":"string","maxLength":512},"after":{"type":"integer","minimum":0},"offset":{"type":"integer","minimum":0},"after_seq":{"type":"integer","minimum":0},"timeout_ms":{"type":"integer","minimum":0,"maximum":20000}},"required":["action"],"additionalProperties":false}`)
@@ -364,8 +368,8 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 	if err != nil {
 		return wire.ToolResult{}, reviewProblem(err.Error())
 	}
-	if t.reply != nil && a.Action != "guide" && a.Action != "review" {
-		return wire.ToolResult{}, reviewProblem("a split chat only accepts review and guide")
+	if t.reply != nil && a.Action != "guide" {
+		return wire.ToolResult{}, reviewProblem("a review wake only accepts guide")
 	}
 	workerTeam, err := t.boundWorkerTeam(ctx)
 	if err != nil {
