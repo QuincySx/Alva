@@ -113,11 +113,15 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		return nil, t.closedReview()
 	}
 	if a.Action == "check_in" {
-		return s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
+		reply, err := s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
 			if s.Delegation != nil {
 				s.Delegation.NotifyWorkerUpdate(target.lead, target.worker, "check_in:"+target.worker)
 			}
 		})
+		if err == nil && t.step != nil {
+			t.step.resolved(reply)
+		}
+		return reply, err
 	}
 	if err = s.Teams.split.guide(ctx, target, a.CheckID, a.Decision, strings.TrimSpace(a.Body)); err != nil {
 		return nil, err

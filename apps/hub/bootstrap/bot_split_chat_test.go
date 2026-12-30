@@ -19,7 +19,7 @@ import (
 )
 
 func TestBotSplitChatBeforeFinalDelivery(t *testing.T) {
-	for _, mode := range []string{"correct", "question", "deny", "stop"} {
+	for _, mode := range []string{"correct", "question", "deny", "stop", "unanswered", "escalate"} {
 		t.Run(mode, func(t *testing.T) { testBotCheck(t, mode) })
 	}
 }
@@ -75,6 +75,9 @@ func testBotCheck(t *testing.T, mode string) {
 				return
 			}
 			reply, action := "CHANGE-42", "revise"
+			if mode == "escalate" {
+				reply, action = "ASK-USER", "escalate"
+			}
 			if isQuestion && n == 1 {
 				reply, action = "NEED-ZONE", "clarify"
 			}
@@ -92,6 +95,10 @@ func testBotCheck(t *testing.T, mode string) {
 			if strings.Contains(text, "LEAD-RULE-79") {
 				t.Error("worker received lead private context")
 			}
+			if mode == "unanswered" {
+				sendTool(w, `{"action":"check_in","body":"PREVIEW-9","timeout_ms":50}`)
+				return
+			}
 			sendTool(w, `{"action":"check_in","body":"PREVIEW-9"}`)
 			return
 		}
@@ -102,7 +109,7 @@ func testBotCheck(t *testing.T, mode string) {
 			sendTool(w, `{"action":"check_in","body":"ZONE-5"}`)
 			return
 		}
-		if mode == "deny" || mode == "stop" {
+		if mode == "deny" || mode == "stop" || mode == "unanswered" || mode == "escalate" {
 			t.Error("denied or stopped task continued")
 			waitReply(w, "", "", "unexpected")
 			return
@@ -148,7 +155,7 @@ func testBotCheck(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 	}
-	if err = s.ConfigureBotAutoWake(ctx, lead, true, rounds); err != nil {
+	if err = s.ConfigureBotAutoWake(ctx, lead, mode != "unanswered", rounds); err != nil {
 		t.Fatal(err)
 	}
 	task, err := s.Teams.EnqueueWorker(ctx, lead, team, w.ID, "WORKER-RAW-47", nil)
@@ -208,6 +215,13 @@ func testBotCheck(t *testing.T, mode string) {
 			t.Fatalf("stalled asks=%d guides=%d calls=%d/%d wake=%+v", asks, guides, leadCalls.Load(), workerCalls.Load(), s.Delegation.State(lead))
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	if mode == "unanswered" || mode == "escalate" {
+		page, e := s.Teams.WorkerTasks(ctx, lead, team, w.ID, 0, 3)
+		if e != nil || len(page.Tasks) != 1 || page.Tasks[0].Status != engine.Failed || workerCalls.Load() != 1 || asks != 1 || mode == "unanswered" && guides != 0 || mode == "escalate" && guides != 1 {
+			t.Fatalf("unresolved check must stop before dependent work, err=%v asks=%d replies=%d calls=%d", e, asks, guides, workerCalls.Load())
+		}
+		return
 	}
 	if asks != rounds || guides != rounds {
 		t.Fatalf("missing check, asks=%d guides=%d wake=%+v pump=%+v", asks, guides, s.Delegation.State(lead), s.Teams.Status(w.ID))
