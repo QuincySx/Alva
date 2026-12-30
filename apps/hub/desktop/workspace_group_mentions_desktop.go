@@ -19,6 +19,7 @@ import (
 type groupMentionPicker struct {
 	open, typed, pasted, composing bool
 	start, end, active             int
+	lastAnchor, lastCaret          int
 	last, query, revealed          string
 	editor                         ui.Handle
 	placeCaret                     bool
@@ -53,12 +54,22 @@ func (v *workspaceCompanionState) toggleGroupMember(id string) {
 
 // MyGo uses rune offsets. Accept full-width punctuation and a trigger
 // directly following Chinese text without opening on email addresses.
-func groupMentionStart(before, after string, caret int) (int, bool) {
-	left, right := []rune(before), []rune(after)
+func (s *groupMentionPicker) mentionStart(after string, caret int) (int, bool) {
+	left, right := []rune(s.last), []rune(after)
 	i := caret - 1
-	if i < 0 || i >= len(right) || len(right) != len(left)+1 ||
-		(right[i] != '@' && right[i] != '＠') ||
-		string(left[:i]) != string(right[:i]) || string(left[i:]) != string(right[caret:]) {
+	if i < 0 || i >= len(right) || (right[i] != '@' && right[i] != '＠') {
+		return 0, false
+	}
+	// A single keystroke can replace selected text. Only accept an exact
+	// replacement of that range, never a deletion next to an existing @.
+	end := i
+	if len(right) != len(left)+1 {
+		if s.lastAnchor == s.lastCaret || min(s.lastAnchor, s.lastCaret) != i {
+			return 0, false
+		}
+		end = max(s.lastAnchor, s.lastCaret)
+	}
+	if end > len(left) || string(left[:i]) != string(right[:i]) || string(left[end:]) != string(right[caret:]) {
 		return 0, false
 	}
 	return i, i == 0 || unicode.IsSpace(right[i-1]) || unicode.Is(unicode.Han, right[i-1]) || strings.ContainsRune("([{，。！？、：；（", right[i-1])
@@ -151,12 +162,14 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 	v, s := &p.companions, &p.companions.picker
 	if blocked {
 		s.open, s.last = false, v.prompt
+		s.lastAnchor, s.lastCaret = 0, 0
 		return
 	}
 	input.Bind(&s.editor).OnPaste(func(string) bool { s.pasted = true; return false })
 	start, caret := input.TextSelection()
 	if s.placeCaret {
 		input.SetTextSelection(s.start, s.start)
+		start, caret = s.start, s.start
 		s.placeCaret = false
 	}
 	changed, composing := input.Changed(), input.Composing()
@@ -164,7 +177,7 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 		s.open = false
 	}
 	if changed && !composing && !s.pasted {
-		if i, ok := groupMentionStart(s.last, v.prompt, caret); ok && start == caret {
+		if i, ok := s.mentionStart(v.prompt, caret); ok && start == caret {
 			s.show(true, i)
 			v.groupBillingOpen = false
 		} else if s.open && s.typed {
@@ -180,6 +193,7 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 		s.open = false
 	}
 	s.last, s.pasted, s.composing = v.prompt, false, composing
+	s.lastAnchor, s.lastCaret = start, caret
 	if !s.open {
 		return
 	}

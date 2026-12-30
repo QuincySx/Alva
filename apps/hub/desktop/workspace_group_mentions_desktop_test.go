@@ -73,6 +73,47 @@ func TestGroupMentionPickerSeparatesCheckedMembersFromKeyboardFocus(t *testing.T
 	}
 }
 
+func TestGroupMentionPickerReplacesOnlySelectedText(t *testing.T) {
+	for _, tc := range []struct {
+		before, after       string
+		anchor, head, caret int
+		want                bool
+	}{
+		{"请编辑附件", "请＠附件", 1, 3, 2, true},
+		{"请编辑附件", "请@附件", 3, 1, 2, true},
+		{"请编辑附件", "请＠附件", 0, 1, 2, false},
+		{"请＠看", "请＠", 2, 3, 2, false},
+		{"mail.example", "mail@example", 4, 5, 5, false},
+	} {
+		s := groupMentionPicker{last: tc.before, lastAnchor: tc.anchor, lastCaret: tc.head}
+		if _, got := s.mentionStart(tc.after, tc.caret); got != tc.want {
+			t.Errorf("%q → %q, opened=%v", tc.before, tc.after, got)
+		}
+	}
+	p, u := companionPage(t)
+	v := &p.companions
+	v.kind, v.selected = "group", "launch"
+	v.profiles = []hub.CompanionProfile{{ID: "editor", Name: "文案", Target: p.Service.DefaultTarget, Enabled: true}}
+	v.group = hub.CompanionGroup{ID: v.selected, Name: "发布", Members: []string{"editor"}, ReplyMode: "mentions", ReplyLimit: 1, Enabled: true}
+	v.switchDraft(companionDraftKey{group: v.selected})
+	u.Frame()
+	companionType(t, u, "Companion group message", "换一条消息")
+	u.Command("selectAll")
+	u.Frame()
+	u.Type("＠")
+	u.Frame()
+	if !v.picker.open || len(v.mentions) != 0 {
+		t.Fatal("typing over a selection must offer the picker without choosing for the user")
+	}
+	u.Key(0, ui.KeyEnter)
+	u.Frame()
+	u.Type("请润色")
+	u.Frame()
+	if v.prompt != "请润色" || !v.mentions["editor"] || v.approved || p.Service.Runtime.HasActive() {
+		t.Fatal("selection replacement changed the new message, consent or recipients", v.prompt, v.mentions)
+	}
+}
+
 func TestGroupMentionPickerTypedFilterAndRecipientChanges(t *testing.T) {
 	p, u := companionPage(t)
 	v := &p.companions
