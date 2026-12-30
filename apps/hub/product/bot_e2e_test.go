@@ -168,7 +168,20 @@ func TestBotEndToEndDelegationWaitingAutoWakeStopAndScheduler(t *testing.T) {
 	}
 	supervisor := NewDelegationSupervisor(s)
 	s.Delegation = supervisor
+	// Reproduce the runtime observer arriving after the other member's
+	// digest already mentioned this waiting execution.
+	delayed := make(chan hub.ExecutionExit, 1)
 	rt.SetExitObserver(func(exit hub.ExecutionExit) {
+		mu.Lock()
+		a := workerASess
+		mu.Unlock()
+		if exit.SessionID == a {
+			select {
+			case delayed <- exit:
+			default:
+			}
+			return
+		}
 		supervisor.HandleSessionExit(exit)
 	})
 	t.Cleanup(func() {
@@ -304,8 +317,13 @@ func TestBotEndToEndDelegationWaitingAutoWakeStopAndScheduler(t *testing.T) {
 	}
 	waitIdle(t, s, lead.ID)
 	wakeState := supervisor.State(lead.ID)
-	if wakeState.WakesUsed < 1 || wakeState.WakesUsed > 4 {
+	if wakeState.WakesUsed != 1 {
 		t.Fatalf("unexpected auto-wake state: %+v", wakeState)
+	}
+	exit := workerReceive(t, delayed)
+	supervisor.HandleSessionExit(exit)
+	if state := supervisor.State(lead.ID); state.Pending || state.WakesUsed != wakeState.WakesUsed {
+		t.Fatalf("late Waiting callback woke Lead again: %+v", state)
 	}
 
 	// 5. Start a held Lead Turn + held Worker B task -> StopWithChildren cancels both cleanly with no extra auto-wake.

@@ -41,7 +41,7 @@ func TestBotSplitChatRetainsSettlementThroughBrief(t *testing.T) {
 	f := newChannelFixture(t)
 	d := f.s.Delegation
 	d.ConfigureAutoWake(f.lead.ID, AutoWakePolicy{Enabled: true, MaxWakes: 2})
-	key := reviewTeam{f.lead.ID, f.team}
+	key := reviewTeam{lead: f.lead.ID, team: f.team}
 	owner := reviewOwner{key, f.a.ID, f.a.SessionID, "task", "turn", "exec"}
 	split := &f.s.Teams.split
 	ctx, cancel := context.WithCancel(t.Context())
@@ -103,7 +103,7 @@ func TestBotChecksOnlyCoalescesWithoutSettlementCharges(t *testing.T) {
 		t.Fatal(st)
 	}
 	split := &f.s.Teams.split
-	key := reviewTeam{lead, f.team}
+	key := reviewTeam{lead: lead, team: f.team}
 	owner := reviewOwner{key, f.a.ID, f.a.SessionID, "t", "turn", "exec"}
 	result := make(chan workerGuidance, 1)
 	go func() {
@@ -156,4 +156,21 @@ func TestBotSplitChatDoesNotWakeTwiceForReportedTurn(t *testing.T) {
 	// A subsequent, independently requested digest must still be delivered.
 	d.NotifyWorkerUpdate(f.lead.ID, f.a.ID, "explicit update")
 	assertBotDigest(t, f, 2)
+}
+
+func TestBotSplitChatWaitingDoesNotMaskResumedAttempt(t *testing.T) {
+	f := newChannelFixture(t)
+	d := f.s.Delegation
+	d.ConfigureAutoWake(f.lead.ID, AutoWakePolicy{Enabled: true, MaxWakes: 2})
+	waiting := workerExit{"same", "before"}
+	d.mu.Lock()
+	d.leads[f.lead.ID].reported = map[string]workerExit{f.a.ID: waiting}
+	d.mu.Unlock()
+	notify := func(e workerExit) { d.notifyWorker(f.lead.ID, f.a.ID, "worker_exit:"+f.a.ID, e) }
+	notify(waiting)
+	if d.State(f.lead.ID).Pending {
+		t.Fatal("duplicate waiting event")
+	}
+	notify(workerExit{"same", "resumed"})
+	assertBotDigest(t, f, 1)
 }

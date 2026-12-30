@@ -104,6 +104,7 @@ func readTeamProgress(ctx context.Context, tx *sql.Tx, m *hub.TeamMember) error 
  SELECT s.status, json_extract(s.data,'$.workspace'),
         json_extract(b.data,'$.target.engine_id'), json_extract(b.data,'$.target.model_id'),
         coalesce(t.id,''), coalesce(t.seq,0), coalesce(t.status,''), coalesce(t.turn,''),
+        CASE WHEN t.status='waiting' THEN coalesce((SELECT json_extract(v.data,'$.active_attempt_id') FROM hub_turns v WHERE v.id=t.turn),'') ELSE '' END,
         coalesce(substr(json_extract(t.data,'$.scope'),1,160),''),
         coalesce(substr(json_extract(t.data,'$.outcome.summary'),1,160),''),
         q.n, coalesce(q.head,0), coalesce(q.tail,0)
@@ -114,5 +115,5 @@ func readTeamProgress(ctx context.Context, tx *sql.Tx, m *hub.TeamMember) error 
     (SELECT min(seq) FROM hub_worker_tasks WHERE worker=? AND status='waiting'),
     (SELECT max(seq) FROM hub_worker_tasks WHERE worker=?))
  WHERE s.id=? AND coalesce(json_extract(s.data,'$.deleted_at'),0)=0`, m.ID, m.ID, m.ID, m.ID, m.SessionID).Scan(
-		&m.Status, &m.Workspace, &m.EngineID, &m.ModelID, &m.TaskID, &m.TaskSeq, &m.TaskStatus, &m.TurnID, &m.Scope, &m.Summary, &m.Queued, &m.QueueHead, &m.QueueTail)
+		&m.Status, &m.Workspace, &m.EngineID, &m.ModelID, &m.TaskID, &m.TaskSeq, &m.TaskStatus, &m.TurnID, &m.WaitAttemptID, &m.Scope, &m.Summary, &m.Queued, &m.QueueHead, &m.QueueTail)
 }

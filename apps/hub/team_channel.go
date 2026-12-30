@@ -26,7 +26,7 @@ type TeamMember struct {
 	Lifecycle                               WorkerLifecycle
 	SessionID, Workspace, EngineID, ModelID string
 	Status                                  engine.Outcome
-	TaskID, TurnID                          string
+	TaskID, TurnID, WaitAttemptID           string
 	TaskSeq                                 uint64
 	TaskStatus                              engine.Outcome
 	Scope, Summary                          string
