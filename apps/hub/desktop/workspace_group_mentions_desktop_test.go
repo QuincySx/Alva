@@ -91,12 +91,71 @@ func TestGroupMentionPickerTypedFilterAndRecipientChanges(t *testing.T) {
 	v.group.ReplyMode = "all"
 	u.Frame()
 	if _, ok := u.Find("Choose group recipients"); ok {
-		t.Fatal("must not promise individual targeting in all-reply groups")
+		t.Fatal("duplicate recipient control next to all-reply selector")
 	}
 	if _, ok := u.Find("All group recipients"); !ok {
 		t.Fatal("all-reply group omitted audience")
 	}
 	if p.Service.Runtime.HasActive() {
 		t.Fatal("member selection issued a request")
+	}
+}
+
+func TestGroupMentionPickerCanNarrowAnAllReplyGroupForOneRound(t *testing.T) {
+	p, u := companionPage(t)
+	v := &p.companions
+	v.kind, v.selected = "group", "launch"
+	v.profiles = []hub.CompanionProfile{
+		{ID: "red", Name: "文案", Target: p.Service.DefaultTarget, Enabled: true},
+		{ID: "blue", Name: "设计", Target: p.Service.DefaultTarget, Enabled: true},
+	}
+	v.group = hub.CompanionGroup{ID: v.selected, Name: "发布", Members: []string{"red", "blue"}, ReplyMode: "all", ReplyLimit: 2, Enabled: true}
+	key := companionDraftKey{group: v.selected}
+	v.switchDraft(key)
+	u.Frame()
+	const approval = "Approve group accounts and billing routes"
+	companionClick(t, u, approval)
+	companionType(t, u, "Companion group message", "请")
+	u.Type("＠")
+	u.Frame()
+	u.Type("设")
+	u.Frame()
+	if _, ok := u.Find("Mention companion 设计"); !ok {
+		t.Fatal("no full-width mention in an all-reply group")
+	}
+	if btn, ok := u.Access("Send companion group round"); !ok || !btn.Disabled {
+		t.Fatal("unresolved mention could still send to the full group")
+	}
+	u.Key(0, ui.KeyTab)
+	u.Frame()
+	if v.prompt != "请" || !v.mentions["blue"] || v.approved || v.group.ReplyMode != "all" {
+		t.Fatal("mention or stale approval", v.prompt, v.mentions, v.approved)
+	}
+	companionClick(t, u, approval)
+	if len(v.approvedProfiles) != 1 || v.approvedProfiles[0].ID != "blue" {
+		t.Fatal("approved more than one profile")
+	}
+	companionClick(t, u, "Remove recipient 设计")
+	if btn, ok := u.Access(approval); !ok || !btn.Disabled || v.approved {
+		t.Fatal("removing the last recipient broadened delivery")
+	}
+	v.switchDraft(companionDraftKey{})
+	v.switchDraft(key)
+	u.Frame()
+	companionClick(t, u, "Choose group recipients")
+	companionClick(t, u, "Restore all group recipients")
+	companionClick(t, u, approval)
+	if len(v.approvedProfiles) != 2 {
+		t.Fatal("full roster was not restored")
+	}
+	companionClick(t, u, "All group recipients")
+	companionClick(t, u, "Mention companion 文案")
+	if v.approved || !v.mentions["red"] {
+		t.Fatal("narrowing via menu did not invalidate consent")
+	}
+	v.clearSubmittedPrompt(key, v.prompt)
+	u.Frame()
+	if _, ok := u.Find("All group recipients"); !ok || v.approved || len(v.mentions) != 0 || p.Service.Runtime.HasActive() {
+		t.Fatal("one-round narrowing leaked to a later round")
 	}
 }

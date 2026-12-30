@@ -453,38 +453,17 @@ func (s *Store) BeginCompanionRound(ctx context.Context, owner, id string, expec
 		if active > 0 {
 			return hub.ErrSessionBusy
 		}
-		selected := map[string]bool{}
-		for _, member := range members {
-			if selected[member] {
-				return errors.New("duplicate selected group member")
-			}
-			selected[member] = true
-		}
-		if g.ReplyMode == "all" {
-			if len(members) > 0 {
-				return errors.New("all mode chooses the saved roster; do not supply mentions")
-			}
-			for _, member := range g.Members {
-				selected[member] = true
-			}
-		}
-		if len(selected) == 0 || len(selected) > g.ReplyLimit {
-			return errors.New("select 1..reply-limit members")
+		participants, e := g.RoundMembers(members)
+		if e != nil {
+			return e
 		}
 		out = hub.CompanionRound{OwnerID: owner, GroupID: id, GroupRevision: g.ScopeRevision, ContextMode: g.ContextMode, Prompt: prompt, Status: "running", Revision: 1, Stage: "ready", CreatedAt: now()}
-		for _, member := range g.Members {
-			if !selected[member] {
-				continue
-			}
+		for _, member := range participants {
 			c, e := openCompanionConversation(ctx, tx, owner, member, id, expected, g.Workspace)
 			if e != nil {
 				return e
 			}
 			out.Members = append(out.Members, c)
-			delete(selected, member)
-		}
-		if len(selected) > 0 {
-			return hub.ErrNotFound
 		}
 		if g.ContextMode == hub.CompanionContextHandoff && len(out.Members) > 1 {
 			out.Roster = append([]hub.CompanionConversation(nil), out.Members...)

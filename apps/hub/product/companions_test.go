@@ -36,6 +36,39 @@ func saveCompanion(t *testing.T, s *HubService, name string) hub.CompanionProfil
 	}
 	return p
 }
+func TestCompanionExplicitRecipientsNarrowOneAllReplyRound(t *testing.T) {
+	s, requests := companionServiceFixture(t)
+	p := saveCompanion(t, s, "alpha")
+	q := saveCompanion(t, s, "beta")
+	g, err := s.SaveCompanionGroup(t.Context(), hub.CompanionGroup{OwnerID: p.OwnerID, Name: "team", Members: []string{p.ID, q.ID}, ReplyMode: "all", ReplyLimit: 2, Enabled: true}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(members []string, approved ...hub.CompanionProfile) (hub.CompanionRound, error) {
+		return s.RunCompanionGroup(t.Context(), p.OwnerID, g.ID, g.Revision, "inventory", members, true, approved...)
+	}
+	if _, err = run([]string{q.ID}, p, q); !errors.Is(err, hub.ErrCompanionConflict) {
+		t.Fatal("stale full-roster consent survived narrowing", err)
+	}
+	for _, ids := range [][]string{{q.ID, q.ID}, {"unknown"}} {
+		if _, err = run(ids); err == nil {
+			t.Fatal("accepted invalid recipients", ids)
+		}
+	}
+	if len(requests) != 0 {
+		t.Fatal("invalid selection issued requests")
+	}
+	one, err := run([]string{q.ID}, q)
+	if err != nil || one.Status != "completed" || len(one.Members) != 1 || one.Members[0].CompanionID != q.ID || len(requests) != 1 {
+		t.Fatal("explicit round", err, len(one.Members), len(requests))
+	}
+	<-requests
+	all, err := run(nil, p, q)
+	if err != nil || all.Status != "completed" || len(all.Members) != 2 || all.Members[0].CompanionID != p.ID || all.Members[1].CompanionID != q.ID || len(requests) != 2 {
+		t.Fatal("default round", err, len(all.Members), len(requests))
+	}
+}
+
 func TestCompanionActualPrivateAndGroupExecutionStayIsolated(t *testing.T) {
 	t.Parallel()
 	s, requests := companionServiceFixture(t)

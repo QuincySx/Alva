@@ -243,6 +243,35 @@ type CompanionGroup struct {
 	UpdatedAt     int64                `json:"updated_at"`
 }
 
+// RoundMembers resolves a single round in saved roster order. An explicit
+// selection narrows the audience without changing the group or its triggers.
+func (g CompanionGroup) RoundMembers(mentions []string) ([]string, error) {
+	if len(mentions) == 0 && g.ReplyMode == "all" {
+		mentions = g.Members
+	}
+	if len(mentions) == 0 || len(mentions) > g.ReplyLimit {
+		return nil, errors.New("select 1..reply-limit members")
+	}
+	selected := make(map[string]bool, len(mentions))
+	for _, id := range mentions {
+		if selected[id] {
+			return nil, errors.New("duplicate selected group member")
+		}
+		selected[id] = true
+	}
+	members := make([]string, 0, len(mentions))
+	for _, id := range g.Members {
+		if selected[id] {
+			members = append(members, id)
+			delete(selected, id)
+		}
+	}
+	if len(selected) != 0 {
+		return nil, ErrNotFound
+	}
+	return members, nil
+}
+
 func (g CompanionGroup) Validate() error {
 	if g.ID != "" && !companionText(g.ID, 128) || g.Deleted && g.Enabled {
 		return errors.New("invalid group identity/state")

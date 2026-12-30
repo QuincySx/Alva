@@ -520,29 +520,30 @@ func (s *HubService) RunCompanionGroup(ctx context.Context, owner, id string, ex
 		id       string
 		revision uint64
 	}
-	expectedProfiles := make([]speaker, 0, len(g.Members))
-	for _, member := range g.Members {
+	participants, err := g.RoundMembers(members)
+	if err != nil {
+		return out, err
+	}
+	if len(approvedProfiles) > 0 && len(approvedProfiles) != len(participants) {
+		return out, hub.ErrCompanionConflict
+	}
+	expectedProfiles := make([]speaker, 0, len(participants))
+	for _, member := range participants {
 		p, e := s.Companions.readProfile(ctx, owner, member)
 		if e != nil {
 			return out, e
 		}
-		selected := g.ReplyMode == "all"
-		for _, choice := range members {
-			selected = selected || choice == member
+		if len(approvedProfiles) > 0 && !companionApprovalMatches(p, approvedProfiles) {
+			return out, hub.ErrCompanionConflict
 		}
-		if selected {
-			if len(approvedProfiles) > 0 && !companionApprovalMatches(p, approvedProfiles) {
-				return out, hub.ErrCompanionConflict
-			}
-			expectedProfiles = append(expectedProfiles, speaker{member, p.Revision})
-			if e = s.validateCompanionRoute(p.Target, approved); e != nil {
-				return out, e
-			}
-			for _, ref := range p.Skills {
-				if ref.GroupAllowed {
-					if _, e = s.validateCompanionSkill(ctx, ref, g.Workspace); e != nil {
-						return out, e
-					}
+		expectedProfiles = append(expectedProfiles, speaker{member, p.Revision})
+		if e = s.validateCompanionRoute(p.Target, approved); e != nil {
+			return out, e
+		}
+		for _, ref := range p.Skills {
+			if ref.GroupAllowed {
+				if _, e = s.validateCompanionSkill(ctx, ref, g.Workspace); e != nil {
+					return out, e
 				}
 			}
 		}

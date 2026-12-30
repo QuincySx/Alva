@@ -24,6 +24,7 @@ type companionDraftKey struct {
 }
 
 type companionDraft struct {
+	narrowed bool
 	prompt   string
 	mentions map[string]bool
 }
@@ -34,6 +35,7 @@ type workspaceCompanionState struct {
 	draftKey                                       companionDraftKey
 	drafts                                         map[companionDraftKey]companionDraft
 	groupBillingOpen                               bool
+	narrowed                                       bool
 	groupDetails                                   string
 	busy, running, stopping                        bool
 	groupReloadPending                             bool
@@ -85,15 +87,15 @@ func (v *workspaceCompanionState) switchDraft(key companionDraftKey) {
 	if v.draftKey == key {
 		return
 	}
-	if v.draftKey != (companionDraftKey{}) && (v.prompt != "" || len(v.mentions) != 0) {
+	if v.draftKey != (companionDraftKey{}) && (v.prompt != "" || len(v.mentions) != 0 || v.narrowed) {
 		if v.drafts == nil {
 			v.drafts = make(map[companionDraftKey]companionDraft)
 		}
-		v.drafts[v.draftKey] = companionDraft{v.prompt, v.mentions}
+		v.drafts[v.draftKey] = companionDraft{prompt: v.prompt, mentions: v.mentions, narrowed: v.narrowed}
 	}
 	d := v.drafts[key]
 	delete(v.drafts, key)
-	v.draftKey, v.prompt, v.mentions = key, d.prompt, d.mentions
+	v.draftKey, v.prompt, v.mentions, v.narrowed = key, d.prompt, d.mentions, d.narrowed
 	if key.group != "" && v.mentions == nil {
 		v.mentions = make(map[string]bool)
 	}
@@ -103,8 +105,15 @@ func (v *workspaceCompanionState) clearSubmittedPrompt(key companionDraftKey, pr
 	if key == v.draftKey {
 		if v.prompt == prompt {
 			v.prompt = ""
+			if v.narrowed {
+				v.restoreAllRecipients()
+			}
 		}
 	} else if d, ok := v.drafts[key]; ok && d.prompt == prompt {
+		if d.narrowed {
+			delete(v.drafts, key)
+			return
+		}
 		d.prompt = ""
 		v.drafts[key] = d
 	}
@@ -683,11 +692,16 @@ func (p *NativePage) runWorkspaceCompanionGroup() {
 	key := v.draftKey
 	snapshots := append([]hub.CompanionProfile(nil), v.approvedProfiles...)
 	var members []string
-	if g.ReplyMode == "mentions" {
+	if !v.allGroupRecipients() {
 		for _, id := range g.Members {
 			if v.mentions[id] {
 				members = append(members, id)
 			}
+		}
+		// An empty list means the whole roster for an all-reply group.
+		// Removing the last explicit recipient must never widen delivery.
+		if len(members) == 0 {
+			return
 		}
 	}
 	v.running = true
@@ -2065,7 +2079,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 			}
 		}
 		profiles = append(profiles, profile)
-		if v.group.ReplyMode == "all" || v.mentions[id] {
+		if v.allGroupRecipients() || v.mentions[id] {
 			recipients = append(recipients, profile)
 		}
 	}
@@ -2085,7 +2099,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 		companionComposerFocus(c, card, input)
 		p.buildGroupMentionPicker(c, input, trigger, profiles, blocked)
 		needsRepair := p.buildGroupRouteRepair(c, recipients, blocked)
-		invalidRecipients := needsRepair || len(recipients) == 0 || len(recipients) > v.group.ReplyLimit
+		invalidRecipients := needsRepair || v.picker.open && v.picker.typed || len(recipients) == 0 || len(recipients) > v.group.ReplyLimit
 		var routes []string
 		for _, profile := range recipients {
 			routes = append(routes, profile.Name+" · "+routeShort(profile))
@@ -2130,7 +2144,7 @@ func (p *NativePage) buildWorkspaceCompanionGroupComposer(c *ui.Context, running
 						ui.Column(c.Key(profile.ID)).FillWidth().Gap(2).Children(func() {
 							ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, profile.Name).FontSize(workspaceFontBody).TextColor(t.Text).SingleLine().MinWidth(0).Shrink(1).Tooltip(profile.Name)
-								if v.mentions[profile.ID] || v.group.ReplyMode == "all" {
+								if v.mentions[profile.ID] || v.allGroupRecipients() {
 									kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 								}
 							})

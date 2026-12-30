@@ -24,7 +24,21 @@ type groupMentionPicker struct {
 	placeCaret                     bool
 }
 
+func (v *workspaceCompanionState) allGroupRecipients() bool {
+	return v.group.ReplyMode == "all" && !v.narrowed
+}
+
+func (v *workspaceCompanionState) restoreAllRecipients() {
+	v.picker.open, v.narrowed = false, false
+	clear(v.mentions)
+	v.approved, v.approvedProfiles, v.groupBillingOpen = false, nil, false
+}
+
 func (v *workspaceCompanionState) toggleGroupMember(id string) {
+	if v.allGroupRecipients() {
+		v.narrowed = true
+		clear(v.mentions)
+	}
 	if v.mentions == nil {
 		v.mentions = make(map[string]bool)
 	}
@@ -79,7 +93,7 @@ func (v *workspaceCompanionState) chooseGroupMember(id string, key *ui.TextKey) 
 	}
 	// Re-typing a selected name is idempotent. Use the menu or inline
 	// remove controls for deselection.
-	if !s.typed || !v.mentions[id] {
+	if !s.typed || v.allGroupRecipients() || !v.mentions[id] {
 		v.toggleGroupMember(id)
 	}
 	s.editor.RequestFocus()
@@ -89,10 +103,18 @@ func (p *NativePage) buildGroupRecipients(c *ui.Context, recipients []hub.Compan
 	v, s := &p.companions, &p.companions.picker
 	var anchor ui.Element
 	ui.Row(c.Key("group-addressees")).FillWidth().Height(28).Gap(4).AlignItems(ui.Center).Children(func() {
-		if v.group.ReplyMode == "all" {
-			kit.Button(c, fmt.Sprintf("全员回复 · %d 人", len(recipients)), kit.ButtonProps{
-				Key: "all", Kind: kit.Ghost, Icon: kiticon.Users, Disabled: blocked, Tooltip: "修改群回复方式", OnClick: p.editWorkspaceCompanionGroup,
-			}).Label("All group recipients")
+		toggle := func() {
+			if s.open {
+				s.open = false
+				return
+			}
+			v.groupBillingOpen = false
+			s.show(false, 0)
+		}
+		if v.allGroupRecipients() {
+			anchor = kit.Button(c, fmt.Sprintf("全员回复 · %d 人", len(recipients)), kit.ButtonProps{
+				Key: "all", Kind: kit.Ghost, Icon: kiticon.Users, TrailingIcon: kiticon.ChevronDown, Disabled: blocked, Tooltip: "选择本轮回复的成员", OnClick: toggle,
+			}).Label("All group recipients").Expanded(s.open)
 			return
 		}
 		n := min(3, len(recipients))
@@ -107,14 +129,6 @@ func (p *NativePage) buildGroupRecipients(c *ui.Context, recipients []hub.Compan
 			kit.Button(c, fmt.Sprintf("+%d", len(recipients)-n), kit.ButtonProps{Key: "more", Kind: kit.Ghost, Disabled: blocked,
 				Tooltip: "查看全部回复人", OnClick: func() { s.show(false, 0) },
 			}).Label("More selected recipients").Padding(0, 4)
-		}
-		toggle := func() {
-			if s.open {
-				s.open = false
-				return
-			}
-			v.groupBillingOpen = false
-			s.show(false, 0)
 		}
 		if len(recipients) == 0 {
 			anchor = kit.Button(c, "@ 选成员", kit.ButtonProps{
@@ -135,7 +149,7 @@ func (p *NativePage) buildGroupRecipients(c *ui.Context, recipients []hub.Compan
 
 func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.Element, profiles []hub.CompanionProfile, blocked bool) {
 	v, s := &p.companions, &p.companions.picker
-	if blocked || v.group.ReplyMode != "mentions" {
+	if blocked {
 		s.open, s.last = false, v.prompt
 		return
 	}
@@ -219,7 +233,13 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 		ui.Row(c).FillWidth().Padding(5, 9).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "本轮回复").FontSize(12).TextColor(c.Theme().TextMuted)
 			ui.Box(c).Grow(1)
-			ui.Text(c, fmt.Sprintf("已选 %d / %d", len(v.mentions), min(v.group.ReplyLimit, len(v.group.Members)))).FontSize(12).TextColor(c.Theme().TextMuted)
+			if v.group.ReplyMode == "all" && !s.typed && !v.allGroupRecipients() {
+				kit.Button(c, "全员回复", kit.ButtonProps{Key: "restore-all", Kind: kit.Ghost, OnClick: v.restoreAllRecipients}).Label("Restore all group recipients")
+			} else if v.allGroupRecipients() {
+				ui.Text(c, fmt.Sprintf("全员 · %d 人", len(profiles))).FontSize(12).TextColor(c.Theme().TextMuted)
+			} else {
+				ui.Text(c, fmt.Sprintf("已选 %d / %d", len(v.mentions), min(v.group.ReplyLimit, len(v.group.Members)))).FontSize(12).TextColor(c.Theme().TextMuted)
+			}
 		})
 		ui.Scroll(c.Key("choices")).Label("Group mention list").Column().FocusGroup(ui.Vertical).FillWidth().MaxHeight(available).Children(func() {
 			if len(matches) == 0 {
@@ -227,8 +247,10 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 			}
 			for i, m := range matches {
 				enabled := m.Enabled && !m.Deleted
+				route := p.companionTargetShortLabel(m.Target)
+				model, _, _ := strings.Cut(route, " · ")
 				row := workspaceComposerMenuItem(c.Key("member-"+m.ID), "Mention companion "+m.Name).
-					KeepFocus().Selected(v.mentions[m.ID]).Disabled(!enabled).Tooltip(m.Name + " · " + companionTargetAuditTooltip(m.Target)).
+					KeepFocus().Selected(v.mentions[m.ID]).Disabled(!enabled).Tooltip(m.Name + " · " + route).
 					OnClick(func() { v.chooseGroupMember(m.ID, nil) })
 				if s.typed && i == s.active {
 					row.Background(kit.MenuSelection(c))
@@ -240,11 +262,10 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 				row.Height(40).Children(func() {
 					companionAgentAvatar(c, "avatar-"+m.ID, m.Name, 26)
 					ui.Text(c, m.Name).FontSize(workspaceFontBody).SingleLine().TruncateMiddle().MinWidth(0).Grow(1)
-					model := p.companionTargetShortLabel(m.Target)
 					if !enabled {
 						model = "已停用"
 					}
-					ui.Text(c, model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MaxWidth(115)
+					ui.Text(c, model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MaxWidth(150)
 					if v.mentions[m.ID] {
 						kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 					}
