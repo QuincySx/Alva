@@ -155,11 +155,24 @@ func TestCompanionAutoSelectionSurvivesRestart(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			r, err = store.PublishCompanionReply(ctx, g.OwnerID, r.ID, r.Revision, hub.CompanionMessage{
+			reply := hub.CompanionMessage{
 				ID: r.ID + "-" + first.ID, RoundID: r.ID, GroupID: g.ID, GroupRevision: g.ScopeRevision,
 				CompanionID: first.ID, Author: first.Name, Text: "ready", SessionID: member.SessionID,
 				TurnID: claim.Turn.ID, Status: "completed", CreatedAt: r.CreatedAt,
-			})
+			}
+			for label, mutate := range map[string]func(*hub.CompanionMessage){
+				"wrong author":  func(m *hub.CompanionMessage) { m.Author = "different member" },
+				"blank reply":   func(m *hub.CompanionMessage) { m.Text = " \n " },
+				"failed result": func(m *hub.CompanionMessage) { m.Status = "failed" },
+				"other turn":    func(m *hub.CompanionMessage) { m.TurnID = "not-original" },
+			} {
+				bad := reply
+				mutate(&bad)
+				if _, err := store.PublishCompanionReply(ctx, g.OwnerID, r.ID, r.Revision, bad); !errors.Is(err, hub.ErrCompanionConflict) {
+					t.Fatalf("accepted %s: %v", label, err)
+				}
+			}
+			r, err = store.PublishCompanionReply(ctx, g.OwnerID, r.ID, r.Revision, reply)
 			if err != nil || r.NextMember != 1 || r.SelectionSource != tc.source || r.SelectedMode != tc.mode {
 				t.Fatalf("selection did not reach second member: %+v %v", r, err)
 			}

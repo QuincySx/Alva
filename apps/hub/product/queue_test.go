@@ -24,6 +24,7 @@ type stubEngine struct {
 	started  chan string
 	gate     chan struct{} // an execution waits for one token; nil means it does not wait
 	outcome  engine.Outcome
+	reply    string // optional visible reply for tests that publish a group message
 	deliver  bool
 	pending  []engine.Interjection
 	active   map[string]bool
@@ -95,7 +96,7 @@ func (s *stubEngine) Execute(ctx context.Context, request engine.Request, sink f
 		s.active = map[string]bool{}
 	}
 	s.active[native] = true
-	gate, started, deliver, outcome := s.gate, s.started, s.deliver, s.outcome
+	gate, started, deliver, outcome, reply := s.gate, s.started, s.deliver, s.outcome, s.reply
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -128,6 +129,11 @@ func (s *stubEngine) Execute(ctx context.Context, request engine.Request, sink f
 	}
 	if outcome == "" {
 		outcome = engine.Succeeded
+	}
+	if outcome == engine.Succeeded && reply != "" {
+		if err := sink(engine.Event{Kind: engine.Message, ID: "group-message", Text: reply}); err != nil {
+			return err
+		}
 	}
 	if outcome == engine.Failed {
 		if err := sink(engine.Event{Kind: engine.Error, Text: "scripted failure", Failure: engine.FailureExecution}); err != nil {
@@ -594,7 +600,7 @@ func TestEditQueuedIfMatchAndDispatchDetectsStaleText(t *testing.T) {
 
 type testUncertainErr struct{}
 
-func (testUncertainErr) Error() string           { return "uncertain steer timeout" }
+func (testUncertainErr) Error() string            { return "uncertain steer timeout" }
 func (testUncertainErr) InterjectUncertain() bool { return true }
 
 func TestInterjectUncertainDoesNotRequeue(t *testing.T) {

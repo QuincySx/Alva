@@ -13,7 +13,7 @@ import (
 func TestCompanionKnowledgeRoundRetrievalFreezeDeliveryAndStaleExclusion(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	stub := &stubEngine{caps: engine.Capabilities{Resume: true}, started: make(chan string, 8), outcome: engine.Succeeded}
+	stub := &stubEngine{caps: engine.Capabilities{Resume: true}, started: make(chan string, 8), outcome: engine.Succeeded, reply: "已核对。"}
 	svc, p1, g, ws := knowledgeServiceFixture(t, stub)
 
 	// Add a second member so we verify multi-member frozen citations, delivery receipts, and roster header.

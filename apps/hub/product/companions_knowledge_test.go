@@ -83,7 +83,7 @@ func knowledgeServiceFixture(t *testing.T, eng engine.Runtime) (*HubService, hub
 func TestCompanionKnowledgeAllTenMethodsLifecycleAndExternalFilePreservation(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	stub := &stubEngine{started: make(chan string, 8), outcome: engine.Succeeded}
+	stub := &stubEngine{started: make(chan string, 8), outcome: engine.Succeeded, reply: "已核对。"}
 	svc, _, g, ws := knowledgeServiceFixture(t, stub)
 
 	// 1. AddKnowledgeNote -> confirmed.

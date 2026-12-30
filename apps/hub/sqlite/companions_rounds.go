@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"reflect"
+	"slices"
+	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
 )
@@ -72,11 +74,15 @@ func sameCompanionRound(a, b hub.CompanionRound) bool {
 	if len(b.Members) == 0 || len(b.Members) > hub.MaxCompanionRoundSteps || b.RevisionCycle < a.RevisionCycle || b.RevisionCycle > hub.MaxCompanionRefineRevisions {
 		return false
 	}
+	// Only PublishCompanionReply can advance a published decision to
+	// another slot. Recovery may rebind the operation, not rewind the plan.
+	if a.Stage == "publishing" && (b.Stage != a.Stage || a.ActiveBranchID != b.ActiveBranchID || a.ActiveTurnID != b.ActiveTurnID) {
+		return false
+	}
 	// Freeze the decision with the first successful Turn before publishing
 	// its reply. Recovery can never select again or change the recipient set.
 	if a.SelectionSource != b.SelectionSource || a.SelectedMode != b.SelectedMode {
-		if a.SelectionSource != "" || a.NextMember != 0 || b.Stage != "publishing" || b.Status != "running" ||
-			a.ActiveTurnID == "" || a.ActiveTurnID != b.ActiveTurnID || a.ActiveBranchID != b.ActiveBranchID {
+		if a.SelectionSource != "" || a.NextMember != 0 || !firstCompanionPublication(a, b) {
 			return false
 		}
 	}
@@ -86,14 +92,8 @@ func sameCompanionRound(a, b hub.CompanionRound) bool {
 			return false
 		}
 	}
-	// Blackboard updates are monotonic and only occur when publishing a completed reply.
-	if !reflect.DeepEqual(a.Blackboard, b.Blackboard) {
-		if b.Stage != "publishing" || b.Status != "running" || a.ActiveTurnID == "" || a.ActiveTurnID != b.ActiveTurnID {
-			return false
-		}
-		if a.Blackboard != nil && (b.Blackboard == nil || b.Blackboard.Version < a.Blackboard.Version) {
-			return false
-		}
+	if !reflect.DeepEqual(a.Blackboard, b.Blackboard) && !validBlackboardAppend(a, b) {
+		return false
 	}
 	// Frozen citations are immutable once frozen; initial freeze must occur before member 0 completes.
 	if a.KnowledgeFrozen {
@@ -119,63 +119,104 @@ func sameCompanionRound(a, b hub.CompanionRound) bool {
 	return true
 }
 
-// validDynamicRoundMutation checks that any change to Members/Roster/RevisionCycle
-// occurs exclusively during the atomic "publishing" commit of an active turn and
-// only reuses already-authorized member conversations from the round.
-func validDynamicRoundMutation(a, b hub.CompanionRound) bool {
-	if b.Stage != "publishing" || b.Status != "running" || a.ActiveTurnID == "" || a.ActiveTurnID != b.ActiveTurnID || a.ActiveBranchID != b.ActiveBranchID {
+func firstCompanionPublication(a, b hub.CompanionRound) bool {
+	return a.Stage != "publishing" && b.Stage == "publishing" && b.Status == "running" &&
+		a.NextMember >= 0 && a.NextMember < len(a.Members) && a.NextMember == b.NextMember &&
+		a.ActiveTurnID != "" && a.ActiveTurnID == b.ActiveTurnID && a.ActiveBranchID == b.ActiveBranchID
+}
+
+func validBlackboardAppend(a, b hub.CompanionRound) bool {
+	if !firstCompanionPublication(a, b) || b.EffectiveContextMode() != hub.CompanionContextBlackboard || b.Blackboard == nil {
 		return false
 	}
-	// Already-executed prefix (including current slot a.NextMember) is immutable.
-	if len(b.Members) <= a.NextMember || !reflect.DeepEqual(a.Members[:a.NextMember+1], b.Members[:a.NextMember+1]) {
-		return false
+	before, after := a.Blackboard, b.Blackboard
+	if before == nil {
+		before = &hub.CompanionBlackboard{}
 	}
-	allowed := make(map[string]hub.CompanionConversation, len(a.Members)+len(a.Roster))
-	for _, m := range a.Members {
-		allowed[m.CompanionID+"\x00"+m.SessionID] = m
-	}
-	for _, m := range a.Roster {
-		allowed[m.CompanionID+"\x00"+m.SessionID] = m
-	}
-	for _, m := range b.Members {
-		orig, ok := allowed[m.CompanionID+"\x00"+m.SessionID]
-		if !ok || !reflect.DeepEqual(orig, m) {
+	appended := false
+	valid := func(prev, next []hub.CompanionBlackboardEntry) bool {
+		if len(prev) > len(next) || !slices.Equal(prev, next[:len(prev)]) {
 			return false
 		}
-	}
-	if len(a.Roster) > 0 && !reflect.DeepEqual(a.Roster, b.Roster) {
-		return false
-	}
-	if len(a.Roster) == 0 && len(b.Roster) > 0 {
-		// Auto-selecting handoff freezes the original Members as Roster at slot 0.
-		if a.NextMember != 0 || !reflect.DeepEqual(a.Members, b.Roster) {
-			return false
-		}
-	}
-	mode := b.EffectiveContextMode()
-	switch mode {
-	case hub.CompanionContextTriage:
-		// Triage only trims future members after slot 0.
-		return a.NextMember == 0 && len(b.Members) <= len(a.Members) && b.RevisionCycle == 0
-	case hub.CompanionContextRefine:
-		// Refine may append at most one full base pass per revision cycle.
-		if b.RevisionCycle > a.RevisionCycle+1 || b.RevisionCycle > hub.MaxCompanionRefineRevisions {
-			return false
-		}
-		if b.BaseMembers < 0 || b.BaseMembers > len(b.Members) {
-			return false
+		for _, entry := range next[len(prev):] {
+			if entry.Slot != a.NextMember || entry.Author != a.Members[a.NextMember].Profile.Name {
+				return false
+			}
+			appended = true
 		}
 		return true
-	case hub.CompanionContextHandoff:
-		// Handoff may append at most 1 next speaker (or keep/trim on auto->handoff).
-		if len(a.Roster) > 0 && len(b.Members) > len(a.Members)+1 {
+	}
+	return after.Version == before.Version+1 && valid(before.Facts, after.Facts) && valid(before.Decisions, after.Decisions) &&
+		valid(before.Blockers, after.Blockers) && valid(before.Artifacts, after.Artifacts) && appended
+}
+
+// Each mode has a single legal way to change a frozen plan. Mere membership
+// in the approved set cannot authorize a duplicate or reordered execution.
+func validDynamicRoundMutation(a, b hub.CompanionRound) bool {
+	if !firstCompanionPublication(a, b) || len(b.Members) <= a.NextMember || a.RouteSkipped {
+		return false
+	}
+	mode := b.EffectiveContextMode()
+	if mode != hub.CompanionContextRefine && (a.BaseMembers != b.BaseMembers || a.RevisionCycle != b.RevisionCycle) {
+		return false
+	}
+	switch mode {
+	case hub.CompanionContextTriage:
+		// Slot zero may retain an ordered subsequence, including no specialists.
+		if a.NextMember != 0 || !b.RouteSkipped || len(b.Members) >= len(a.Members) ||
+			!reflect.DeepEqual(a.Members[0], b.Members[0]) {
 			return false
 		}
-		return len(b.Members) <= hub.MaxCompanionHandoffHops+1
+		roster := a.Roster
+		if a.ContextMode == hub.CompanionContextAuto && len(b.Members) == 1 {
+			roster = a.Members
+		}
+		if !reflect.DeepEqual(roster, b.Roster) {
+			return false
+		}
+		next := 1
+		for _, m := range a.Members[1:] {
+			if next < len(b.Members) && reflect.DeepEqual(m, b.Members[next]) {
+				next++
+			}
+		}
+		return next == len(b.Members)
+	case hub.CompanionContextHandoff:
+		prefix, roster := a.Members, a.Roster
+		if len(roster) == 0 && a.ContextMode == hub.CompanionContextAuto && a.NextMember == 0 && len(prefix) > 1 {
+			prefix, roster = prefix[:1], prefix
+		}
+		if len(prefix) != a.NextMember+1 || !reflect.DeepEqual(roster, b.Roster) ||
+			!reflect.DeepEqual(prefix, b.Members[:len(prefix)]) || len(b.Members) > hub.MaxCompanionHandoffHops+1 {
+			return false
+		}
+		if len(b.Members) == len(prefix) {
+			return b.RouteSkipped == (len(roster) > len(prefix))
+		}
+		if b.RouteSkipped || len(b.Members) != len(prefix)+1 {
+			return false
+		}
+		next := b.Members[len(prefix)]
+		return next.CompanionID != prefix[a.NextMember].CompanionID && slices.ContainsFunc(roster, func(m hub.CompanionConversation) bool { return reflect.DeepEqual(m, next) })
+	case hub.CompanionContextRefine:
+		base := a.BaseMembers
+		if base == 0 {
+			base = len(a.Members)
+		}
+		if base < 2 || base > len(a.Members) || len(a.Members) != base*(a.RevisionCycle+1) ||
+			a.NextMember != len(a.Members)-1 || !reflect.DeepEqual(a.Roster, b.Roster) || !reflect.DeepEqual(a.Members, b.Members[:len(a.Members)]) {
+			return false
+		}
+		if b.RouteSkipped {
+			return len(b.Members) == len(a.Members) && a.RevisionCycle == b.RevisionCycle && a.BaseMembers == b.BaseMembers
+		}
+		return b.BaseMembers == base && b.RevisionCycle == a.RevisionCycle+1 &&
+			reflect.DeepEqual(a.Members[:base], b.Members[len(a.Members):])
 	default:
 		return false
 	}
 }
+
 func (s *Store) SaveCompanionRoundProgress(ctx context.Context, owner string, next hub.CompanionRound, expected uint64) (out hub.CompanionRound, err error) {
 	defer func() { err = normalizeStoreError(err) }()
 	for _, c := range next.KnowledgeCitations {
@@ -232,7 +273,8 @@ func (s *Store) PublishCompanionReply(ctx context.Context, owner, id string, exp
 		}
 		c := r.Members[r.NextMember]
 		wantID := hub.CompanionRoundMessageID(r.ID, r.Members, r.NextMember)
-		if message.ID != wantID || message.RoundID != r.ID || message.CompanionID != c.CompanionID || message.SessionID != c.SessionID || message.TurnID != r.ActiveTurnID || message.GroupID != r.GroupID || message.GroupRevision != r.GroupRevision {
+		if r.ActiveTurnID == "" || message.Author != c.Profile.Name || message.Status != "completed" || strings.TrimSpace(message.Text) == "" ||
+			message.ID != wantID || message.RoundID != r.ID || message.CompanionID != c.CompanionID || message.SessionID != c.SessionID || message.TurnID != r.ActiveTurnID || message.GroupID != r.GroupID || message.GroupRevision != r.GroupRevision {
 			return hub.ErrCompanionConflict
 		}
 		if e = appendCompanionMessage(ctx, tx, owner, message); e != nil {
