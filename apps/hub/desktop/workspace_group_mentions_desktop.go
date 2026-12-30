@@ -158,6 +158,23 @@ func (p *NativePage) buildGroupRecipients(c *ui.Context, recipients []hub.Compan
 	return anchor
 }
 
+// Keep the available width for names when the whole roster uses one
+// model and account. Filtering must not change how the routes are shown.
+func sharedMentionRoute(profiles []hub.CompanionProfile) bool {
+	if len(profiles) < 2 {
+		return false
+	}
+	first := profiles[0].Target
+	for _, m := range profiles {
+		t := m.Target
+		if !m.Enabled || m.Deleted || t.EngineID != first.EngineID || t.ModelID != first.ModelID ||
+			t.ProviderID != first.ProviderID || t.AccountSource != first.AccountSource || t.BillingRoute != first.BillingRoute {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.Element, profiles []hub.CompanionProfile, blocked bool) {
 	v, s := &p.companions, &p.companions.picker
 	if blocked {
@@ -239,14 +256,19 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 	}
 	// Keep the text editor as keyboard owner when filtering from the prompt.
 	available := min(float32(304), max(float32(112), trigger.Bounds().Y-32))
+	shared := sharedMentionRoute(profiles)
 	kit.Popover(c.Key("member-picker"), owner, &s.open, kit.PopoverProps{
 		Label: "Group recipients", Width: 310, Configure: func(panel ui.Element) {
 			panel.AttachTo(owner, ui.AnchorTopLeft, ui.AnchorBottomLeft).MaxWidthPercent(94).Margin(0, 0, owner.Bounds().Y-trigger.Bounds().Y+12, 0)
 		},
 	}, func() {
 		ui.Row(c).FillWidth().Padding(5, 9).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "本轮回复").FontSize(12).TextColor(c.Theme().TextMuted)
-			ui.Box(c).Grow(1)
+			title := "本轮回复"
+			if shared {
+				model, _, _ := strings.Cut(p.companionTargetShortLabel(profiles[0].Target), " · ")
+				title += " · " + model
+			}
+			ui.Text(c, title).SingleLine().MinWidth(0).Grow(1).Shrink(1).FontSize(12).TextColor(c.Theme().TextMuted).Tooltip(title)
 			if v.group.ReplyMode == "all" && !s.typed && !v.allGroupRecipients() {
 				kit.Button(c, "全员回复", kit.ButtonProps{Key: "restore-all", Kind: kit.Ghost, OnClick: v.restoreAllRecipients}).Label("Restore all group recipients")
 			} else if v.allGroupRecipients() {
@@ -281,7 +303,9 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 					if !enabled {
 						model = "已停用"
 					}
-					ui.Text(c, model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MaxWidth(150)
+					if !shared {
+						ui.Text(c, model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MaxWidth(112)
+					}
 					if checked {
 						kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 					}

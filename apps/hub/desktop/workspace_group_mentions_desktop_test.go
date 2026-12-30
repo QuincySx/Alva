@@ -4,12 +4,40 @@ package hubdesktop
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestGroupMentionPickerShowsSharedModelOnlyOnce(t *testing.T) {
+	p, u := companionPage(t)
+	u.SetSize(846, 650)
+	v := &p.companions
+	v.kind, v.selected = "group", "audit"
+	v.group = hub.CompanionGroup{ID: v.selected, Name: "发货核对", ReplyMode: "all", ReplyLimit: 3, Enabled: true}
+	v.switchDraft(companionDraftKey{group: v.selected})
+	target := p.Service.DefaultTarget
+	target.ModelID = "warehouse-model"
+	for _, name := range []string{"杭州站 · 签收复核员", "宁波站 · 签收复核员", "南京站 · 签收复核员"} {
+		v.profiles = append(v.profiles, hub.CompanionProfile{ID: name, Name: name, Target: target, Enabled: true})
+		v.group.Members = append(v.group.Members, name)
+	}
+	u.Frame()
+	companionClick(t, u, "All group recipients")
+	u.Frame()
+	count := func() int { return strings.Count(strings.Join(u.Texts(), "\n"), target.ModelID) }
+	if count() != 1 {
+		t.Fatalf("shared model should only appear once in the open menu: %v", u.Texts())
+	}
+	v.profiles[1].Target.AccountSource = "connection:other"
+	u.Frame()
+	if count() != 3 {
+		t.Fatalf("separate accounts must retain per-member routes: %v", u.Texts())
+	}
+}
 
 func TestGroupMentionPickerSeparatesCheckedMembersFromKeyboardFocus(t *testing.T) {
 	const width = 846
