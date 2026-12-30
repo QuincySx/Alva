@@ -55,6 +55,7 @@ func NewTeamTool(ctx context.Context, s *HubService, productID, nativeID string,
 			if err != nil {
 				return nil, err
 			}
+			s.Teams.split.watchReports(who.reviewTeam, checkpoint.TaskID)
 			t.step.batch = &supervisorBatch{room: who.reviewTeam, reply: &reviewReply{split: &s.Teams.split, native: nativeID}, settled: make(map[string]bool)}
 		}
 	} else {

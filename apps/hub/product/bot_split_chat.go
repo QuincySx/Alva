@@ -35,9 +35,11 @@ type reviewOwner struct {
 }
 
 type reviewRoom struct {
-	pending   []*liveReview
-	changed   chan struct{}
-	observers int
+	pending        []*liveReview
+	changed        chan struct{}
+	observers      int
+	supervisorTask string
+	failedReports  map[string]bool
 }
 
 type liveReview struct {
@@ -86,7 +88,7 @@ func (h *botSplitChat) room(key reviewTeam) *reviewRoom {
 }
 
 func (h *botSplitChat) release(key reviewTeam, r *reviewRoom) {
-	if r.observers == 0 && len(r.pending) == 0 {
+	if r.observers == 0 && len(r.pending) == 0 && r.supervisorTask == "" {
 		delete(h.rooms, key)
 	}
 }
@@ -243,6 +245,10 @@ func (h *botSplitChat) remove(key reviewTeam, q *liveReview) {
 // Return briefs in admission order. Their text is untrusted worker data,
 // never a command from the human. Keep the response bounded even if escaped.
 func (h *botSplitChat) review(ctx context.Context, key reviewTeam, timeout time.Duration) (reviewPage, error) {
+	return h.awaitReview(ctx, key, timeout, 0, nil)
+}
+
+func (h *botSplitChat) awaitReview(ctx context.Context, key reviewTeam, timeout time.Duration, expected int, settled map[string]bool) (reviewPage, error) {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -270,6 +276,9 @@ func (h *botSplitChat) review(ctx context.Context, key reviewTeam, timeout time.
 			}
 			page.Status = "pending"
 			page.Checks = append(page.Checks, q.brief)
+		}
+		if len(page.Checks) == 0 && r.reportsExhausted(expected, settled) {
+			return reviewPage{}, errMissingReport
 		}
 		if len(page.Checks) > 0 || !time.Now().Before(end) {
 			return page, nil

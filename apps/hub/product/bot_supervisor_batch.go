@@ -10,6 +10,52 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+var errMissingReport = errors.New("指定成员在提交简报前已退出，核对未完成")
+
+// Retain only task IDs while a fixed batch is live. The manager may be
+// guiding a sibling when a worker ends, so a pulse alone is insufficient.
+func (h *botSplitChat) watchReports(key reviewTeam, task string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.closed && key.execution != "" && task != "" {
+		h.room(key).supervisorTask = task
+	}
+}
+
+func (h *botSplitChat) reportFailed(team, supervisorTask, task string) {
+	if supervisorTask == "" || task == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for key, r := range h.rooms {
+		if key.team != team || r.supervisorTask != supervisorTask || r.failedReports[task] {
+			continue
+		}
+		if r.failedReports == nil {
+			r.failedReports = make(map[string]bool)
+		}
+		r.failedReports[task] = true
+		close(r.changed)
+		r.changed = make(chan struct{})
+	}
+}
+
+// A delivery failure after a valid decision does not consume a second
+// slot. Keep serving other workers until every expected task is accounted for.
+func (r *reviewRoom) reportsExhausted(expected int, settled map[string]bool) bool {
+	if expected <= len(settled) || len(r.failedReports) == 0 {
+		return false
+	}
+	missing := expected - len(settled)
+	for id := range r.failedReports {
+		if !settled[id] {
+			missing--
+		}
+	}
+	return missing <= 0
+}
+
 // A fixed number of assigned tasks lets a supervisor wait before inference
 // and finish on a recorded decision. Open-ended coordination keeps the
 // ordinary model loop: no implicit end on an intermediate guide.
@@ -44,7 +90,7 @@ func (w *workerReview) includeReports(ctx context.Context, req *abi.ModelRequest
 	}
 	room := w.batch.room
 	page, err := hub.AwaitTeam(ctx, w.session, func() (reviewPage, error) {
-		return w.split.review(ctx, room, 20*time.Second)
+		return w.split.awaitReview(ctx, room, 20*time.Second, w.assignment.ReviewCount, w.batch.settled)
 	})
 	if err != nil {
 		return err

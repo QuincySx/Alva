@@ -84,6 +84,8 @@ func (h *botSplitChat) closeReportsLocked(execution string) {
 			q.answer <- workerGuidance{Status: "unanswered", Body: "Assigned supervisor ended. Stop dependent work."}
 		}
 		r.pending = nil
+		r.supervisorTask = ""
+		r.failedReports = nil
 		h.release(key, r)
 	}
 }

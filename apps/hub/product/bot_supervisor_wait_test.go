@@ -100,3 +100,44 @@ func TestBotSupervisorProgressIsBoundedByActivityAndExplicitTimeout(t *testing.T
 		})
 	}
 }
+
+func TestBotSupervisorExitSignalRespectsTeamAndDistinctAssignments(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var h botSplitChat
+		defer h.close()
+		key := reviewTeam{lead: "ceo", team: "team", supervisor: "cto", execution: "cto-started"}
+		h.watchReports(key, "cto-task")
+		result := make(chan error, 1)
+		go func() {
+			_, err := h.awaitReview(context.Background(), key, time.Minute, 3, map[string]bool{"reviewed": true})
+			result <- err
+		}()
+		synctest.Wait()
+		h.reportFailed("other", "cto-task", "other-team")
+		h.reportFailed("team", "cfo-task", "other-manager")
+		h.reportFailed("team", "cto-task", "reviewed")
+		h.reportFailed("team", "cto-task", "unfinished")
+		h.reportFailed("team", "cto-task", "unfinished")
+		synctest.Wait()
+		select {
+		case err := <-result:
+			t.Fatal("premature release", err)
+		default:
+		}
+		h.reportFailed("team", "cto-task", "last")
+		synctest.Wait()
+		select {
+		case err := <-result:
+			if !errors.Is(err, errMissingReport) {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("waiter stranded")
+		}
+		h.workerExited(key.execution)
+		h.reportFailed("team", "cto-task", "late")
+		if len(h.rooms) != 0 {
+			t.Fatal("retained terminated batch")
+		}
+	})
+}

@@ -231,7 +231,7 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 					return
 				}
 			}
-			_, done, err := t.runtime.StartWorkerTaskExpected(owner, lead, team, worker, expectedTaskID)
+			task, done, err := t.runtime.StartWorkerTaskExpected(owner, lead, team, worker, expectedTaskID)
 			var blocked hub.WorkerBlockReason
 			switch {
 			case errors.Is(err, hub.ErrWorkerDependencyBlocked):
@@ -277,6 +277,9 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 				return
 			}
 			runErr := <-done
+			if runErr != nil && task.SupervisorTaskID != "" {
+				t.split.reportFailed(team, task.SupervisorTaskID, task.ID)
+			}
 			// Kick peer worker pumps in case a downstream task depended on this task.
 			t.mu.Lock()
 			for peerID, peerPump := range t.pumps {
