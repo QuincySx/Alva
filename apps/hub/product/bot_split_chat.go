@@ -45,6 +45,8 @@ type liveReview struct {
 	brief    workerBrief
 	ctx      context.Context
 	deadline time.Time
+	limit    time.Time
+	idle     time.Duration
 	answer   chan workerGuidance
 }
 
@@ -112,10 +114,17 @@ func (h *botSplitChat) close() {
 func (q *liveReview) visible() bool { return q.ctx.Err() == nil && time.Now().Before(q.deadline) }
 
 func (h *botSplitChat) checkIn(ctx context.Context, owner reviewOwner, name, body string, timeout time.Duration, notify func()) (workerGuidance, error) {
+	return h.checkWithin(ctx, owner, name, body, timeout, timeout, notify)
+}
+
+// An implicit subordinate wait can span several real exchanges with a
+// peer and the lead. Explicit timeouts always use the same idle and hard
+// limit. Expired or cancelled checks cannot be revived.
+func (h *botSplitChat) checkWithin(ctx context.Context, owner reviewOwner, name, body string, timeout, limit time.Duration, notify func()) (workerGuidance, error) {
 	if err := ctx.Err(); err != nil {
 		return workerGuidance{}, err
 	}
-	if !validBrief(body) || timeout <= 0 {
+	if !validBrief(body) || timeout <= 0 || limit < timeout {
 		return workerGuidance{}, reviewProblem("check_in needs a short brief (1..512 UTF-8 bytes) and a positive timeout")
 	}
 	id, err := hub.NewID("check-")
@@ -123,7 +132,9 @@ func (h *botSplitChat) checkIn(ctx context.Context, owner reviewOwner, name, bod
 		return workerGuidance{}, err
 	}
 	key := owner.reviewTeam
-	q := &liveReview{owner: owner, brief: workerBrief{id, owner.worker, shortText(name, 48), strings.TrimSpace(body)}, ctx: ctx, deadline: time.Now().Add(timeout), answer: make(chan workerGuidance, 1)}
+	now := time.Now()
+	first := now.Add(timeout)
+	q := &liveReview{owner: owner, brief: workerBrief{id, owner.worker, shortText(name, 48), strings.TrimSpace(body)}, ctx: ctx, deadline: first, limit: now.Add(limit), idle: timeout, answer: make(chan workerGuidance, 1)}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
@@ -145,19 +156,30 @@ func (h *botSplitChat) checkIn(ctx context.Context, owner reviewOwner, name, bod
 	if notify != nil {
 		notify()
 	}
-	timer := time.NewTimer(time.Until(q.deadline))
+	timer := time.NewTimer(time.Until(first))
 	defer timer.Stop()
-	select {
-	case a, ok := <-q.answer:
-		if !ok {
-			return workerGuidance{}, storage.ErrClosed
+	for {
+		select {
+		case a, ok := <-q.answer:
+			if !ok {
+				return workerGuidance{}, storage.ErrClosed
+			}
+			if err := ctx.Err(); err != nil {
+				return workerGuidance{}, err
+			}
+			return a, nil
+		case <-ctx.Done():
+		case <-timer.C:
+			h.mu.Lock()
+			extend := q.visible() && h.find(key, id) == q
+			end := q.deadline
+			h.mu.Unlock()
+			if extend {
+				timer.Reset(time.Until(end))
+				continue
+			}
 		}
-		if err := ctx.Err(); err != nil {
-			return workerGuidance{}, err
-		}
-		return a, nil
-	case <-ctx.Done():
-	case <-timer.C:
+		break
 	}
 	// Serialize timeout with final reply admission. A decision that won
 	// the race before the deadline is already buffered.
@@ -174,7 +196,33 @@ func (h *botSplitChat) checkIn(ctx context.Context, owner reviewOwner, name, bod
 		}
 		return a, nil
 	default:
-		return workerGuidance{Status: "unanswered", Body: "No lead reply. Report the unresolved question and stop before dependent work."}, nil
+		return workerGuidance{Status: "unanswered", Body: "No reviewer reply. Report the unresolved question and stop before dependent work."}, nil
+	}
+}
+
+// Only a confirmed exchange in this live supervisor execution counts.
+// Reading status or seeing an old message again must not extend a wait.
+func (h *botSplitChat) progress(session, execution string) {
+	if session == "" || execution == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now()
+	for key, r := range h.rooms {
+		if key.supervisor != session || key.execution != execution {
+			continue
+		}
+		for _, q := range r.pending {
+			if !q.visible() || !q.deadline.Before(q.limit) {
+				continue
+			}
+			next := now.Add(q.idle)
+			if next.After(q.limit) {
+				next = q.limit
+			}
+			q.deadline = next
+		}
 	}
 }
 

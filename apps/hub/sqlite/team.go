@@ -25,6 +25,7 @@ type storedWorker struct {
 
 type storedWorkerTask struct {
 	hub.WorkerTask
+	AssignedReports         int    `json:"assigned_reports,omitempty"`
 	ExpectedRouteKey        string `json:"expected_route_key,omitempty"`
 	ExpectedAuthFingerprint string `json:"expected_auth_fingerprint,omitempty"`
 }
@@ -602,6 +603,9 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 			if st != hub.TaskQueued && st != hub.Running {
 				return errors.New("supervisor_task_id must identify another active or queued supervisor task in this team")
 			}
+			if e = adjustReportCount(ctx, tx, team, assignment.SupervisorTaskID, 1); e != nil {
+				return e
+			}
 		}
 		if requiredBranch != "" || assignment.RequiresReview() {
 			current, err := read[hub.Session](ctx, tx, liveSessionQuery, w.SessionID)
@@ -650,7 +654,7 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if err != nil {
 			return err
 		}
-		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Supervise: assignment.Supervise, SupervisorTaskID: assignment.SupervisorTaskID, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
+		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Supervise: assignment.Supervise, ReviewCount: assignment.ReviewCount, SupervisorTaskID: assignment.SupervisorTaskID, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
 		data, err := body(task)
 		if err != nil {
 			return err
@@ -692,6 +696,20 @@ func supervisorStatus(ctx context.Context, tx *sql.Tx, team, worker, id string) 
 		return "", nil
 	}
 	return st, err
+}
+
+// Keep the admission count on the supervisor row. This is independent
+// of elapsed history and updated in the report's queue transaction.
+func adjustReportCount(ctx context.Context, tx *sql.Tx, team, id string, delta int) error {
+	parent, err := read[storedWorkerTask](ctx, tx, `SELECT data FROM hub_worker_tasks WHERE team=? AND id=?`, team, id)
+	if err != nil || parent.ReviewCount == 0 {
+		return err
+	}
+	parent.AssignedReports += delta
+	if parent.AssignedReports < 0 || parent.AssignedReports > parent.ReviewCount {
+		return errors.New("supervisor review_count reached")
+	}
+	return writeStoredTask(ctx, tx, parent)
 }
 
 func queuedTask(ctx context.Context, tx *sql.Tx, lead, team, worker, id string) (hub.WorkerTask, error) {
@@ -759,6 +777,11 @@ func (s *Store) CancelQueuedTask(ctx context.Context, lead, team, worker, id str
 		task, err := queuedTask(ctx, tx, lead, team, worker, id)
 		if err != nil {
 			return err
+		}
+		if task.SupervisorTaskID != "" {
+			if err = adjustReportCount(ctx, tx, team, task.SupervisorTaskID, -1); err != nil {
+				return err
+			}
 		}
 		task.Status = engine.Cancelled
 		task.EndedAt = now()
@@ -984,7 +1007,9 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 				return err
 			}
 		}
-		if task.Supervise {
+		if task.ReviewCount > 0 {
+			input.Prompt += "\n\n[Supervisor assignment. " + strconv.Itoa(task.ReviewCount) + " report tasks. Samples arrive automatically. Handle only open checks. Coordinate with peers as needed before your final guide. Use check_in only for unresolved decisions. Your last guide ends supervision.]"
+		} else if task.Supervise {
 			input.Prompt += "\n\n[Supervisor assignment. Only team communications. Check your direct reports during work. Use review(timeout_ms=20000) to wait for samples. Correct locally via guide. Escalate only decisions beyond your remit via check_in. Do not forward private details.]"
 		}
 		if task.SupervisorTaskID != "" {

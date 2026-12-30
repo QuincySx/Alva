@@ -139,3 +139,41 @@ func TestTeamSupervisorCannotFallBackOutsideAlva(t *testing.T) {
 		t.Fatal("unguarded fallback", count, e)
 	}
 }
+
+func TestTeamSupervisorReportLimitAndReplacement(t *testing.T) {
+	ctx := t.Context()
+	s := newStore(t)
+	lead, d, _, _ := teamFixture(t, s)
+	add := func(name string) hub.Worker {
+		w, err := s.AddWorker(ctx, lead.ID, d.Team.ID, name, target("alva"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	manager, worker := add("supervisor"), add("report")
+	queue := func(w hub.Worker, a hub.WorkerAssignment, allowed bool) hub.WorkerTask {
+		t.Helper()
+		j, e := s.EnqueueWorkerAssignment(ctx, lead.ID, d.Team.ID, w.ID, a, "", "")
+		if (e == nil) != allowed {
+			t.Fatal(j, e)
+		}
+		return j
+	}
+	queue(manager, hub.WorkerAssignment{Scope: "x", ReviewCount: 1}, false)
+	queue(manager, hub.WorkerAssignment{Scope: "x", Supervise: true, ReviewCount: 17}, false)
+	root := queue(manager, hub.WorkerAssignment{Scope: "x", Supervise: true, ReviewCount: 1}, true)
+	a := hub.WorkerAssignment{Scope: "y", SupervisorTaskID: root.ID, Checkpoint: "sample"}
+	child := queue(worker, a, true)
+	queue(worker, a, false)
+	if err := s.CancelQueuedTask(ctx, lead.ID, d.Team.ID, worker.ID, child.ID); err != nil {
+		t.Fatal(err)
+	}
+	queue(worker, a, true)
+	c, err := s.ClaimWorkerTask(ctx, lead.ID, d.Team.ID, manager.ID)
+	if err != nil || c.Claim == nil || c.Task.ReviewCount != 1 {
+		t.Fatal(c, err)
+	}
+	queue(worker, a, false)
+	complete(t, s, *c.Claim, "native-supervisor")
+}

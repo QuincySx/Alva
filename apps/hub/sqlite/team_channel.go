@@ -21,9 +21,9 @@ func (s *Store) ActiveWorkerReview(ctx context.Context, sessionID string) (hub.W
 	var r hub.WorkerReview
 	var a hub.WorkerAssignment
 	err := s.db.QueryRowContext(ctx, `SELECT t.id,coalesce(json_extract(t.data,'$.checkpoint'),''),coalesce(json_extract(t.data,'$.brief_pattern'),''),
-		coalesce(json_extract(t.data,'$.supervise'),0),coalesce(json_extract(t.data,'$.supervisor_task_id'),'')
+		coalesce(json_extract(t.data,'$.supervise'),0),coalesce(json_extract(t.data,'$.supervisor_task_id'),''),coalesce(json_extract(t.data,'$.review_count'),0)
 		FROM hub_workers w JOIN hub_worker_tasks t ON t.worker=w.id AND t.team=w.team
-		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&r.TaskID, &a.Checkpoint, &a.BriefPattern, &a.Supervise, &a.SupervisorTaskID)
+		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&r.TaskID, &a.Checkpoint, &a.BriefPattern, &a.Supervise, &a.SupervisorTaskID, &r.ReviewCount)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, nil
 	}

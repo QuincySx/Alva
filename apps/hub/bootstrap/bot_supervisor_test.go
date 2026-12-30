@@ -19,7 +19,7 @@ import (
 // One real native run per task on a shared single-slot connection. Only the
 // provider is scripted. No prompt, tool grants or responses are injected.
 func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
-	for _, mode := range []string{"local", "escalate", "stop-manager", "verify-id"} {
+	for _, mode := range []string{"local", "escalate", "stop-manager", "verify-id", "batch"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var tools, managerCalls, leadCalls, workerCalls atomic.Int32
@@ -67,7 +67,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 					send(fmt.Sprintf(`{"action":"guide","check_id":"%s","decision":"revise","body":"%s"}`, id, body))
 				}
 				switch {
-				case strings.Contains(text, "[Split Chat:"):
+				case strings.Contains(text, "[Split Chat:") && !strings.Contains(text, "PRIVATE-CTO"):
 					if leadCalls.Add(1) != 1 || mode != "escalate" || !strings.Contains(text, "REQUEST-EXCEPTION") || strings.Contains(text, "RAW-") || strings.Contains(text, "PRIVATE-") {
 						t.Error("wrong lead scope", text)
 					}
@@ -78,6 +78,13 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 					}
 					n := managerCalls.Add(1)
 					switch {
+					case mode == "batch":
+						if n != 1 || !strings.Contains(text, "SAMPLE-44") {
+							t.Error("unexpected manager invocation", n)
+							waitReply(w, "", "", "error")
+							return
+						}
+						guide("LOCAL-20")
 					case n == 1:
 						send(`{"action":"review","timeout_ms":5000}`)
 					case n == 2:
@@ -149,7 +156,11 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				}
 				return job
 			}
-			sup := queue(manager, hub.WorkerAssignment{Scope: "PRIVATE-CTO", Supervise: true})
+			count := 0
+			if mode == "batch" {
+				count = 1
+			}
+			sup := queue(manager, hub.WorkerAssignment{Scope: "PRIVATE-CTO", Supervise: true, ReviewCount: count})
 			child := queue(dev, hub.WorkerAssignment{Scope: "RAW-WORKER", SupervisorTaskID: sup.ID, Checkpoint: "one sample"})
 			for _, w := range []hub.Worker{dev, manager} {
 				if e = s.Teams.Resume(ctx, lead, team, w.ID); e != nil {
@@ -211,7 +222,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				if !stopped || check.Status != engine.Failed || workerCalls.Load() != 1 {
 					t.Fatal("manager stop allowed work", stopped, check, workerCalls.Load())
 				}
-			} else if check.Status != engine.Succeeded || workerCalls.Load() != 2 || int(managerCalls.Load()) != 3+expected {
+			} else if check.Status != engine.Succeeded || workerCalls.Load() != 2 || int(managerCalls.Load()) != 3+expected-2*count {
 				t.Fatalf("status=%v outcome=%+v calls=%d/%d manager=%+v", check.Status, check.Outcome, workerCalls.Load(), managerCalls.Load(), s.Teams.Status(manager.ID))
 			}
 			if v := slots.Snapshot(); v.ActiveGlobal != 0 || v.Queued != 0 {

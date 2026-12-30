@@ -172,8 +172,15 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		})
 	}
 	if a.Action == "check_in" {
+		limit := wait
+		if target.supervisor != "" && a.TimeoutMS == nil {
+			limit = time.Minute
+		}
 		reply, err := hub.AwaitTeam(ctx, t.ProductID, func() (workerGuidance, error) {
-			return s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
+			return s.Teams.split.checkWithin(ctx, target, name, a.Body, wait, limit, func() {
+				if t.supervising() {
+					t.step.progress(0)
+				}
 				if target.supervisor != "" {
 					if exec, ok := s.Runtime.ActiveExecution(target.supervisor); !ok || exec != target.reviewTeam.execution {
 						s.Teams.split.workerExited(target.reviewTeam.execution)
@@ -185,6 +192,9 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		})
 		if err == nil && t.step != nil {
 			t.step.resolved(reply)
+			if t.supervising() && reply.Status == "answered" {
+				t.step.progress(0)
+			}
 		}
 		return reply, err
 	}
@@ -193,6 +203,8 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 	}
 	if t.reply != nil {
 		t.reply.accepted(target.reviewTeam, e, a, name)
+	} else if t.step != nil {
+		t.step.reported(target, e, a, name)
 	}
 	return map[string]string{"status": "answered", "check_id": a.CheckID}, nil
 }

@@ -91,6 +91,7 @@ type WorkerAssignment struct {
 	Checkpoint       string
 	BriefPattern     string
 	Supervise        bool
+	ReviewCount      int
 	SupervisorTaskID string
 }
 
@@ -99,6 +100,9 @@ type WorkerAssignment struct {
 func (a WorkerAssignment) ValidateReview() error {
 	if _, err := ParseWorkerCheckpoint(a.Checkpoint, a.BriefPattern); err != nil {
 		return err
+	}
+	if a.ReviewCount < 0 || a.ReviewCount > 16 || a.ReviewCount != 0 && !a.Supervise {
+		return errors.New("review_count is only for supervise and must be 1..16")
 	}
 	if a.Supervise && (a.SupervisorTaskID != "" || a.Checkpoint != "" || len(a.Claims) > 0) {
 		return errors.New("supervise is a communication-only task, omit claims, supervisor_task_id and checkpoint")
@@ -117,13 +121,14 @@ func (a WorkerAssignment) ValidateReview() error {
 }
 
 func (a WorkerAssignment) RequiresReview() bool {
-	return a.Checkpoint != "" || a.BriefPattern != "" || a.Supervise || a.SupervisorTaskID != ""
+	return a.Checkpoint != "" || a.BriefPattern != "" || a.Supervise || a.ReviewCount != 0 || a.SupervisorTaskID != ""
 }
 
 type WorkerReview struct {
 	WorkerCheckpoint
 	TaskID           string
 	Supervise        bool
+	ReviewCount      int
 	SupervisorTaskID string
 }
 
@@ -175,6 +180,7 @@ type WorkerTask struct {
 	Checkpoint       string             `json:"checkpoint,omitempty"`
 	BriefPattern     string             `json:"brief_pattern,omitempty"`
 	Supervise        bool               `json:"supervise,omitempty"`
+	ReviewCount      int                `json:"review_count,omitempty"`
 	SupervisorTaskID string             `json:"supervisor_task_id,omitempty"`
 	Claims           []ResourceClaim    `json:"claims"`
 	Status           engine.Outcome     `json:"status"`

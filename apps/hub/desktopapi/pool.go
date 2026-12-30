@@ -24,7 +24,7 @@ import (
 //	-9: 2026-12-30 reviewed private Bot profile bindings
 //	-10: 2026-12-30 per-member pending state in group reviews
 //	-11: 2026-12-30 worker queue blocking reason in status and overview
-const ProtocolRevision int64 = -15
+const ProtocolRevision int64 = -16
 
 // IDs are local to a protocol revision. Derive them from the port types,
 // independent of which optional services happen to be installed.
