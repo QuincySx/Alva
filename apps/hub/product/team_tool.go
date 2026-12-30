@@ -31,6 +31,8 @@ type TeamTool struct {
 	routes              []hub.Target
 }
 
+const guidanceDecisions = "proceed = original plan unchanged, revise = any correction (also after clarification), clarify = ask for one missing fact, escalate = stop for user input. Match body to decision."
+
 // NewTeamTool freezes the role for this run without embedding IDs in the
 // provider's tool schema or prompt. Mail still verifies both ends at use.
 func NewTeamTool(ctx context.Context, s *HubService, productID, nativeID string, guard *security.Guard) (*TeamTool, error) {
@@ -89,12 +91,12 @@ func (t *TeamTool) configuredTargets() []hub.Target {
 func (*TeamTool) Name() string { return "hub_team" }
 func (t *TeamTool) Description() string {
 	if t.reply != nil {
-		return "guide(check_id,decision,body) answers a paused worker. Body up to 512 UTF-8 bytes. review lists remaining checks. Neither action grants permissions."
+		return "guide(check_id,decision,body) answers a paused worker. Up to 512 UTF-8 bytes. review lists pending checks. " + guidanceDecisions
 	}
 	if t.workerTeam != "" {
-		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic. For mid-task review use check_in(body) with a brief fact, plan or question (max 512 UTF-8 bytes). It waits for the lead. Apply revise, answer clarify via another check_in, stop on escalate or unanswered. No permissions granted."
+		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic. For mid-task review use check_in(body) with a brief fact, plan or question (max 512 UTF-8 bytes). It waits for the lead. proceed keeps your plan unchanged. Apply revise, answer clarify via another check_in, stop on escalate or unanswered. No permissions granted."
 	}
-	return "Hub team. For live supervision review(timeout_ms) returns pending worker briefs; guide(check_id,decision,body) answers one before it continues. Decisions: proceed, revise, clarify, escalate. Keep replies within 512 UTF-8 bytes. digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
+	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.reply != nil {

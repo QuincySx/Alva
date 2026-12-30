@@ -17,6 +17,11 @@ func TestBotSplitChatRoleSurfaceAndIdleChecks(t *testing.T) {
 	if !strings.Contains(limited, `"check_in"`) || strings.Contains(limited, `"guide"`) || strings.Contains(limited, `"review"`) || !strings.Contains(full, `"review"`) || !strings.Contains(full, `"guide"`) || strings.Contains(full, `"check_in"`) {
 		t.Error("missing role-scoped in-progress review")
 	}
+	for _, tool := range []*TeamTool{lead.tool, {reply: &reviewReply{}}} {
+		if !strings.Contains(tool.Description(), guidanceDecisions) {
+			t.Fatal("lead must distinguish a change from approval")
+		}
+	}
 	member.call(t, map[string]any{"action": "review", "timeout_ms": 0}, false)
 	member.call(t, map[string]any{"action": "guide", "check_id": "q", "decision": "proceed", "body": "own decision"}, false)
 	member.call(t, map[string]any{"action": "check_in", "body": "idle", "timeout_ms": 1}, false)
