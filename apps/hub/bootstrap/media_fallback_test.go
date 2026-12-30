@@ -130,8 +130,8 @@ func TestMediaFallbackMixedTurnIsolatedReaderAndUsage(t *testing.T) {
 		}
 		switch found {
 		case "image/png":
-			if !strings.Contains(body, "image_url") {
-				t.Error("missing image payload")
+			if !strings.Contains(body, "image_url") || !strings.Contains(body, "Use digits for counts") {
+				t.Error("missing image payload or numeric extraction request")
 			}
 			reader.Add(1)
 			readerChatReply(w, "image-result")
