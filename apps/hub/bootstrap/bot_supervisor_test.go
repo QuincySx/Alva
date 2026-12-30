@@ -19,7 +19,7 @@ import (
 // One real native run per task on a shared single-slot connection. Only the
 // provider is scripted. No prompt, tool grants or responses are injected.
 func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
-	for _, mode := range []string{"local", "escalate", "stop-manager", "verify-id", "batch"} {
+	for _, mode := range []string{"local", "escalate", "stop-manager", "verify-id", "batch", "stop-before-check"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := t.Context()
 			var tools, managerCalls, leadCalls, workerCalls atomic.Int32
@@ -157,7 +157,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				return job
 			}
 			count := 0
-			if mode == "batch" {
+			if mode == "batch" || mode == "stop-before-check" {
 				count = 1
 			}
 			sup := queue(manager, hub.WorkerAssignment{Scope: "PRIVATE-CTO", Supervise: true, ReviewCount: count})
@@ -199,6 +199,15 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 								t.Fatalf("expected local review, got %q", state)
 							}
 						}
+						if mode == "stop-before-check" && sid == dev.SessionID && !stopped {
+							if e = s.Teams.Stop(ctx, lead, team, manager.ID); e != nil {
+								t.Fatal(e)
+							}
+							for s.Teams.Status(manager.ID).Active && time.Now().Before(deadline) {
+								time.Sleep(5 * time.Millisecond)
+							}
+							stopped = true
+						}
 						if mode == "stop-manager" && sid == manager.SessionID && strings.HasPrefix(a.Effect.Description, "Reply to live") {
 							if e = s.Teams.Stop(ctx, lead, team, manager.ID); e != nil {
 								t.Fatal(e)
@@ -231,7 +240,7 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 				}
 				expected++
 			}
-			if mode == "stop-manager" {
+			if mode == "stop-manager" || mode == "stop-before-check" {
 				if !stopped || check.Status != engine.Failed || workerCalls.Load() != 1 {
 					t.Fatal("manager stop allowed work", stopped, check, workerCalls.Load())
 				}

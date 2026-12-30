@@ -2,6 +2,7 @@ package product
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"time"
 
@@ -11,6 +12,59 @@ import (
 )
 
 var errMissingReport = errors.New("指定成员在提交简报前已退出，核对未完成")
+
+// While the supervisor is parked, successful reads on the assigned
+// checkpoint can extend its idle deadline. No file content, argument,
+// path, or additional model request reaches the supervisor.
+type reportWindow struct {
+	deadline, limit time.Time
+	idle            time.Duration
+	settled         map[string]bool
+}
+type evidenceRead struct {
+	tool  string
+	input [32]byte
+}
+
+func (w *workerReview) AfterTool(ctx context.Context, e abi.ToolExecutionContext, call wire.ToolCall, result *wire.ToolResult) error {
+	a := w.assignment
+	if a.SupervisorTaskID == "" || a.TaskID == "" || w.split == nil || ctx.Err() != nil || e.SessionID != w.native || e.CallID != call.ID ||
+		result == nil || result.CallID != call.ID || result.IsError || len(result.Content) == 0 ||
+		call.Name == "hub_team" || e.ActualTool == nil || e.ActualTool.Name() != call.Name || !e.ActualTool.IsReadOnly(call) {
+		return nil
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.checkpoint || w.blocked != nil || len(w.reads) >= 16 {
+		return nil
+	}
+	read := evidenceRead{call.Name, sha256.Sum256(call.Arguments)}
+	if _, ok := w.reads[read]; ok {
+		return nil
+	}
+	if w.reads == nil {
+		w.reads = make(map[evidenceRead]struct{})
+	}
+	w.reads[read] = struct{}{}
+	w.split.reportProgress(w.team, a.SupervisorTaskID, a.TaskID)
+	return nil
+}
+
+func (h *botSplitChat) reportProgress(team, supervisorTask, task string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	now := time.Now()
+	for key, room := range h.rooms {
+		window := room.collecting
+		if window == nil || key.team != team || room.supervisorTask != supervisorTask || window.settled[task] || room.failedReports[task] || !now.Before(window.deadline) {
+			continue
+		}
+		window.deadline = now.Add(window.idle)
+		if window.deadline.After(window.limit) {
+			window.deadline = window.limit
+		}
+	}
+}
 
 // Retain only task IDs while a fixed batch is live. The manager may be
 // guiding a sibling when a worker ends, so a pulse alone is insufficient.

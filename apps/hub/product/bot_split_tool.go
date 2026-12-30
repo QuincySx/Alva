@@ -129,6 +129,12 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		}
 		assigned, ok := s.reportRoom(ch, m.SupervisorTaskID)
 		if !ok {
+			// A missing assigned reviewer cannot be repaired by changing the
+			// call. Stop this assignment instead of prompting the worker to
+			// poll mail or to find an alternate reviewer.
+			if a.Action == "check_in" && t.step != nil && m.SessionID == t.ProductID && m.SupervisorTaskID != "" && m.SupervisorTaskID == t.step.assignment.SupervisorTaskID {
+				return zero, "", errors.New("指定主管已停止，无法提交简报，当前任务已停止")
+			}
 			return zero, "", reviewProblem("assigned supervisor is not running; stop dependent work")
 		}
 		if a.Action == "check_in" {

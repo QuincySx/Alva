@@ -40,6 +40,7 @@ type reviewRoom struct {
 	observers      int
 	supervisorTask string
 	failedReports  map[string]bool
+	collecting     *reportWindow
 }
 
 type liveReview struct {
@@ -257,7 +258,14 @@ func (h *botSplitChat) awaitReview(ctx context.Context, key reviewTeam, timeout 
 	r := h.room(key)
 	r.observers++
 	defer func() { r.observers--; h.release(key, r); h.mu.Unlock() }()
-	end := time.Now().Add(timeout)
+	start := time.Now()
+	end := start.Add(timeout)
+	// Only the implicit first-report wait may follow evidence collection.
+	// An explicit review(timeout_ms) retains its original deadline.
+	if expected > 0 && r.supervisorTask != "" && timeout > 0 && timeout < time.Minute {
+		r.collecting = &reportWindow{deadline: end, limit: start.Add(time.Minute), idle: timeout, settled: settled}
+		defer func() { r.collecting = nil }()
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return reviewPage{}, err
@@ -279,6 +287,9 @@ func (h *botSplitChat) awaitReview(ctx context.Context, key reviewTeam, timeout 
 		}
 		if len(page.Checks) == 0 && r.reportsExhausted(expected, settled) {
 			return reviewPage{}, errMissingReport
+		}
+		if expected > 0 && r.collecting != nil {
+			end = r.collecting.deadline
 		}
 		if len(page.Checks) > 0 || !time.Now().Before(end) {
 			return page, nil

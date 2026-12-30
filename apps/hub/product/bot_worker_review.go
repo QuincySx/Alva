@@ -25,6 +25,7 @@ type workerReview struct {
 	blocked                  error
 	invalidSamples           int
 	lastMail                 uint64
+	reads                    map[evidenceRead]struct{}
 }
 
 func (*workerReview) Name() string { return "hub-worker-review" }
