@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/integration/engine"
@@ -507,9 +506,10 @@ type autoWakeWorkerSummary struct {
 }
 
 type autoWakeDigest struct {
-	TeamID  string                  `json:"team_id"`
-	Status  string                  `json:"status"`
-	Workers []autoWakeWorkerSummary `json:"workers"`
+	MessageSeq uint64                  `json:"message_seq,omitempty"`
+	TeamID     string                  `json:"team_id"`
+	Status     string                  `json:"status"`
+	Workers    []autoWakeWorkerSummary `json:"workers"`
 }
 
 func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSessionID string) (string, error) {
@@ -530,9 +530,10 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 	}
 
 	digest := autoWakeDigest{
-		TeamID:  team.Team.ID,
-		Status:  team.Team.Status,
-		Workers: make([]autoWakeWorkerSummary, 0, len(team.Members)),
+		MessageSeq: team.MessageSeq,
+		TeamID:     team.Team.ID,
+		Status:     team.Team.Status,
+		Workers:    make([]autoWakeWorkerSummary, 0, len(team.Members)),
 	}
 	for _, w := range team.Members {
 		if len(digest.Workers) >= 16 {
@@ -561,39 +562,34 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 		digest.Workers = append(digest.Workers, item)
 	}
 
-	const header = "[DelegationSupervisor auto-wake digest. Workers updated; synthesize status or surface pending approvals. No full history loaded.]\n"
-	encoded, err := json.Marshal(digest)
-	if err != nil {
-		return "", err
-	}
-	if len(header)+len(encoded) > maxAutoWakePromptBytes {
-		for i := range digest.Workers {
-			digest.Workers[i].SummarySnippet = shortText(digest.Workers[i].SummarySnippet, 36)
-			digest.Workers[i].Error = shortText(digest.Workers[i].Error, 48)
-		}
-		encoded, err = json.Marshal(digest)
+	const header = "[DelegationSupervisor auto-wake digest. Report status or pending approvals. Read new mail only if needed.]\n"
+	// Truncate optional fields, never the serialized document. The lead must
+	// retain every worker ID, waiting state and inbox cursor at maximum size.
+	for stage := 0; ; stage++ {
+		encoded, err := json.Marshal(digest)
 		if err != nil {
 			return "", err
 		}
-	}
-	if len(header)+len(encoded) > maxAutoWakePromptBytes {
+		if len(header)+len(encoded) <= maxAutoWakePromptBytes {
+			return header + string(encoded), nil
+		}
 		for i := range digest.Workers {
-			digest.Workers[i].SummarySnippet = ""
-			digest.Workers[i].Error = ""
-		}
-		encoded, err = json.Marshal(digest)
-		if err != nil {
-			return "", err
+			w := &digest.Workers[i]
+			switch stage {
+			case 0:
+				w.SummarySnippet = shortText(w.SummarySnippet, 36)
+				w.Error = shortText(w.Error, 48)
+			case 1:
+				w.SummarySnippet, w.Error, w.WorkspaceBase = "", "", ""
+			case 2:
+				w.Name = ""
+			case 3:
+				w.TaskID = ""
+			default:
+				return "", errors.New("team wake exceeds the metadata budget")
+			}
 		}
 	}
-	prompt := header + string(encoded)
-	if len(prompt) > maxAutoWakePromptBytes {
-		prompt = prompt[:maxAutoWakePromptBytes]
-		for !utf8.ValidString(prompt) {
-			prompt = prompt[:len(prompt)-1]
-		}
-	}
-	return prompt, nil
 }
 
 // Close cancels pending wake timers and waits for all supervisor goroutines to

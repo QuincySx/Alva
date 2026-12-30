@@ -122,3 +122,36 @@ func TestTeamChannelRejectsUnknownMailboxRecipient(t *testing.T) {
 		t.Fatalf("unknown member received %d messages: %v", len(got), err)
 	}
 }
+
+func TestTeamChannelWakeIsValidWithFullRosterAndLargeLabels(t *testing.T) {
+	f := newChannelFixture(t)
+	ctx := t.Context()
+	for i := range 14 {
+		name := strings.Repeat("&", 36) + string(rune('A'+i))
+		w, err := f.s.AddWorker(ctx, f.lead.ID, f.team, name, f.s.DefaultTarget, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = f.s.Teams.EnqueueWorker(ctx, f.lead.ID, f.team, w.ID, "work", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, err := f.mb.PostTeamMessage(ctx, f.lead.ID, f.team, f.a.ID, hub.TeamLead, "result", "private-body")
+	if err != nil {
+		t.Fatal(err)
+	}
+	supervisor := NewDelegationSupervisor(f.s)
+	defer supervisor.Close(ctx)
+	prompt, err := supervisor.buildAutoWakePrompt(ctx, f.lead.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, raw, _ := strings.Cut(prompt, "\n")
+	var wake struct {
+		Workers    []autoWakeWorkerSummary `json:"workers"`
+		MessageSeq uint64                  `json:"message_seq"`
+	}
+	if err = json.Unmarshal([]byte(raw), &wake); err != nil || len(wake.Workers) != 16 || wake.MessageSeq != m.Sequence || len(prompt) > 4096 || strings.Contains(raw, "private-body") {
+		t.Fatalf("incomplete wake: %d bytes, %d workers, mail=%d, err=%v", len(prompt), len(wake.Workers), wake.MessageSeq, err)
+	}
+}
