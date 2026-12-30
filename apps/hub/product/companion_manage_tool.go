@@ -39,7 +39,7 @@ func (t *CompanionManageTool) configuredTargets() []hub.Target {
 
 func (*CompanionManageTool) Name() string { return "hub_companion" }
 func (*CompanionManageTool) Description() string {
-	return "List or manage persistent role Bots (companions), project groups, shared non-sensitive specs, and Bot personal experience drafts. create_group saves a group without starting a round. Mutations follow the session approval policy. add_experience saves a draft for human confirmation."
+	return "List or manage persistent role Bots (companions), project groups, shared non-sensitive specs, and Bot personal experience drafts. For existing team worker IDs use hub_team digest. list_companions returns profile IDs, names and routes without role instructions. create_group saves a group without starting a round. Mutations follow the session approval policy. add_experience saves a draft for human confirmation."
 }
 func (*CompanionManageTool) ParametersSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{"action":{"enum":["list_companions","list_groups","list_shared_specs","create_companion","create_group","add_experience"]},"name":{"type":"string","maxLength":120},"role":{"type":"string","maxLength":4096},"target_index":{"type":"integer","minimum":0,"maximum":16387},"workspace":{"type":"string","maxLength":4096},"member_ids":{"type":"array","description":"For create_group, provide existing Bot IDs in speaking order.","minItems":1,"maxItems":16,"items":{"type":"string","maxLength":128}},"context_mode":{"type":"string","enum":["auto","history","relay","board","independent","critic","refine","lead","triage","vote","handoff","blackboard"],"description":"create_group only. Default auto chooses a mode each round. history shares bounded group history, relay sends the previous reply, board shares summaries, independent omits peer replies, critic does one-pass double-blind review, refine loops double-blind review and author revision on BLOCK, lead briefs parallel specialists and synthesizes, triage routes to selected specialists or skips, vote runs blind parallel candidates then judges, handoff transfers control dynamically via ALVA_HANDOFF, blackboard shares structured Facts/Decisions/Blockers/Artifacts."},"shared_spec_ids":{"type":"array","maxItems":16,"items":{"type":"string","maxLength":128}},"companion_id":{"type":"string","maxLength":128},"kind":{"enum":["experience","summary"]},"title":{"type":"string","maxLength":256},"content":{"type":"string","maxLength":8192},"group_allowed":{"type":"boolean"}},"required":["action"],"additionalProperties":false}`)
@@ -185,17 +185,18 @@ func (t *CompanionManageTool) Execute(ctx context.Context, e abi.ToolExecutionCo
 		if err != nil {
 			return wire.ToolResult{}, err
 		}
+		// A roster lookup is not a request for other Bots' system
+		// prompts. Expose only the identifiers and available routes.
 		type item struct {
 			ID       string `json:"id"`
 			Name     string `json:"name"`
-			Role     string `json:"role,omitempty"`
 			EngineID string `json:"engine_id,omitempty"`
 			ModelID  string `json:"model_id,omitempty"`
 			Enabled  bool   `json:"enabled"`
 		}
 		out := make([]item, 0, len(list))
 		for _, p := range list {
-			out = append(out, item{ID: p.ID, Name: p.Name, Role: shortText(p.Role, 160), EngineID: p.Target.EngineID, ModelID: p.Target.ModelID, Enabled: p.Enabled})
+			out = append(out, item{ID: p.ID, Name: p.Name, EngineID: p.Target.EngineID, ModelID: p.Target.ModelID, Enabled: p.Enabled})
 		}
 		payload = map[string]any{"companions": out}
 

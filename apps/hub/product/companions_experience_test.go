@@ -152,8 +152,16 @@ func TestCompanionExperienceScopingAndGroupSharedSpecs(t *testing.T) {
 	execCtx := func(id string) abi.ToolExecutionContext {
 		return abi.ToolExecutionContext{SessionID: branch.NativeSessionID, RunID: "exp-test", CallID: id, ActualTool: tool}
 	}
-	if _, err := tool.Execute(ctx, execCtx("c1"), wire.ToolCall{ID: "c1", Name: "hub_companion", Arguments: json.RawMessage(`{"action":"list_companions"}`)}); err != nil {
+	roster, err := tool.Execute(ctx, execCtx("c1"), wire.ToolCall{ID: "c1", Name: "hub_companion", Arguments: json.RawMessage(`{"action":"list_companions"}`)})
+	if err != nil {
 		t.Fatalf("list_companions should not require approval: %v", err)
+	}
+	if len(roster.Content) != 1 {
+		t.Fatalf("unexpected roster size %d", len(roster.Content))
+	}
+	got := roster.Content[0].Text
+	if !strings.Contains(got, dev.ID) || !strings.Contains(got, dev.Name) || strings.Contains(got, dev.Role) || strings.Contains(got, `"role"`) {
+		t.Fatal("the model roster should support assignment without exposing another Bot's instructions")
 	}
 	if approvals != 0 {
 		t.Fatalf("read action requested approval %d times", approvals)
