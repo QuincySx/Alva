@@ -17,18 +17,22 @@ func (s *Store) WorkerTeamID(ctx context.Context, sessionID string) (string, err
 	return team, normalizeStoreError(err)
 }
 
-func (s *Store) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (hub.WorkerCheckpoint, error) {
-	var checkpoint, pattern string
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(json_extract(t.data,'$.checkpoint'),''), coalesce(json_extract(t.data,'$.brief_pattern'),'')
+func (s *Store) ActiveWorkerReview(ctx context.Context, sessionID string) (hub.WorkerReview, error) {
+	var r hub.WorkerReview
+	var a hub.WorkerAssignment
+	err := s.db.QueryRowContext(ctx, `SELECT t.id,coalesce(json_extract(t.data,'$.checkpoint'),''),coalesce(json_extract(t.data,'$.brief_pattern'),''),
+		coalesce(json_extract(t.data,'$.supervise'),0),coalesce(json_extract(t.data,'$.supervisor_task_id'),'')
 		FROM hub_workers w JOIN hub_worker_tasks t ON t.worker=w.id AND t.team=w.team
-		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&checkpoint, &pattern)
+		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&r.TaskID, &a.Checkpoint, &a.BriefPattern, &a.Supervise, &a.SupervisorTaskID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return hub.WorkerCheckpoint{}, nil
+		return r, nil
 	}
 	if err != nil {
-		return hub.WorkerCheckpoint{}, normalizeStoreError(err)
+		return r, normalizeStoreError(err)
 	}
-	return hub.ParseWorkerCheckpoint(checkpoint, pattern)
+	r.Supervise, r.SupervisorTaskID = a.Supervise, a.SupervisorTaskID
+	r.WorkerCheckpoint, err = hub.ParseWorkerCheckpoint(a.Checkpoint, a.BriefPattern)
+	return r, err
 }
 
 // TeamChannel reads one consistent, capped view. A member cannot supply a
@@ -105,6 +109,7 @@ func readTeamProgress(ctx context.Context, tx *sql.Tx, m *hub.TeamMember) error 
         json_extract(b.data,'$.target.engine_id'), json_extract(b.data,'$.target.model_id'),
         coalesce(t.id,''), coalesce(t.seq,0), coalesce(t.status,''), coalesce(t.turn,''),
         CASE WHEN t.status='waiting' THEN coalesce((SELECT json_extract(v.data,'$.active_attempt_id') FROM hub_turns v WHERE v.id=t.turn),'') ELSE '' END,
+        coalesce(json_extract(t.data,'$.supervise'),0),coalesce(json_extract(t.data,'$.supervisor_task_id'),''),
         coalesce(substr(json_extract(t.data,'$.scope'),1,160),''),
         coalesce(substr(json_extract(t.data,'$.outcome.summary'),1,160),''),
         q.n, coalesce(q.head,0), coalesce(q.tail,0)
@@ -115,5 +120,5 @@ func readTeamProgress(ctx context.Context, tx *sql.Tx, m *hub.TeamMember) error 
     (SELECT min(seq) FROM hub_worker_tasks WHERE worker=? AND status='waiting'),
     (SELECT max(seq) FROM hub_worker_tasks WHERE worker=?))
  WHERE s.id=? AND coalesce(json_extract(s.data,'$.deleted_at'),0)=0`, m.ID, m.ID, m.ID, m.ID, m.SessionID).Scan(
-		&m.Status, &m.Workspace, &m.EngineID, &m.ModelID, &m.TaskID, &m.TaskSeq, &m.TaskStatus, &m.TurnID, &m.WaitAttemptID, &m.Scope, &m.Summary, &m.Queued, &m.QueueHead, &m.QueueTail)
+		&m.Status, &m.Workspace, &m.EngineID, &m.ModelID, &m.TaskID, &m.TaskSeq, &m.TaskStatus, &m.TurnID, &m.WaitAttemptID, &m.Supervise, &m.SupervisorTaskID, &m.Scope, &m.Summary, &m.Queued, &m.QueueHead, &m.QueueTail)
 }

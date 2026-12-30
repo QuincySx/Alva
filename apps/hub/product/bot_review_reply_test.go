@@ -12,7 +12,7 @@ import (
 func TestBotReviewReplyRequiresMatchingTurnAndLastReceipt(t *testing.T) {
 	for _, mode := range []string{"accepted", "unapproved", "other-run", "other-session", "new-input", "batch", "other-call", "denied", "other-check", "another-worker"} {
 		t.Run(mode, func(t *testing.T) {
-			key := reviewTeam{"lead", "team"}
+			key := reviewTeam{lead: "lead", team: "team"}
 			var split botSplitChat
 			defer split.close()
 			r := &reviewReply{split: &split, native: "native"}
@@ -108,7 +108,7 @@ func TestBotReviewReplyAllOrNothingAcrossWorkers(t *testing.T) {
 				if mode == "partial" && id == "blue" {
 					continue
 				}
-				r.accepted(reviewTeam{"lead", "team"}, abi.ToolExecutionContext{RunID: rt.RunID, CallID: id}, teamArgs{CheckID: "check-" + id, Body: "use " + id}, id)
+				r.accepted(reviewTeam{lead: "lead", team: "team"}, abi.ToolExecutionContext{RunID: rt.RunID, CallID: id}, teamArgs{CheckID: "check-" + id, Body: "use " + id}, id)
 			}
 			var text string
 			sent := false

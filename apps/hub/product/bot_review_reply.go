@@ -28,6 +28,10 @@ type acceptedGuide struct {
 func (*reviewReply) Name() string { return "hub-live-review" }
 
 func (*reviewReply) BeforeModel(_ context.Context, _ abi.RuntimeContext, req *abi.ModelRequest) error {
+	return restrictTeamModel(req)
+}
+
+func restrictTeamModel(req *abi.ModelRequest) error {
 	if !req.Config.AllowsTool("hub_team") {
 		return errors.New("the lead cannot use team guidance in this session")
 	}

@@ -877,9 +877,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			builder.Plugin(product.TeamPlugin{Tool: teamTool})
 			trustedTools = append(trustedTools, teamTool)
 		} else if a.Service != nil && a.Service.Teams != nil {
-			if focus, err := a.Service.ActiveWorkerCheckpoint(ctx, request.OwnerID); err != nil {
+			if focus, err := a.Service.ActiveWorkerReview(ctx, request.OwnerID); err != nil {
 				return nil, err
-			} else if focus.Focus != "" {
+			} else if focus.Required() {
 				return nil, errors.New("当前模式不支持任务要求的主控核对，未启动成员")
 			}
 		}

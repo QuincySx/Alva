@@ -567,10 +567,10 @@ func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string
 func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch string, assignment hub.WorkerAssignment, composer *hub.ComposerTurnInput, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
 	var task hub.WorkerTask
 	scope, claims, dependsOn := assignment.Scope, assignment.Claims, assignment.DependsOn
-	if _, err := hub.ParseWorkerCheckpoint(assignment.Checkpoint, assignment.BriefPattern); err != nil {
+	if err := assignment.ValidateReview(); err != nil {
 		return task, err
 	}
-	if len(claims) == 0 {
+	if len(claims) == 0 && !assignment.Supervise {
 		claims = []hub.ResourceClaim{{Path: ".", Write: true}}
 	}
 	if err := hub.ValidateTask(scope, claims); err != nil {
@@ -594,12 +594,21 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if w.Lifecycle == hub.WorkerArchived {
 			return errors.New("archived Worker requires explicit restore")
 		}
-		if requiredBranch != "" || assignment.Checkpoint != "" {
+		if assignment.SupervisorTaskID != "" {
+			st, e := supervisorStatus(ctx, tx, team, id, assignment.SupervisorTaskID)
+			if e != nil {
+				return e
+			}
+			if st != hub.TaskQueued && st != hub.Running {
+				return errors.New("supervisor_task_id must identify another active or queued supervisor task in this team")
+			}
+		}
+		if requiredBranch != "" || assignment.RequiresReview() {
 			current, err := read[hub.Session](ctx, tx, liveSessionQuery, w.SessionID)
 			if err != nil {
 				return err
 			}
-			if assignment.Checkpoint != "" {
+			if assignment.RequiresReview() {
 				branch, e := read[hub.Branch](ctx, tx, `SELECT data FROM hub_branches WHERE session=? AND id=?`, w.SessionID, current.ActiveBranchID)
 				if e != nil {
 					return e
@@ -641,7 +650,7 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if err != nil {
 			return err
 		}
-		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
+		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Supervise: assignment.Supervise, SupervisorTaskID: assignment.SupervisorTaskID, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
 		data, err := body(task)
 		if err != nil {
 			return err
@@ -671,6 +680,20 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 	})
 	return task, err
 }
+
+// Only a lead can attach an assignment, and only to a different worker's
+// already existing communication-only task. No mutable names or role prompts
+// select the reviewer. Recheck on claim so an old task cannot be retargeted.
+func supervisorStatus(ctx context.Context, tx *sql.Tx, team, worker, id string) (engine.Outcome, error) {
+	var st engine.Outcome
+	err := tx.QueryRowContext(ctx, `SELECT t.status FROM hub_worker_tasks t JOIN hub_workers w ON w.team=t.team AND w.id=t.worker
+	WHERE t.team=? AND t.id=? AND t.worker<>? AND w.state=? AND json_extract(t.data,'$.supervise')=1`, team, id, worker, hub.WorkerActive).Scan(&st)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return st, err
+}
+
 func queuedTask(ctx context.Context, tx *sql.Tx, lead, team, worker, id string) (hub.WorkerTask, error) {
 	if _, err := teamRecord(ctx, tx, lead, team); err != nil {
 		return hub.WorkerTask{}, err
@@ -691,7 +714,8 @@ func (s *Store) EditQueuedTask(ctx context.Context, lead, team, worker, id, scop
 	defer func() {
 		providerResult0 = normalizeStoreError(providerResult0)
 	}()
-	if len(claims) == 0 {
+	explicitClaims := len(claims) > 0
+	if !explicitClaims {
 		claims = []hub.ResourceClaim{{Path: ".", Write: true}}
 	}
 	if err := hub.ValidateTask(scope, claims); err != nil {
@@ -706,6 +730,12 @@ func (s *Store) EditQueuedTask(ctx context.Context, lead, team, worker, id, scop
 			return errors.New("queued Worker composer task identity is corrupt")
 		}
 		task.Scope = scope
+		if task.Supervise {
+			if explicitClaims {
+				return errors.New("a supervisor cannot take file claims")
+			}
+			claims = nil
+		}
 		task.Claims = append([]hub.ResourceClaim(nil), claims...)
 		if task.ComposerInput != nil {
 			input := task.ComposerInput
@@ -856,6 +886,22 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 		if task.RequiredBranchID != "" && task.RequiredBranchID != current.ActiveBranchID {
 			return errors.New("queued Worker draft belongs to a parked branch; return to its saved branch or explicitly cancel/requeue the task, no attachment replay on another route")
 		}
+		// A report and its supervisor must overlap. The supervisor is not
+		// a prerequisite that should have finished.
+		if task.SupervisorTaskID != "" {
+			status, e := supervisorStatus(ctx, tx, team, worker, task.SupervisorTaskID)
+			if e != nil {
+				return e
+			}
+			switch status {
+			case hub.Running:
+			case hub.TaskQueued:
+				result.BlockedBy = append(result.BlockedBy, task.SupervisorTaskID)
+			default:
+				result.BlockedOn = hub.WorkerDependencyFailed
+				result.BlockedBy = append(result.BlockedBy, "supervisor:"+task.SupervisorTaskID)
+			}
+		}
 		// Enforce task DAG dependencies before acquiring resource claims.
 		for _, depID := range task.DependsOn {
 			var depStatus string
@@ -937,6 +983,12 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 			if err = validateWorkerComposerInput(ctx, tx, w.SessionID, input); err != nil {
 				return err
 			}
+		}
+		if task.Supervise {
+			input.Prompt += "\n\n[Supervisor assignment. Only team communications. Check your direct reports during work. Use review(timeout_ms=20000) to wait for samples. Correct locally via guide. Escalate only decisions beyond your remit via check_in. Do not forward private details.]"
+		}
+		if task.SupervisorTaskID != "" {
+			input.Prompt += "\n\n[Your check_in goes only to the supervisor assigned to this task.]"
 		}
 		if task.Checkpoint != "" || task.BriefPattern != "" {
 			if _, err = hub.ParseWorkerCheckpoint(task.Checkpoint, task.BriefPattern); err != nil {

@@ -91,6 +91,7 @@ func (h *botSplitChat) nextQuestion(team, session, execution string) string {
 func (h *botSplitChat) workerExited(execution string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.closeReportsLocked(execution)
 	if q := h.queries[execution]; q != nil {
 		q.result = reviewPage{Status: "ended"}
 		delete(h.queries, execution)

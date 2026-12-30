@@ -25,7 +25,10 @@ type botSplitChat struct {
 	queries map[string]*reviewRequest
 }
 
-type reviewTeam struct{ lead, team string }
+type reviewTeam struct {
+	lead, team            string
+	supervisor, execution string
+}
 type reviewOwner struct {
 	reviewTeam
 	worker, session, task, turn, execution string
@@ -259,7 +262,7 @@ func (h *botSplitChat) owner(key reviewTeam, id string) (reviewOwner, bool) {
 
 // Only a lead-facing snapshot exposes checkpoint status. No question or
 // answer is copied into a worker roster, status cursor or another session.
-func (s *HubService) workerCheck(team hub.TeamRun, member hub.TeamMember) (state, id string) {
+func (s *HubService) workerCheck(key reviewTeam, member hub.TeamMember) (state, id string) {
 	if member.TaskStatus != hub.Running || member.TurnID == "" || s.Runtime == nil {
 		return "", ""
 	}
@@ -267,7 +270,6 @@ func (s *HubService) workerCheck(team hub.TeamRun, member hub.TeamMember) (state
 	if !active || exec == "" {
 		return "", ""
 	}
-	key := reviewTeam{team.LeadSessionID, team.ID}
 	owner := reviewOwner{key, member.ID, member.SessionID, member.TaskID, member.TurnID, exec}
 	h := &s.Teams.split
 	h.mu.Lock()

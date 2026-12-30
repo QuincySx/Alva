@@ -842,6 +842,17 @@ func (s *Store) BeginFallback(ctx context.Context, previous string, target hub.T
 		if !authorized {
 			return errors.New("fallback account/billing route not explicitly authorized")
 		}
+		if target.EngineID != "alva" {
+			// Automatic billing consent does not authorize dropping a live
+			// checkpoint or the supervisor's team-only tool restriction.
+			task, e := read[hub.WorkerTask](ctx, tx, `SELECT data FROM hub_worker_tasks WHERE turn=?`, turn.ID)
+			if e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return e
+			}
+			if turn.Origin == hub.TurnOriginBotReview || task.Supervise || task.Checkpoint != "" || task.SupervisorTaskID != "" {
+				return errors.New("本次团队核对需要 Alva 工具，不能切换到外部引擎")
+			}
+		}
 		branch, err := attemptBranch(ctx, tx, detail.Session, target)
 		if err != nil {
 			return err

@@ -51,7 +51,7 @@ func TestBotSplitChatAutoWakeContainsOnlyLiveBriefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	split := &f.s.Teams.split
-	key := reviewTeam{f.lead.ID, f.team}
+	key := reviewTeam{lead: f.lead.ID, team: f.team}
 	address := reviewOwner{key, f.a.ID, f.a.SessionID, "task-1", "turn-1", "attempt-1"}
 	done := make(chan workerGuidance, 1)
 	go func() {
@@ -100,7 +100,7 @@ func TestBotSplitChatNoExtraWakeAfterAnswer(t *testing.T) {
 
 func TestBotSplitChatStaleGuidanceAndCancellation(t *testing.T) {
 	ctx := t.Context()
-	key := reviewTeam{"lead", "team"}
+	key := reviewTeam{lead: "lead", team: "team"}
 	var split botSplitChat
 	a := reviewOwner{key, "member", "session", "task", "turn", "exec"}
 	cancelCtx, cancel := context.WithCancel(ctx)
@@ -116,7 +116,7 @@ func TestBotSplitChatStaleGuidanceAndCancellation(t *testing.T) {
 	}
 	id := p.Checks[0].CheckID
 	for _, bad := range []reviewOwner{
-		{reviewTeam{"other", "team"}, "member", "session", "task", "turn", "exec"},
+		{reviewTeam{lead: "other", team: "team"}, "member", "session", "task", "turn", "exec"},
 		{key, "peer", "session", "task", "turn", "exec"},
 		{key, "member", "session", "task-2", "turn", "exec"},
 		{key, "member", "session", "task", "turn-2", "exec"},

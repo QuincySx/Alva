@@ -19,7 +19,7 @@ type workerReview struct {
 	native                   string
 	mu                       sync.Mutex
 	checkpoint               bool
-	constraint               hub.WorkerCheckpoint
+	assignment               hub.WorkerReview
 	requireCheck             bool
 	blocked                  error
 	invalidSamples           int
@@ -50,6 +50,14 @@ func (w *workerReview) BeforeModel(_ context.Context, rt abi.RuntimeContext, req
 	defer w.mu.Unlock()
 	if w.blocked != nil {
 		return w.blocked
+	}
+	if w.assignment.Supervise {
+		if rt.InvocationSessionID != w.native {
+			return errors.New("主管任务仅允许当前会话使用团队工具")
+		}
+		if err := restrictTeamModel(req); err != nil {
+			return err
+		}
 	}
 	if w.split != nil && w.execution != "" {
 		if focus := w.split.nextQuestion(w.team, w.session, w.execution); focus != "" {
@@ -82,6 +90,9 @@ func (w *workerReview) AfterModel(_ context.Context, _ abi.RuntimeContext, msg *
 			continue
 		}
 		calls++
+		if w.assignment.Supervise && c.Name != "hub_team" {
+			return errors.New("主管任务仅可使用团队通信")
+		}
 		if c.Name == "hub_team" {
 			var a struct{ Action string }
 			if json.Unmarshal(c.Arguments, &a) == nil && a.Action == "check_in" {
@@ -101,11 +112,11 @@ func (w *workerReview) AfterModel(_ context.Context, _ abi.RuntimeContext, msg *
 const mismatchBrief = "Brief not sent. Return only the sample matching the assigned brief_pattern in check_in body. Omit commentary and raw data."
 
 func (w *workerReview) invalidBrief(call wire.ToolCall) bool {
-	if call.Name != "hub_team" || w.constraint.Focus == "" {
+	if call.Name != "hub_team" || w.assignment.Focus == "" {
 		return false
 	}
 	var a struct{ Action, Body string }
-	return json.Unmarshal(call.Arguments, &a) == nil && a.Action == "check_in" && !w.constraint.Accepts(a.Body)
+	return json.Unmarshal(call.Arguments, &a) == nil && a.Action == "check_in" && !w.assignment.Accepts(a.Body)
 }
 
 // A mandatory checkpoint permits gathering evidence. Withhold mutations
@@ -114,6 +125,9 @@ func (w *workerReview) invalidBrief(call wire.ToolCall) bool {
 func (w *workerReview) PrepareTool(_ context.Context, pc abi.ToolPreparationContext, call wire.ToolCall) (abi.ToolPreparation, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.assignment.Supervise && call.Name != "hub_team" {
+		return abi.ToolPreparation{}, errors.New("主管任务仅可使用团队通信")
+	}
 	var reason string
 	switch {
 	case w.invalidBrief(call):
@@ -148,6 +162,9 @@ func canGatherEvidence(tool abi.Tool, call wire.ToolCall) bool {
 func (w *workerReview) BeforeTool(_ context.Context, e abi.ToolExecutionContext, call wire.ToolCall) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.assignment.Supervise && call.Name != "hub_team" {
+		return errors.New("主管任务仅可使用团队通信")
+	}
 	if w.invalidBrief(call) {
 		return errors.New(mismatchBrief)
 	}

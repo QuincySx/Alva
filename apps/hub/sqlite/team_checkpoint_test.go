@@ -40,7 +40,7 @@ func TestWorkerCheckpointPersistsUntilThisTaskEnds(t *testing.T) {
 	}
 	assert := func(sid, want string) {
 		t.Helper()
-		focus, err := s.ActiveWorkerCheckpoint(ctx, sid)
+		focus, err := s.ActiveWorkerReview(ctx, sid)
 		if err != nil || focus.Focus != want || !focus.Accepts("BN3") || focus.Accepts("K1360 BN3") != (want == "") {
 			t.Fatal(focus, want, err)
 		}

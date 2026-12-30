@@ -2,6 +2,8 @@ package product
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -19,6 +21,24 @@ func (t *TeamTool) closedReview() error {
 	return reviewProblem(errStaleReview.Error())
 }
 
+// Invalid or expired guidance should never ask the user to approve an
+// impossible action. Execute resolves again after the actual approval.
+func (t *TeamTool) prepareGuidance(ctx context.Context, pc abi.ToolPreparationContext, call wire.ToolCall) (abi.ToolPreparation, error) {
+	if pc.ActualTool != t || call.Name != t.Name() {
+		return abi.ToolPreparation{}, nil
+	}
+	var a teamArgs
+	if json.Unmarshal(call.Arguments, &a) != nil || a.Action != "guide" {
+		return abi.ToolPreparation{}, nil
+	}
+	_, _, err := t.reviewTarget(ctx, a)
+	var problem *abi.ToolFailedError
+	if errors.As(err, &problem) {
+		return abi.ToolPreparation{Result: &wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: problem.Reason}}}}, nil
+	}
+	return abi.ToolPreparation{}, err
+}
+
 // No caller-supplied task or recipient may redirect guidance. Resolve both
 // sides again after an approval, which can outlast the Worker or its task.
 func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, string, error) {
@@ -28,20 +48,28 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 	if err != nil {
 		return zero, "", err
 	}
-	key := reviewTeam{ch.Team.LeadSessionID, ch.Team.ID}
+	key := reviewTeam{lead: ch.Team.LeadSessionID, team: ch.Team.ID}
 	if key.lead == "" || key.team == "" || ch.Team.Status != "active" || (a.TeamID != "" && a.TeamID != key.team) {
 		return zero, "", reviewProblem("this split chat requires the current active team")
 	}
-	if a.FromWorkerID != "" || a.ToWorkerID != "" || a.Action != "request_check" && (a.WorkerID != "" || a.TaskID != "") {
+	if a.FromWorkerID != "" || a.ToWorkerID != "" || a.Action != "request_check" && a.Action != "guide" && (a.WorkerID != "" || a.TaskID != "") {
 		return zero, "", reviewProblem("omit recipient, sender and task IDs for a split chat")
 	}
 	var worker string
 	var expected reviewOwner
+	if a.Action != "check_in" && ch.Self != hub.TeamLead {
+		ch, key, err = t.reports(ctx, ch)
+		if err != nil {
+			return zero, "", err
+		}
+	} else if a.Action != "check_in" && t.ProductID != key.lead {
+		return zero, "", t.closedReview()
+	}
 	if a.Action == "check_in" {
 		if ch.Self == hub.TeamLead || ch.Self == "" || !validBrief(a.Body) || a.CheckID != "" || a.Decision != "" || a.TimeoutMS != nil && *a.TimeoutMS <= 0 {
 			return zero, "", reviewProblem("only a running worker may check_in with a 1..512 byte brief and positive timeout")
 		}
-		if t.step != nil && !t.step.constraint.Accepts(a.Body) {
+		if t.step != nil && !t.step.assignment.Accepts(a.Body) {
 			return zero, "", reviewProblem(mismatchBrief)
 		}
 		worker = ch.Self
@@ -53,14 +81,11 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 			return zero, "", t.closedReview()
 		}
 	} else if a.Action == "request_check" {
-		if ch.Self != hub.TeamLead || t.ProductID != key.lead || a.WorkerID == "" || a.TaskID == "" || !validBrief(a.Body) || a.CheckID != "" || a.Decision != "" || (a.TimeoutMS != nil && *a.TimeoutMS <= 0) {
+		if a.WorkerID == "" || a.TaskID == "" || !validBrief(a.Body) || a.CheckID != "" || a.Decision != "" || (a.TimeoutMS != nil && *a.TimeoutMS <= 0) {
 			return zero, "", reviewProblem("lead request_check requires worker_id and running task_id from digest, a 1..512 byte focus and positive timeout")
 		}
 		worker = a.WorkerID
 	} else {
-		if ch.Self != hub.TeamLead || t.ProductID != key.lead {
-			return zero, "", reviewProblem("only this team's lead can review or guide")
-		}
 		if a.Action == "review" {
 			return reviewOwner{reviewTeam: key}, "", nil
 		}
@@ -77,11 +102,25 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		if !ok {
 			return zero, "", t.closedReview()
 		}
+		// A model may echo the worker ID from review. Treat it as an
+		// assertion only. Never use it to choose the reply recipient.
+		if a.WorkerID != "" && a.WorkerID != expected.worker || a.TaskID != "" && a.TaskID != expected.task {
+			return zero, "", reviewProblem("worker_id or task_id does not match this check; omit them and use the exact check_id")
+		}
 		worker = expected.worker
 	}
 	for _, m := range ch.Members {
 		if m.ID != worker {
 			continue
+		}
+		assigned, ok := s.reportRoom(ch, m.SupervisorTaskID)
+		if !ok {
+			return zero, "", reviewProblem("assigned supervisor is not running; stop dependent work")
+		}
+		if a.Action == "check_in" {
+			key = assigned
+		} else if key != assigned {
+			return zero, "", t.closedReview()
 		}
 		exec, active := s.Runtime.ActiveExecution(m.SessionID)
 		o := reviewOwner{key, m.ID, m.SessionID, m.TaskID, m.TurnID, exec}
@@ -135,7 +174,11 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 	if a.Action == "check_in" {
 		reply, err := hub.AwaitTeam(ctx, t.ProductID, func() (workerGuidance, error) {
 			return s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
-				if s.Delegation != nil {
+				if target.supervisor != "" {
+					if exec, ok := s.Runtime.ActiveExecution(target.supervisor); !ok || exec != target.reviewTeam.execution {
+						s.Teams.split.workerExited(target.reviewTeam.execution)
+					}
+				} else if s.Delegation != nil {
 					s.Delegation.NotifyWorkerUpdate(target.lead, target.worker, "check_in:"+target.worker)
 				}
 			})

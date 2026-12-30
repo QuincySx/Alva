@@ -59,7 +59,7 @@ func TestBotCheckpointBriefIsolationAndRetryLimit(t *testing.T) {
 	if err != nil || !c.Accepts("东仓|****|BX4|Q8") || !c.Accepts("unknown") || c.Accepts("raw unknown") || c.Accepts("东仓|****|BN3|Q8 K1360") {
 		t.Fatal("partial match", err)
 	}
-	w := &workerReview{checkpoint: true, constraint: c}
+	w := &workerReview{checkpoint: true, assignment: hub.WorkerReview{WorkerCheckpoint: c}}
 	for i := range 3 {
 		call := wire.ToolCall{Name: "hub_team", ID: "bad", Arguments: []byte(`{"action":"check_in","body":"K1360 unknown"}`)}
 		p, err := w.PrepareTool(t.Context(), abi.ToolPreparationContext{}, call)

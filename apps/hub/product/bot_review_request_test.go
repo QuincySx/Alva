@@ -17,7 +17,7 @@ func TestBotRequestCheckUsesOnlyTheNextLiveBoundary(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			var h botSplitChat
 			defer h.close()
-			key := reviewTeam{"lead", "team"}
+			key := reviewTeam{lead: "lead", team: "team"}
 			owner := reviewOwner{key, "red", "session", "task", "turn", "exec"}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
