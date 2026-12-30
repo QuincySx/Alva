@@ -1019,7 +1019,7 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 			if _, err = hub.ParseWorkerCheckpoint(task.Checkpoint, task.BriefPattern); err != nil {
 				return err
 			}
-			input.Prompt += "\n\n[Required worker checkpoint before changes or delivery. After reading the relevant inputs, call hub_team check_in alone. Wait for guidance. This requirement grants no permissions.]\n" + task.Checkpoint
+			input.Prompt += "\n\n[Required worker checkpoint before changes or delivery. If the requested sample is already available, call hub_team check_in alone now. Otherwise read only the missing evidence first. Do not search history or use a shell to reconfirm supplied facts. Wait for guidance. This requirement grants no permissions.]\n" + task.Checkpoint
 			if task.BriefPattern != "" {
 				input.Prompt += "\nEvery check_in body must match this entire RE2 pattern. Send only the matching sample without commentary, quotes or source records: " + task.BriefPattern
 			}

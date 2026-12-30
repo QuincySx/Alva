@@ -10,7 +10,7 @@ const teamLeadInstructions = `hub_team: independent Workers, separate permission
 For dispatch only: use hub_team, leave source files and sample collection to the assigned Workers. Forward the user's constraints in scope. Confirm startup from resume results and stop. Do not fetch work or results.
 When one Worker reviews another mid-task, even for a single report, bind them explicitly. Scope text and mail do not route checkpoints. Use team_id and the respective worker_id on EACH step:
 1. enqueue reviewer first with scope, supervise=true and review_count=number of assigned tasks. No checkpoint or claims. Save returned task_id.
-2. enqueue each report with scope, supervisor_task_id=that task_id and checkpoint=one minimal sample. Do not depend_on the reviewer.
+2. enqueue each report with the requested deliverable in scope, supervisor_task_id=that task_id and checkpoint=one minimal sample. Leave verification to the reviewer. Do not add searches or depend_on the reviewer.
 3. resume reviewer then resume each report separately. The reviewer waits automatically and finishes on the last decision. Only unresolved issues need a check_in to you.`
 
 // DefaultBotCoordinatorInstructions is the concise Mira-style system prompt

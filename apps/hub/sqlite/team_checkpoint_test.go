@@ -50,6 +50,11 @@ func TestWorkerCheckpointPersistsUntilThisTaskEnds(t *testing.T) {
 	if e != nil || c.Claim == nil || c.Task.ID != job.ID || !strings.Contains(c.Claim.Turn.Prompt, a.Checkpoint) || !strings.Contains(c.Claim.Turn.Prompt, a.BriefPattern) {
 		t.Fatal(c, e)
 	}
+	for _, hint := range []string{"already available", "check_in alone", "missing evidence"} {
+		if !strings.Contains(c.Claim.Turn.Prompt, hint) {
+			t.Errorf("missing instruction to avoid repeated reads %q", hint)
+		}
+	}
 	assert(w.SessionID, a.Checkpoint)
 	assert(sibling.SessionID, "")
 	assert(l.ID, "")
