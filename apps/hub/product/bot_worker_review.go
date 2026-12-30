@@ -32,7 +32,7 @@ func (w *workerReview) resolved(reply workerGuidance) {
 	case reply.Decision == "escalate":
 		w.blocked = errors.New("主控需要用户确认，已停止当前任务。请查看本次指导")
 	default:
-		w.requireCheck = reply.Decision == "clarify"
+		w.requireCheck = reply.Decision == "clarify" || reply.Decision == "resubmit"
 	}
 }
 

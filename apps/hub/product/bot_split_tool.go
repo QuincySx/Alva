@@ -62,9 +62,9 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 			return reviewOwner{reviewTeam: key}, "", nil
 		}
 		switch a.Decision {
-		case "proceed", "revise", "clarify", "escalate":
+		case "proceed", "revise", "resubmit", "clarify", "escalate":
 		default:
-			return zero, "", reviewProblem("guide decision must be proceed, revise, clarify or escalate")
+			return zero, "", reviewProblem("guide decision must be proceed, revise, resubmit, clarify or escalate")
 		}
 		if a.CheckID == "" || !validBrief(a.Body) {
 			return zero, "", reviewProblem("guide requires check_id and a 1..512 byte reply")

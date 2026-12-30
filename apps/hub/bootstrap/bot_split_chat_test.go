@@ -19,7 +19,7 @@ import (
 )
 
 func TestBotSplitChatBeforeFinalDelivery(t *testing.T) {
-	for _, mode := range []string{"correct", "question", "deny", "stop", "unanswered", "escalate"} {
+	for _, mode := range []string{"correct", "question", "resubmit", "deny", "stop", "unanswered", "escalate"} {
 		t.Run(mode, func(t *testing.T) { testBotCheck(t, mode) })
 	}
 }
@@ -34,7 +34,7 @@ func testBotCheck(t *testing.T, mode string) {
 		_, _ = w.Write([]byte(strings.Replace(reply.Body.String(), "wait-call", fmt.Sprintf("check-call-%d", toolCalls.Add(1)), 1)))
 	}
 	checkID := regexp.MustCompile(`check-[a-f0-9]{32}`)
-	isQuestion := mode == "question"
+	isQuestion := mode == "question" || mode == "resubmit"
 	rounds := 1
 	if isQuestion {
 		rounds = 2
@@ -80,6 +80,9 @@ func testBotCheck(t *testing.T, mode string) {
 			}
 			if isQuestion && n == 1 {
 				reply, action = "NEED-ZONE", "clarify"
+				if mode == "resubmit" {
+					action = "resubmit"
+				}
 			}
 			if isQuestion && n == 2 && !strings.Contains(text, "ZONE-5") {
 				t.Error("second briefing omitted the reply")
