@@ -160,6 +160,22 @@ type teamArgs struct {
 	Offset           int                 `json:"offset"`
 }
 
+// Never choose among duplicate keys, even when an action would be read-only.
+// Preparation and execution must agree on the exact call to be authorized.
+func parseTeamArgs(data []byte) (teamArgs, error) {
+	var args teamArgs
+	if len(data) > 24<<10 {
+		return args, errors.New("Team arguments exceed 24 KiB")
+	}
+	if err := strictjson.ValidateObject(data, &args); err != nil {
+		return args, err
+	}
+	if err := json.Unmarshal(data, &args); err != nil {
+		return teamArgs{}, err
+	}
+	return args, nil
+}
+
 // Validate the assignment before consent, then check it again at execution.
 func (a teamArgs) assignment() (hub.WorkerAssignment, error) {
 	assignment := hub.WorkerAssignment{
@@ -314,14 +330,8 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 	if !owned {
 		return wire.ToolResult{}, errors.New("native session is not this product's claimed branch")
 	}
-	if len(call.Arguments) > 24<<10 {
-		return wire.ToolResult{}, errors.New("Team arguments exceed 24 KiB")
-	}
-	var a teamArgs
-	if err = strictjson.ValidateObject(call.Arguments, &a); err != nil {
-		return wire.ToolResult{}, err
-	}
-	if err = json.Unmarshal(call.Arguments, &a); err != nil {
+	a, err := parseTeamArgs(call.Arguments)
+	if err != nil {
 		return wire.ToolResult{}, err
 	}
 	assignment, err := a.assignment()

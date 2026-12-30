@@ -244,3 +244,99 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 		})
 	}
 }
+
+// Preserve a successful supervisor enqueue across the model's malformed
+// second call. The duplicate field must be rejected before the SDK asks
+// for permission, without parsing either value as the selected checkpoint.
+func TestBotSupervisorCorrectOnlyInvalidAssignment(t *testing.T) {
+	ctx := t.Context()
+	var calls atomic.Int32
+	var ids atomic.Value
+	type roster struct{ team, supervisor, member string }
+	taskID := regexp.MustCompile(`task-[a-f0-9]{32}`)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Messages json.RawMessage }
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&in); err != nil {
+			t.Error(err)
+			return
+		}
+		n := calls.Add(1)
+		messages := string(in.Messages)
+		workers := ids.Load().(roster)
+		var args string
+		switch n {
+		case 1:
+			args = fmt.Sprintf(`{"action":"enqueue","team_id":"%s","worker_id":"%s","scope":"review","supervise":true,"review_count":1}`, workers.team, workers.supervisor)
+		case 2, 3:
+			id := taskID.FindString(messages)
+			if id == "" {
+				t.Error("missing approved task")
+				waitReply(w, "", "", "error")
+				return
+			}
+			fields := `"checkpoint":"first","checkpoint":"second"`
+			if n == 3 {
+				if !strings.Contains(messages, "duplicate JSON key") {
+					t.Error("missing strict rejection")
+				}
+				fields = `"checkpoint":"corrected"`
+			}
+			args = fmt.Sprintf(`{"action":"enqueue","team_id":"%s","worker_id":"%s","scope":"member","supervisor_task_id":"%s",%s}`, workers.team, workers.member, id, fields)
+		default:
+			if n != 4 {
+				t.Error("extra calls", n)
+			}
+			waitReply(w, "", "", "queued")
+			return
+		}
+		response := httptest.NewRecorder()
+		waitReply(response, "hub_team", args, "")
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte(strings.Replace(response.Body.String(), "wait-call", fmt.Sprintf("queue-%d", n), 1)))
+	}))
+	t.Cleanup(server.Close)
+	s, p, lead, team, member := botReviewFixture(t, server.URL, false, 1)
+	manager, err := s.AddWorker(ctx, lead, team, "CTO", p.Target, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids.Store(roster{team, manager.ID, member.ID})
+	if _, err = s.SubmitCompanion(ctx, hub.LocalCompanionOwner, p.ID, "dispatch", true, p); err != nil {
+		t.Fatal(err)
+	}
+	approvals := 0
+	end := time.Now().Add(10 * time.Second)
+	for s.Runtime.SessionActive(lead) {
+		if time.Now().After(end) {
+			t.Fatal("lead stuck")
+		}
+		pp, e := s.PendingApprovals(ctx, lead)
+		if e != nil {
+			t.Fatal(e)
+		}
+		for _, a := range pp {
+			if a.ToolName != "hub_team" || calls.Load() == 2 {
+				t.Fatalf("invalid approval on step %d", calls.Load())
+			}
+			approvals++
+			if e = s.RespondApproval(ctx, lead, a.ID, true); e != nil {
+				t.Fatal(e)
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	task := func(w hub.Worker) hub.WorkerTask {
+		page, e := s.Teams.WorkerTasks(ctx, lead, team, w.ID, 0, 2)
+		if e != nil || len(page.Tasks) != 1 || page.Tasks[0].Status != hub.TaskQueued {
+			t.Fatal(w.Name, e, page)
+		}
+		return page.Tasks[0]
+	}
+	if calls.Load() != 4 || approvals != 2 {
+		t.Fatalf("calls=%d approvals=%d", calls.Load(), approvals)
+	}
+	parent, child := task(manager), task(member)
+	if !parent.Supervise || child.SupervisorTaskID != parent.ID || child.Checkpoint != "corrected" {
+		t.Fatal(parent, child)
+	}
+}

@@ -2,7 +2,6 @@ package product
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -27,9 +26,9 @@ func (t *TeamTool) prepareGuidance(ctx context.Context, pc abi.ToolPreparationCo
 	if pc.ActualTool != t || call.Name != t.Name() {
 		return abi.ToolPreparation{}, nil
 	}
-	var a teamArgs
-	if json.Unmarshal(call.Arguments, &a) != nil {
-		return abi.ToolPreparation{}, nil
+	a, err := parseTeamArgs(call.Arguments)
+	if err != nil {
+		return rejectedGuidance(call.ID, "This call was not executed: "+shortText(err.Error(), 192)+". Correct only this call. Do not repeat any successful action."), nil
 	}
 	if _, err := a.assignment(); err != nil {
 		return rejectedGuidance(call.ID, err.Error()), nil
@@ -42,7 +41,7 @@ func (t *TeamTool) prepareGuidance(ctx context.Context, pc abi.ToolPreparationCo
 	if a.Action != "guide" {
 		return abi.ToolPreparation{}, nil
 	}
-	_, _, err := t.reviewTarget(ctx, a)
+	_, _, err = t.reviewTarget(ctx, a)
 	var problem *abi.ToolFailedError
 	if errors.As(err, &problem) {
 		return rejectedGuidance(call.ID, problem.Reason), nil

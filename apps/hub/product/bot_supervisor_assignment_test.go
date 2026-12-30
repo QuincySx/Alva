@@ -24,6 +24,9 @@ func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship","supervisor_task_id":"task-m","checkpoint":"one"}`, ""},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship"}`, ""},
 		{`{"action":"resume","team_id":"t"}`, "worker_id"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"task","checkpoint":"a","checkpoint":"b"}`, "duplicate JSON key"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"task","claims":[{"path":".","write":true,"write":false}]}`, "duplicate JSON key"},
+		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"task","action":"digest"}`, "duplicate JSON key"},
 		{`{"action":"enqueue","worker_id":"w","scope":"review","supervise":true}`, "team_id"},
 		{`{"action":"resume","team_id":"t","worker_id":"w"}`, ""},
 	} {
