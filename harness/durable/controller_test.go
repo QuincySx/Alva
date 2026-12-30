@@ -155,8 +155,22 @@ func TestApprovalMatchesExactActionAndIsConsumedOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			tool := &guardedTool{guard: guard, executed: &executed}
-			m := modelFunc(func(_ context.Context, _ abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+			m := modelFunc(func(_ context.Context, req abi.ModelRequest, emit func(wire.StreamChunk) error) error {
 				models++
+				if models == 2 {
+					var delivery struct {
+						Results []Request `json:"durable_results"`
+						Notice  string
+					}
+					if err := json.Unmarshal([]byte(req.Messages[len(req.Messages)-1].Text()), &delivery); err != nil {
+						t.Fatal(err)
+					}
+					if executed != 0 || len(delivery.Results) != 1 || delivery.Results[0].Kind != "approval" ||
+						!strings.Contains(delivery.Notice, "result.allow=true") || !strings.Contains(delivery.Notice, "zero executions") ||
+						!strings.Contains(delivery.Notice, "same tool") || !strings.Contains(delivery.Notice, "result.allow=false") {
+						t.Fatalf("missing approval continuation policy before first execution: %q", delivery.Notice)
+					}
+				}
 				args := `{"value":1}`
 				if changed && models > 1 {
 					args = `{"value":2}`
