@@ -141,7 +141,7 @@ func TestBotSplitChatStaleGuidanceAndCancellation(t *testing.T) {
 
 func TestBotSupervisorDispatchOnlyAndPendingBriefs(t *testing.T) {
 	t.Parallel()
-	for _, want := range []string{"dispatch only", "leave source files", "enqueue_review", "supervisor_task_id", "review_count", "resume reviewer"} {
+	for _, want := range []string{"dispatch only", "leave source files", "preserve each role", "Do not invent sources", "enqueue_review", "supervisor_task_id", "review_count", "resume reviewer"} {
 		if !strings.Contains(teamLeadInstructions, want) {
 			t.Errorf("lead is missing %q", want)
 		}
