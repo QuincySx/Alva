@@ -8,6 +8,15 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 )
 
+func (s *Store) WorkerTeamID(ctx context.Context, sessionID string) (string, error) {
+	var team string
+	err := s.db.QueryRowContext(ctx, `SELECT team FROM hub_workers WHERE session=?`, sessionID).Scan(&team)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return team, normalizeStoreError(err)
+}
+
 // TeamChannel reads one consistent, capped view. A member cannot supply a
 // different team or peer to widen the mailbox, or load another peer's tasks.
 func (s *Store) TeamChannel(ctx context.Context, sessionID string) (out hub.TeamChannel, err error) {

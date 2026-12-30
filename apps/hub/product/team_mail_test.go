@@ -63,7 +63,10 @@ func (f channelFixture) actor(t *testing.T, w hub.Worker) *mailActor {
 	if err != nil {
 		t.Fatal(err)
 	}
-	actor.tool = &TeamTool{Service: f.s, ProductID: sid, NativeID: b.NativeSessionID, Guard: guard}
+	actor.tool, err = NewTeamTool(ctx, f.s, sid, b.NativeSessionID, guard)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return actor
 }
 
@@ -236,4 +239,58 @@ func TestTeamChannelPagesLargeEscapedAndMultibyteMessages(t *testing.T) {
 	if b.approvals != 0 || lead.approvals != len(originals) {
 		t.Fatal("read triggered mutation")
 	}
+}
+
+func TestTeamChannelWorkerOnlyUsesCommunicationTools(t *testing.T) {
+	f := newChannelFixture(t)
+	lead, a, b := f.actor(t, hub.Worker{}), f.actor(t, f.a), f.actor(t, f.b)
+	full, slim := lead.tool.ParametersSchema(), a.tool.ParametersSchema()
+	if !json.Valid(slim) || !strings.Contains(string(full), `"routes"`) ||
+		len(slim) >= len(full) || string(slim) != string(b.tool.ParametersSchema()) ||
+		strings.Contains(a.tool.Description(), f.team) || strings.Contains(string(slim), f.a.ID) {
+		t.Errorf("worker schema must be compact and stable across participants, full=%d worker=%d", len(full), len(slim))
+	}
+	for _, action := range []string{"digest", "messages", "send_message", "wait"} {
+		if !strings.Contains(string(slim), `"`+action+`"`) {
+			t.Error("missing communication action", action)
+		}
+	}
+	for _, action := range []string{"create", "routes", "add", "stop", "enqueue", "end", "resume", "list", "tasks", "read"} {
+		if strings.Contains(string(slim), `"`+action+`"`) {
+			t.Error("worker offered a lead action", action)
+		}
+	}
+	t.Logf("lead schema %d bytes, worker schema %d bytes", len(full), len(slim))
+	t.Run("reject_lead_only", func(t *testing.T) {
+		for _, action := range []string{"routes", "create", "end", "resume", "stop", "enqueue"} {
+			a.call(t, map[string]any{"action": action, "team_id": f.team, "worker_id": f.b.ID, "scope": "not a worker capability"}, false)
+		}
+		if a.approvals != 0 {
+			t.Fatal("worker was prompted for lead action", a.approvals)
+		}
+	})
+	t.Run("bound_inbox", func(t *testing.T) {
+		lead.call(t, map[string]any{"action": "send_message", "team_id": f.team, "to_worker_id": f.a.ID, "body": "approval-51"}, true)
+		in := a.call(t, map[string]any{"action": "messages"}, true)
+		if !strings.Contains(in, "approval-51") {
+			t.Fatal("worker needed discovery to read its inbox")
+		}
+		if s := b.call(t, map[string]any{"action": "messages"}, true); strings.Contains(s, "approval-51") {
+			t.Fatal("cross-inbox leak")
+		}
+		a.call(t, map[string]any{"action": "send_message", "to_worker_id": "lead", "body": "61"}, true)
+		if a.approvals != 1 {
+			t.Fatalf("reply should have one approval, got %d", a.approvals)
+		}
+		if !strings.Contains(lead.call(t, map[string]any{"action": "messages", "team_id": f.team, "to_worker_id": "lead"}, true), `"body":"61"`) {
+			t.Fatal("lead missed reply")
+		}
+		a.call(t, map[string]any{"action": "messages", "team_id": "wrong"}, false)
+		a.call(t, map[string]any{"action": "send_message", "team_id": "wrong", "to_worker_id": "lead", "body": "55"}, false)
+		lead.call(t, map[string]any{"action": "messages"}, false)
+		lead.call(t, map[string]any{"action": "send_message", "to_worker_id": f.b.ID, "body": "55"}, false)
+		if a.approvals != 1 || lead.approvals != 1 {
+			t.Fatal("ambiguous route reached approval")
+		}
+	})
 }

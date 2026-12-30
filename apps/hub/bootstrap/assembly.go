@@ -870,7 +870,10 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
 		allowTeamTools := resolvedModePolicy == nil || resolvedModePolicy.EnableSubagents
 		if allowTeamTools && a.features.Bot && a.Service != nil && a.Service.Teams != nil && companion.GroupID == "" {
-			teamTool := &product.TeamTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}
+			teamTool, teamErr := product.NewTeamTool(ctx, a.Service, request.OwnerID, nativeID, guard)
+			if teamErr != nil {
+				return nil, teamErr
+			}
 			builder.Plugin(product.TeamPlugin{Tool: teamTool})
 			trustedTools = append(trustedTools, teamTool)
 		}

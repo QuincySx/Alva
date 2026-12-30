@@ -33,6 +33,12 @@ type TeamMember struct {
 	QueueHead, QueueTail                    uint64
 }
 
+// WorkerTeamStore resolves a permanent worker binding without loading the
+// lead's roster, queues or task summaries. Non-workers return an empty ID.
+type WorkerTeamStore interface {
+	WorkerTeamID(ctx context.Context, sessionID string) (string, error)
+}
+
 type TeamChannelStore interface {
 	TeamChannel(ctx context.Context, sessionID string) (TeamChannel, error)
 }
