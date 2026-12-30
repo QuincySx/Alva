@@ -22,6 +22,11 @@ func (v *workspaceCompanionState) failedGroupMember(r hub.CompanionRound) bool {
 		return false
 	}
 	review := v.roundReviews[r.ID]
+	for _, item := range review.Pending {
+		if item.Checkpoint {
+			return false
+		}
+	}
 	w := review.Wait
 	return review.Problem == "" && review.Round.Revision == r.Revision && w != nil && w.TurnID == r.ActiveTurnID &&
 		w.BranchID == r.ActiveBranchID && w.Snapshot.State.Status == durable.Idle &&

@@ -13,6 +13,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/extension/interaction"
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 // Two unrelated decisions park at the same time as a third member finishes.
@@ -142,6 +143,10 @@ func parallelWaits(t *testing.T, abandon, stop bool) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
+		active, checkErr := app.Service.ReviewCompanionRound(ctx, owner, r.ID)
+		if checkErr != nil || !active.InFlight || len(active.Pending) != 3 {
+			t.Errorf("live operation not visible: %+v %v", active.Pending, checkErr)
+		}
 		err = app.Service.StopCompanionGroup(ctx, owner, g.ID, r.ID, r.Revision, r.OperationID)
 		if err != nil {
 			cancel()
@@ -169,8 +174,18 @@ func parallelWaits(t *testing.T, abandon, stop bool) {
 	if stop {
 		turns = []string{r.Parallel[0].TurnID, r.Parallel[1].TurnID, r.Parallel[2].TurnID}
 	}
+	open()
+	review, err := app.Service.ReviewCompanionRound(ctx, owner, r.ID)
+	if err != nil || review.InFlight || len(review.Pending) != 3 || review.Wait == nil || review.Wait.TurnID != turns[0] {
+		t.Fatalf("review did not locate original waits: %+v, %v", review.Pending, err)
+	}
+	for i, slot := range review.Pending {
+		if slot.Slot != i || slot.Checkpoint != (i < 2) || i < 2 && slot.Status != engine.Waiting ||
+			i == 2 && !stop && slot.Status != engine.Succeeded || i == 2 && stop && slot.Status == engine.Succeeded {
+			t.Fatalf("wrong member state %d: %+v", i, slot)
+		}
+	}
 	if abandon {
-		open()
 		for i := range 2 {
 			sid := r.Members[i].SessionID
 			view, err := app.Service.Waits(ctx, sid)
@@ -179,6 +194,10 @@ func parallelWaits(t *testing.T, abandon, stop bool) {
 			}
 			if err = app.Service.AbandonWait(ctx, sid, waitTarget(view)); err != nil {
 				t.Fatal(err)
+			}
+			updated, err := app.Service.ReviewCompanionRound(ctx, owner, r.ID)
+			if err != nil || len(updated.Pending) != 3 || updated.Pending[0].Checkpoint || updated.Pending[1].Checkpoint != (i == 0) {
+				t.Fatalf("stale pending list after abandon %d: %+v %v", i, updated.Pending, err)
 			}
 			closed, err := app.Service.TerminateCompanionGroup(ctx, owner, r.ID, r.Revision, true)
 			if i == 0 && err == nil {

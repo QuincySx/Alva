@@ -14,10 +14,21 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
+// CompanionSlotReview exposes only the state of an unpublished member.
+// A sibling never contributes its journal, answers or resume authority.
+type CompanionSlotReview struct {
+	Slot       int
+	Status     engine.Outcome
+	Checkpoint bool
+	Mismatch   bool
+}
+
 type CompanionRoundReview struct {
-	Round   hub.CompanionRound
-	Wait    *WaitView
-	Problem string
+	InFlight bool
+	Pending  []CompanionSlotReview
+	Round    hub.CompanionRound
+	Wait     *WaitView
+	Problem  string
 }
 
 func (s *CompanionService) Round(ctx context.Context, owner, id string) (hub.CompanionRound, error) {
@@ -49,23 +60,46 @@ func (s *HubService) ReviewCompanionRound(ctx context.Context, owner, id string)
 	if err != nil {
 		return out, err
 	}
-	if r.NextMember >= len(r.Members) {
-		return out, nil
+	s.Companions.mu.Lock()
+	for op := range s.Companions.operations {
+		if op.group == owner+"\x00"+r.GroupID && op.identity == r.OperationID {
+			out.InFlight = true
+			break
+		}
 	}
-	c := r.Members[r.NextMember]
-	if r.Stage == "ready" {
-		return out, nil
-	}
-	view, err := s.Waits(ctx, c.SessionID)
-	if err != nil {
-		return out, err
-	}
-	out.Wait = &view
-	if r.ActiveBranchID != "" && view.BranchID != r.ActiveBranchID {
-		out.Problem = "member branch changed; review the original session before termination"
+	s.Companions.mu.Unlock()
+	for _, slot := range companionPendingSlots(r) {
+		item := CompanionSlotReview{Slot: slot}
+		branch, turn := r.ActiveBranchID, r.ActiveTurnID
+		if len(r.Parallel) > 0 && slot >= r.Parallel[0].Slot {
+			a := r.Parallel[slot-r.Parallel[0].Slot]
+			branch, turn = a.BranchID, a.TurnID
+		}
+		if turn != "" {
+			view, err := s.Waits(ctx, r.Members[slot].SessionID)
+			if err != nil {
+				return out, err
+			}
+			if view.BranchID != branch || view.TurnID != turn {
+				item.Mismatch = true
+				out.Problem = "member branch or turn changed; review the original session before termination"
+			} else {
+				item.Status = view.Status
+				item.Checkpoint = hasCompanionCheckpoint(view)
+				if slot == r.NextMember {
+					out.Wait = &view
+				}
+			}
+		}
+		out.Pending = append(out.Pending, item)
 	}
 	return out, nil
 }
+
+func hasCompanionCheckpoint(view WaitView) bool {
+	return view.Snapshot.State.Status != durable.Idle || view.Status == engine.Waiting
+}
+
 func (s *HubService) saveCompanionProgress(ctx context.Context, r hub.CompanionRound) (hub.CompanionRound, error) {
 	out, err := s.Companions.store.SaveCompanionRoundProgress(ctx, r.OwnerID, r, r.Revision)
 	if err != nil {
@@ -130,7 +164,7 @@ func (s *HubService) checkCompanionCheckpoints(ctx context.Context, r hub.Compan
 		if err != nil {
 			return err
 		}
-		if view.Snapshot.State.Status != durable.Idle || view.Status == engine.Waiting {
+		if hasCompanionCheckpoint(view) {
 			return fmt.Errorf("review and abandon the original member checkpoint for %s in Waiting tasks before terminating this group round", c.Profile.Name)
 		}
 	}

@@ -187,7 +187,7 @@ func (p *NativePage) buildGroupRoundStatus(c *ui.Context, r hub.CompanionRound, 
 				}
 			})
 		}
-		if len(r.Members) > 0 && (!detailsAvailable || v.groupDetails == r.ID) {
+		if len(r.Members) > 0 && (v.group.Deleted || !companionRoundUnresolved(r.Status) || failed) && (!detailsAvailable || v.groupDetails == r.ID) {
 			ui.Row(c.Key("round-members-" + r.ID)).FillWidth().Gap(8).Wrap().Children(func() {
 				for i, member := range r.Members {
 					kit.Button(c, companionMemberHistoryLabel(member.Profile.Name, v.group.Deleted), kit.ButtonProps{

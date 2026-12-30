@@ -1659,6 +1659,26 @@ func companionRoundModeLabel(r hub.CompanionRound) string {
 			base = "AI 自动 · 未选择"
 		}
 	}
+	if r.NextMember > 0 {
+		switch r.EffectiveContextMode() {
+		case hub.CompanionContextTriage:
+			if base == "" {
+				base = "条件分诊"
+			}
+			if len(r.Members) > 1 {
+				base += fmt.Sprintf(" · 选中 %d 位成员", len(r.Members)-1)
+			} else {
+				base += " · 未转交"
+			}
+		case hub.CompanionContextHandoff:
+			if base == "" {
+				base = "动态交棒"
+			}
+			if r.NextMember > 1 {
+				base += fmt.Sprintf(" · 已交接 %d 次", r.NextMember-1)
+			}
+		}
+	}
 	if r.RevisionCycle > 0 {
 		suffix := fmt.Sprintf("修订 %d 轮", r.RevisionCycle)
 		if base == "" {
@@ -2127,7 +2147,9 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 				p.buildGroupFailure(c, failed)
 				return
 			}
-			p.buildWorkspaceCompanionGroupComposer(c, running)
+			if !running || v.groupOperationActive() {
+				p.buildWorkspaceCompanionGroupComposer(c, running)
+			}
 		})
 	})
 }
@@ -2244,9 +2266,9 @@ func (p *NativePage) pollWorkspaceCompanions() {
 		return
 	}
 	if v.kind == "group" && p.workspaceCompanionGroupRunning() {
-		// A failed member has no producer left to stream. Leave time to
+		// A paused group has no producer left to stream. Leave time to
 		// inspect the receipt between background reads from other windows.
-		if _, failed := v.groupFailure(); failed && time.Since(v.lastGroupRead) < panels.PollInterval {
+		if !v.groupOperationActive() && time.Since(v.lastGroupRead) < panels.PollInterval {
 			return
 		}
 		p.loadWorkspaceCompanionGroup()
@@ -2355,38 +2377,48 @@ func (p *NativePage) buildWorkspaceCompanionRoundRecovery(c *ui.Context, r hub.C
 		return
 	}
 	v := &p.companions
-	review := v.roundReviews[r.ID]
-	ui.Text(c, fmt.Sprintf("已投递 %d / %d 位成员", r.NextMember, len(r.Members))).Role(ui.RoleStatus).FontSize(workspaceFontCaption).Wrap()
-	for _, member := range r.Members {
-		ui.Text(c, member.Profile.Name+" · "+p.companionTargetShortLabel(member.Profile.Target)).
-			Tooltip(companionTargetAuditTooltip(member.Profile.Target)).
-			FontSize(11).TextColor(c.Theme().TextMuted).Wrap()
+	review, current := v.currentRoundReview(r)
+	p.buildGroupProgress(c, r, review)
+	if !current || v.running || review.InFlight {
+		return
 	}
-	if review.Wait != nil && review.Wait.Status == engine.Waiting {
-		ui.Text(c, "等待成员回应").Role(ui.RoleStatus).Wrap()
+	allowResume := review.Problem == "" && (review.Wait == nil || review.Wait.Status != engine.Waiting || review.Wait.CanResume)
+	parked := false
+	for _, slot := range review.Pending {
+		if slot.Checkpoint {
+			parked = true
+		}
+		if slot.Slot == r.NextMember && (slot.Status == engine.Cancelled || slot.Status == engine.Interrupted || slot.Status == engine.Failed) {
+			allowResume = false
+		}
 	}
-	if r.NextMember < len(r.Members) {
-		member := r.Members[r.NextMember]
-		workspaceControlButton(c, "group-checkpoint-"+r.ID, "查看成员待办", "secondary", v.running || v.busy).Label("Review original group checkpoint " + r.ID).OnClick(func() { p.selectSession(member.SessionID); p.setPane("waits") })
+	if !allowResume && parked {
+		return
 	}
 	if v.roundApprovals == nil {
 		v.roundApprovals = make(map[string]uint64)
 	}
-	approved := v.roundApprovals[r.ID] == r.Revision
-	workspaceControlCheckbox(c, "group-continue-approval-"+r.ID, &approved, "确认本轮成员、账号与计费").Label("Approve saved group round " + r.ID).Disabled(v.running || v.busy).OnChange(func() {
-		if approved {
-			v.roundApprovals[r.ID] = r.Revision
-		} else {
-			delete(v.roundApprovals, r.ID)
+	approved := allowResume && v.roundApprovals[r.ID] == r.Revision
+	if allowResume {
+		workspaceControlCheckbox(c, "group-continue-approval-"+r.ID, &approved, "确认本轮成员、账号与计费").Label("Approve saved group round " + r.ID).Disabled(v.busy).OnChange(func() {
+			if approved {
+				v.roundApprovals[r.ID] = r.Revision
+			} else {
+				delete(v.roundApprovals, r.ID)
+			}
+		})
+	}
+	ui.Row(c).Gap(8).Wrap().Children(func() {
+		if allowResume {
+			workspaceControlButton(c, "group-continue-"+r.ID, "继续本群回合", "primary", v.busy || !approved).Label("Continue saved group round " + r.ID).
+				Tooltip("从尚未完成的成员继续").OnClick(func() { p.continueWorkspaceCompanionRound(r, review) })
+		}
+		if !parked {
+			workspaceControlButton(c, "group-terminate-review-"+r.ID, "终止回合…", "secondary", v.busy).Label("Review group round termination " + r.ID).OnClick(func() { v.terminationRound, v.terminationRevision = r.ID, r.Revision })
 		}
 	})
-	ui.Row(c).Gap(8).Children(func() {
-		workspaceControlButton(c, "group-continue-"+r.ID, "继续本群回合", "primary", v.running || v.busy || !approved).Label("Continue saved group round " + r.ID).
-			Tooltip("从尚未完成的成员继续").OnClick(func() { p.continueWorkspaceCompanionRound(r, review) })
-		workspaceControlButton(c, "group-terminate-review-"+r.ID, "终止回合…", "secondary", v.running || v.busy).Label("Review group round termination " + r.ID).OnClick(func() { v.terminationRound, v.terminationRevision = r.ID, r.Revision })
-	})
-	if v.terminationRound == r.ID && v.terminationRevision == r.Revision {
-		ui.Text(c, "结束不会撤销已执行的操作，也不会重发。若还有待办，请先在等待面板处理。").Wrap()
+	if !parked && v.terminationRound == r.ID && v.terminationRevision == r.Revision {
+		ui.Text(c, "终止后会保留已有回复，已执行的操作不会撤销。").Wrap()
 		workspaceControlButton(c, "group-terminate-"+r.ID, "确认终止本轮", "danger", v.running || v.busy).Label("Confirm group round termination " + r.ID).OnClick(func() { p.terminateWorkspaceCompanionRound(r, false) })
 	}
 }
