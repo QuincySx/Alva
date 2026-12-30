@@ -433,7 +433,7 @@ func TestWorkspaceTeamAndAutomationModesTransformSidebar(t *testing.T) {
 	if err := tester.Click("Switch to 自动化值守"); err != nil {
 		t.Fatalf("switch to automation mode: %v", err)
 	}
-	settlePage(t, tester, page)
+	awaitWorkspaceBoundary(t, tester, func() bool { return !page.workspaceAutomationIndex.loading })
 	if !tester.HasText("值守状态") || !tester.HasText("防休眠 · 关") || !tester.HasText("每日依赖巡检") {
 		t.Fatalf("automation mode sidebar missing watch controls/tasks: %v", tester.Texts())
 	}

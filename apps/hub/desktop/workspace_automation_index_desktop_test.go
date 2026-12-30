@@ -25,6 +25,33 @@ func (s *workspaceAutomationIndexReadStore) ListAutomationIndex(ctx context.Cont
 	return s.port.ListAutomationIndex(ctx)
 }
 
+func TestWorkspaceAutomationEmptyStateWaitsForResults(t *testing.T) {
+	s, _ := fixture(t)
+	gate := newWorkspaceNavigationReadGate(t)
+	s.Store = &workspaceAutomationIndexReadStore{ServiceStore: s.Store, port: s.Store.(hub.AutomationBrowseStore), gate: gate}
+	p := NewNativePage(s)
+	p.ctx = t.Context()
+	tester := ui.NewTester(workspaceStaticView(p), 1240, 850)
+	gate.block.Store(true)
+	connectionClick(t, tester, "Switch to 自动化值守")
+	awaitWorkspaceRead(t, gate)
+	tester.Frame()
+	if tester.HasText("暂无定时任务") || tester.HasText("还没有自动化") {
+		t.Error("loading displayed an empty task list")
+	}
+	gate.unblock()
+	awaitWorkspaceBoundary(t, tester, func() bool { return !p.workspaceAutomationIndex.loading })
+	if !tester.HasText("暂无定时任务") || !tester.HasText("还没有自动化") {
+		t.Fatal("confirmed empty task list was not shown", tester.Texts())
+	}
+	gate.fail.Store(true)
+	connectionClick(t, tester, "Refresh automation index")
+	awaitWorkspaceBoundary(t, tester, func() bool { return !p.workspaceAutomationIndex.loading })
+	if tester.HasText("暂无定时任务") || tester.HasText("还没有自动化") || !tester.HasText("fixture navigation read failed") {
+		t.Error("failed read was presented as an empty list")
+	}
+}
+
 func TestWorkspaceAutomationIndexSettlesWhileSettingsAreVisible(t *testing.T) {
 	s, _ := fixture(t)
 	gate := newWorkspaceNavigationReadGate(t)

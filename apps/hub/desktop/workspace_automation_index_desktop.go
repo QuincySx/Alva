@@ -22,6 +22,10 @@ type workspaceAutomationIndexState struct {
 	list    ui.ListState
 }
 
+func (v *workspaceAutomationIndexState) empty() bool {
+	return !v.loading && v.problem == "" && len(v.items) == 0
+}
+
 func (p *NativePage) openWorkspaceAutomations() {
 	if p.busy || p.paneBusy {
 		return
@@ -63,7 +67,7 @@ func (p *NativePage) buildWorkspaceAutomationIndex(c *ui.Context) bool {
 	v := &p.workspaceAutomationIndex
 	divider := c.Theme().Border.Alpha(.55)
 	ui.Column(c.Key("workspace-automation-index")).Label("Automation workspace").FillWidth().Grow(1).MinHeight(0).Gap(0).Children(func() {
-		empty := len(v.items) == 0 && !v.loading && v.problem == ""
+		empty := v.empty()
 		newPlan := func() {
 			workspaceControlAction(c, "automation-index-new", "新建自动化", "plus", "primary", false, func() {
 				p.openWorkspaceSessionChooser("automation")
@@ -73,7 +77,9 @@ func (p *NativePage) buildWorkspaceAutomationIndex(c *ui.Context) bool {
 			Padding(0, theme.Space6).Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 			ui.Row(c.Key("automation-title-group")).Gap(theme.Space2).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
 				kit.Text(c, "自动化", kit.TextProps{Role: kit.RoleHeading, Strong: true, SingleLine: true, Key: "title"}).Shrink(0)
-				kit.Text(c, fmt.Sprintf("%d", len(v.items)), kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "count"})
+				if !v.loading && v.problem == "" {
+					kit.Text(c, fmt.Sprintf("%d", len(v.items)), kit.TextProps{Role: kit.RoleMono, Tone: kit.ToneSecondary, SingleLine: true, Key: "count"})
+				}
 			})
 			ui.Row(c.Key("automation-actions")).Gap(theme.Space2).AlignItems(ui.Center).Shrink(0).Children(func() {
 				workspaceIconAction(c, "automation-index-refresh", "刷新", "refresh-cw").
@@ -94,7 +100,7 @@ func (p *NativePage) buildWorkspaceAutomationIndex(c *ui.Context) bool {
 					ui.Text(c, v.problem).Role(ui.RoleStatus).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(c.Theme().Danger)
 					return
 				}
-				if len(v.items) == 0 {
+				if empty {
 					kit.EmptyState(c, kit.EmptyStateProps{
 						Icon:  kiticon.Calendar,
 						Title: "还没有自动化",

@@ -397,7 +397,7 @@ func (p *NativePage) buildWorkspaceAutomationSidebar(c *ui.Context) {
 			OnClick(func() { p.openWorkspaceSettingsCategory("remote") })
 
 		ui.Text(c, "定时任务").FontSize(workspaceFontCaption).FontWeight(500).TextColor(navigationSecondary(c)).Padding(8, 8, 2, 8)
-		if len(p.workspaceAutomationIndex.items) == 0 {
+		if p.workspaceAutomationIndex.empty() {
 			ui.Text(c, "暂无定时任务").FontSize(12).TextColor(t.TextMuted).Padding(2, 8)
 		}
 		for _, item := range p.workspaceAutomationIndex.items {
