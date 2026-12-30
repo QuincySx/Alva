@@ -138,3 +138,22 @@ func TestBotSplitChatStaleGuidanceAndCancellation(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+func TestBotSupervisorDispatchOnlyAndPendingBriefs(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{"dispatch only", "leave source files", "supervisor_task_id", "review_count", "resume reviewer"} {
+		if !strings.Contains(teamLeadInstructions, want) {
+			t.Errorf("lead is missing %q", want)
+		}
+	}
+	supervisor := &TeamTool{workerTeam: "team", step: &workerReview{assignment: hub.WorkerReview{Supervise: true, TaskID: "task-private"}}}
+	open := supervisor.Description()
+	if !strings.Contains(open, "review(timeout_ms=20000)") {
+		t.Fatal("open-ended supervisors still need a way to wait")
+	}
+	supervisor.step.batch = &supervisorBatch{}
+	batched := supervisor.Description()
+	if !strings.Contains(batched, "already supplied") || strings.Contains(batched, "review(timeout_ms=20000)") || strings.Contains(batched, "task-private") || !strings.Contains(batched, guidanceDecisions) {
+		t.Error("fixed batches should answer the supplied checks with no extra read")
+	}
+}

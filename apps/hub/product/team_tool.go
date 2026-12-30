@@ -110,7 +110,11 @@ func (t *TeamTool) Description() string {
 		return "guide(check_id,decision,body) answers a paused worker. Up to 512 UTF-8 bytes. review lists pending checks. " + guidanceDecisions
 	}
 	if t.supervising() {
-		return "Supervise only your assigned reports. review(timeout_ms=20000) waits for samples. digest gives live report task IDs for request_check(worker_id,task_id,body). guide(check_id,decision,body) replies to one report. " + guidanceDecisions + " For cross-team coordination use send_message(to_worker_id,body) and messages(timeout_ms=20000,after). Escalate only unresolved decisions to the lead via check_in(body) alone. Briefs and decisions max 512 UTF-8 bytes. Never grant permissions."
+		intake := "review(timeout_ms=20000) waits for samples."
+		if t.step.batch != nil {
+			intake = "Current briefs are already supplied. Answer their check_id directly without fetching again."
+		}
+		return "Supervise only your assigned reports. " + intake + " digest gives live report task IDs for request_check(worker_id,task_id,body). guide(check_id,decision,body) replies to one report. " + guidanceDecisions + " For cross-team coordination use send_message(to_worker_id,body) and messages(timeout_ms=20000,after). Escalate only unresolved decisions to the lead via check_in(body) alone. Briefs and decisions max 512 UTF-8 bytes. Never grant permissions."
 	}
 	if t.workerTeam != "" {
 		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic. For mid-task review call check_in(body) alone with a brief fact, plan or question (max 512 UTF-8 bytes). It waits for your assigned reviewer. proceed keeps your plan unchanged. After revise, apply the correction and continue. For resubmit return a corrected sample via check_in. For clarify check_in with the missing fact. Stop on escalate or unanswered. No permissions granted."
