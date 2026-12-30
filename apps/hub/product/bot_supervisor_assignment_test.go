@@ -23,6 +23,9 @@ func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"check","supervise":true,"review_count":1}`, ""},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship","supervisor_task_id":"task-m","checkpoint":"one"}`, ""},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship"}`, ""},
+		{`{"action":"resume","team_id":"t"}`, "worker_id"},
+		{`{"action":"enqueue","worker_id":"w","scope":"review","supervise":true}`, "team_id"},
+		{`{"action":"resume","team_id":"t","worker_id":"w"}`, ""},
 	} {
 		call := wire.ToolCall{ID: "dispatch", Name: "hub_team", Arguments: []byte(tc.args)}
 		result, err := tool.prepareGuidance(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
