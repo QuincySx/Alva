@@ -3,11 +3,75 @@
 package hubdesktop
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestGroupMentionPickerSeparatesCheckedMembersFromKeyboardFocus(t *testing.T) {
+	const width = 846
+	p, u := companionPage(t)
+	u.SetSize(width, 650)
+	v := &p.companions
+	v.kind, v.selected = "group", "launch"
+	v.group = hub.CompanionGroup{ID: v.selected, Name: "联合复核组", ReplyMode: "mentions", ReplyLimit: 16, Enabled: true}
+	v.switchDraft(companionDraftKey{group: v.selected})
+	for i := 1; i <= 16; i++ {
+		id := fmt.Sprintf("%02d", i)
+		v.profiles = append(v.profiles, hub.CompanionProfile{ID: id, Name: id + " · 华东地区春季新品发布会运营数据复核专员", Target: p.Service.DefaultTarget, Enabled: true})
+		v.group.Members = append(v.group.Members, id)
+		if i != 3 {
+			v.toggleGroupMember(id)
+		}
+	}
+	u.Frame()
+	companionClick(t, u, "More selected recipients")
+	u.Frame()
+	row := func(i int) ui.Rect {
+		t.Helper()
+		item, ok := u.Access("Mention companion " + v.profiles[i].Name)
+		if !ok || item.Role != ui.RoleCheckBox || item.Checked != v.mentions[v.profiles[i].ID] {
+			t.Fatalf("member %d missing its checked state, role=%v checked=%v", i, item.Role, item.Checked)
+		}
+		return item.Bounds
+	}
+	fill := func(r ui.Rect) ui.Color {
+		return kittest.PixelAt(u, width, r.X+r.W/2, r.Y+5)
+	}
+	for _, dark := range []bool{false, true} {
+		u.SetDark(dark)
+		u.Frame()
+		checked := row(1)
+		bg := fill(checked)
+		if !kittest.Near(bg, fill(row(2))) {
+			t.Errorf("checked members should keep the list surface, dark=%v, fill=%v", dark, bg)
+		}
+		mark := ui.Rect{X: checked.X + checked.W - 24, Y: checked.Y + checked.H/2 - 8, W: 18, H: 16}
+		if kittest.Within(kittest.Ink(u, width, mark, bg), bg, 40) {
+			t.Errorf("selection checkmark is indistinguishable from its background, dark=%v", dark)
+		}
+	}
+	companionClick(t, u, "Choose group recipients")
+	companionType(t, u, "Companion group message", "请核对")
+	u.Type("＠")
+	u.Frame()
+	u.Key(0, ui.KeyUp)
+	u.Frame()
+	u.Frame()
+	last := row(15)
+	list, ok := u.Find("Group mention list")
+	if !ok || last.Y < list.Y-1 || last.Y+last.H > list.Y+list.H+1 || kittest.Near(fill(last), fill(row(14))) {
+		t.Fatal("keyboard focus should be distinct and visible on the last selected member", list, last)
+	}
+	u.Key(0, ui.KeyEnter)
+	u.Frame()
+	if v.prompt != "请核对" || len(v.mentions) != 15 || !v.mentions["16"] || v.approved || p.Service.Runtime.HasActive() {
+		t.Fatal("re-selecting a checked member changed the draft or audience")
+	}
+}
 
 func TestGroupMentionPickerTypedFilterAndRecipientChanges(t *testing.T) {
 	p, u := companionPage(t)

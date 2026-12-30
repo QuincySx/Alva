@@ -249,8 +249,10 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 				enabled := m.Enabled && !m.Deleted
 				route := p.companionTargetShortLabel(m.Target)
 				model, _, _ := strings.Cut(route, " · ")
+				// Checkmarks describe the audience. The row highlight follows the keyboard.
+				checked := v.mentions[m.ID]
 				row := workspaceComposerMenuItem(c.Key("member-"+m.ID), "Mention companion "+m.Name).
-					KeepFocus().Selected(v.mentions[m.ID]).Disabled(!enabled).Tooltip(m.Name + " · " + route).
+					KeepFocus().Role(ui.RoleCheckBox).Checked(checked).Disabled(!enabled).Tooltip(m.Name + " · " + route).
 					OnClick(func() { v.chooseGroupMember(m.ID, nil) })
 				if s.typed && i == s.active {
 					row.Background(kit.MenuSelection(c))
@@ -266,7 +268,7 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 						model = "已停用"
 					}
 					ui.Text(c, model).FontSize(12).TextColor(c.Theme().TextMuted).SingleLine().TruncateMiddle().MaxWidth(150)
-					if v.mentions[m.ID] {
+					if checked {
 						kit.Icon(c, kiticon.Check, kit.IconProps{Small: true, Tone: kit.ToneAccent})
 					}
 				})
