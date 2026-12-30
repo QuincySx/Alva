@@ -406,20 +406,31 @@ func (p *NativePage) stageWorkspaceBotPrompt(prompt string) {
 }
 
 func botOverviewIsActive(overview product.BotOverviewSnapshot) bool {
+	running, queued := botOverviewActivity(overview)
+	return running || queued
+}
+
+func botOverviewActivity(overview product.BotOverviewSnapshot) (running, queued bool) {
 	if overview.LeadActive || overview.LeadStatus == hub.Running {
-		return true
+		return true, false
 	}
 	for _, w := range overview.Workers {
-		if w.PumpActive || w.TaskStatus == hub.Running {
-			return true
+		if w.PumpActive && w.BlockedOn != "" {
+			queued = true
+		} else if w.PumpActive || w.TaskStatus == hub.Running {
+			return true, queued
 		}
 	}
-	return false
+	return false, queued
 }
 
 func botHeaderStatus(overview product.BotOverviewSnapshot) string {
-	if botOverviewIsActive(overview) {
+	running, queued := botOverviewActivity(overview)
+	if running {
 		return "运行中"
+	}
+	if queued {
+		return "排队中"
 	}
 	return "空闲"
 }
@@ -428,6 +439,10 @@ func botWorkerStatusBadge(w product.BotWorkerItem) (string, kit.BadgeTone) {
 	switch {
 	case w.Error != "" || w.TaskStatus == engine.Failed:
 		return "失败", kit.BadgeDanger
+	case w.BlockedOn == hub.WorkerBlockResources:
+		return "等待资源", kit.BadgeWarning
+	case w.BlockedOn == hub.WorkerBlockDependency:
+		return "等待前置任务", kit.BadgeWarning
 	case w.WaitState != "" || w.TaskStatus == engine.Waiting:
 		return "等待", kit.BadgeWarning
 	case w.PumpActive || w.TaskStatus == hub.Running:
@@ -766,7 +781,7 @@ func (p *NativePage) buildWorkspaceBotWorkers(c *ui.Context, workers []product.B
 							}
 						})
 						if w.Error != "" {
-							kit.Text(c, w.Error, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, SingleLine: true, Key: "err"})
+							kit.Text(c, workspaceErrorText(w.Error), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger, SingleLine: true, Key: "err"})
 						} else if w.Snippet != "" {
 							kit.Text(c, w.Snippet, kit.TextProps{Role: kit.RoleBody, Tone: kit.ToneSecondary, SingleLine: true, Key: "snippet"})
 						}

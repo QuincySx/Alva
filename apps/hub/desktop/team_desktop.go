@@ -416,7 +416,8 @@ func (p *NativePage) buildTeamWorker(c *ui.Context, selected hub.Worker) {
 		ui.Row(c.Key("worker-heading")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			kit.Text(c, selected.Name, kit.TextProps{Role: kit.RoleSubtitle, Strong: true, SingleLine: true}).MinWidth(0)
 			if status.Active {
-				kit.Badge(c, "执行中", kit.BadgeProps{Tone: kit.BadgeAccent})
+				text, tone := botWorkerStatusBadge(product.BotWorkerItem{PumpActive: true, BlockedOn: status.BlockedOn})
+				kit.Badge(c, text, kit.BadgeProps{Tone: tone}).Shrink(0)
 			}
 			ui.Spacer(c)
 			if p.selected == p.team.Team.LeadSessionID {
@@ -427,7 +428,7 @@ func (p *NativePage) buildTeamWorker(c *ui.Context, selected hub.Worker) {
 			workspaceControlButton(c, "worker-history", "成员会话", "ghost").Label("Focus Worker history").OnClick(func() { p.selectSession(selected.SessionID) })
 		})
 		if status.Error != "" {
-			kit.Text(c, status.Error, kit.TextProps{Tone: kit.ToneDanger}).Role(ui.RoleStatus).Wrap()
+			kit.Text(c, workspaceErrorText(status.Error), kit.TextProps{Tone: kit.ToneDanger}).Role(ui.RoleStatus).Wrap()
 		}
 		ui.Row(c.Key("worker-actions")).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			action := func(op, label, text, kind string) ui.Element {
@@ -466,8 +467,8 @@ func (p *NativePage) buildWorkerQueueEditor(c *ui.Context) {
 		ui.Row(c.Key("worker-resource-row")).FillWidth().Wrap().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 			workspaceControlInput(c, "worker-path", &p.workerPath).Label("Declared workspace-relative resource (blank = whole workspace)").Placeholder("相对路径，留空为整个工作区").MinWidth(150).Grow(1).Disabled(p.paneBusy)
 			kit.RadioGroup(c, "资源声明", true, func() {
-				kit.Radio(c, &p.workerReadOnly, false, "写入", kit.RadioProps{Key: "write", Disabled: p.paneBusy}).Label("Writer claim (default)").Tooltip("声明写入用于任务调度，仍需操作授权")
-				kit.Radio(c, &p.workerReadOnly, true, "读取", kit.RadioProps{Key: "read", Disabled: p.paneBusy}).Label("Reader claim").Tooltip("声明读取用于任务调度，仍需操作授权")
+				kit.Radio(c, &p.workerReadOnly, false, "独占写入", kit.RadioProps{Key: "write", Disabled: p.paneBusy}).Label("Writer claim (default)").Tooltip("写入时独占所选路径，操作仍需按权限审批")
+				kit.Radio(c, &p.workerReadOnly, true, "共享读取", kit.RadioProps{Key: "read", Disabled: p.paneBusy}).Label("Reader claim").Tooltip("只读与纯消息任务可共享读取，操作仍需按权限审批")
 			}).Gap(theme.Space3)
 		})
 		workspaceControlButton(c, "worker-enqueue", save, "primary", p.paneBusy || strings.TrimSpace(p.workerDraft) == "" || len(p.workerDraft) > 16<<10).Label(label).AlignSelf(ui.End).OnClick(func() { p.teamAction("enqueue", "") })

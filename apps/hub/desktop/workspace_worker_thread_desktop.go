@@ -66,7 +66,10 @@ func (p *NativePage) buildWorkerThreadHeader(c *ui.Context, v *workerThreadView,
 			}
 			kit.Button(c, label, kit.ButtonProps{Key: "pending", Kind: kit.Secondary, Disabled: p.busy, OnClick: func() { p.jumpWorkspaceBotSession(v.session) }}).Label("Resolve worker request").Tooltip("在成员会话中查看并处理")
 		} else {
-			text, tone := botWorkerStatusBadge(product.BotWorkerItem{TaskStatus: m.TaskStatus, Lifecycle: m.Lifecycle, PumpActive: v.snapshot.Pump.Active || m.Status == hub.Running, Error: v.snapshot.Pump.Error})
+			text, tone := botWorkerStatusBadge(product.BotWorkerItem{
+				TaskStatus: m.TaskStatus, Lifecycle: m.Lifecycle, PumpActive: v.snapshot.Pump.Active || m.Status == hub.Running,
+				BlockedOn: v.snapshot.Pump.BlockedOn, Error: v.snapshot.Pump.Error,
+			})
 			if page.Team.Status != "active" {
 				text, tone = "已结束", kit.BadgeNeutral
 			}

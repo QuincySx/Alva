@@ -371,3 +371,44 @@ func TestWorkspaceBotMonitorDoesNotReplaceSelectedLead(t *testing.T) {
 		t.Fatal("monitor not closed")
 	}
 }
+
+func TestSplitChatShowsWhyMemberHasNotStarted(t *testing.T) {
+	p, view, lead, _ := splitObserverFixture(t)
+	team, a, b := workerThreadFixture(t, p.Service, lead.ID)
+	ctx, teams := t.Context(), p.Service.Teams
+	if _, err := teams.EnqueueWorker(ctx, lead.ID, team.ID, a.ID, "预留出库单", nil); err != nil {
+		t.Fatal(err)
+	}
+	if claim, err := teams.Store.ClaimWorkerTask(ctx, lead.ID, team.ID, a.ID); err != nil || claim.Claim == nil {
+		t.Fatal("reserve", err)
+	}
+	if _, err := teams.EnqueueWorker(ctx, lead.ID, team.ID, b.ID, "核对出库单", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := teams.Resume(ctx, lead.ID, team.ID, b.ID); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := teams.Stop(context.Background(), lead.ID, team.ID, b.ID); err != nil {
+			t.Error(err)
+		}
+	}()
+	p.openSessionInSplitChat(hub.Session{ID: b.SessionID, Title: b.Name})
+	waitWorkspace(t, p, view, func() bool {
+		return p.splitChat.thread != nil && p.splitChat.thread.snapshot.Pump.BlockedOn == hub.WorkerBlockResources
+	})
+	view.Advance(time.Second)
+	view.Frame()
+	if !view.HasText("等待资源") {
+		t.Fatal(view.Texts())
+	}
+	saveSessionScreenshot(t, view, "split-blocked.png")
+	overview := product.BotOverviewSnapshot{Workers: []product.BotWorkerItem{{PumpActive: true, BlockedOn: hub.WorkerBlockDependency}}}
+	if text, _ := botWorkerStatusBadge(overview.Workers[0]); text != "等待前置任务" || botHeaderStatus(overview) != "排队中" || !botOverviewIsActive(overview) {
+		t.Fatal(text, botHeaderStatus(overview))
+	}
+	overview.Workers = append(overview.Workers, product.BotWorkerItem{PumpActive: true})
+	if botHeaderStatus(overview) != "运行中" {
+		t.Fatal(botHeaderStatus(overview))
+	}
+}

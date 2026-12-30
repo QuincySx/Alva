@@ -14,6 +14,8 @@ import (
 // "execution"). Never classify a provider body or hide a joined cleanup error.
 func workspaceErrorText(text string) string {
 	switch text {
+	case "Worker prerequisite is missing or did not complete successfully":
+		return "前置任务未完成，当前队列已暂停。"
 	case "group member returned no publishable answer":
 		return "成员没有返回有效正文，本轮已停止。"
 	case "model finished reasoning without a visible reply":
