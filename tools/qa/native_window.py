@@ -73,6 +73,26 @@ def main():
         run_fixture(args, root, pathlib.Path(runtime))
 
 
+def capture_current_frame(request, view_id, deadline):
+    # Export completion can precede the next native paint. Only repeat the
+    # read-only capture of this view, never the actions that led to it.
+    for attempt in range(5):
+        try:
+            pixels = request("/v1/debug/capture", {"view_id": view_id})
+        except urllib.error.HTTPError as rejection:
+            with rejection:
+                body = rejection.read(1024)
+            if rejection.code != 400 or b"has not rendered its current view state" not in body:
+                raise RuntimeError("Unexpected diagnostic capture rejection.") from None
+            if attempt == 4 or time.monotonic() + 0.1 >= deadline:
+                return None
+            time.sleep(0.1)
+            continue
+        if len(pixels) > 4 * 1024 * 1024 or not pixels.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise RuntimeError("Invalid or over-budget own-window capture.")
+        return pixels
+
+
 def run_fixture(args, root, runtime):
     module = pathlib.Path(__file__).resolve().parents[2]
     bundle = runtime / "AlvaWindowQA.app"
@@ -189,17 +209,12 @@ def run_fixture(args, root, runtime):
             if credential.encode() in bundle_data or json.loads(bundle_data.splitlines()[-1])["type"] != "complete":
                 raise RuntimeError("Invalid or private native JSONL bundle.")
             result["native_jsonl_export"] = {"path": str(exports[0]), "bytes": len(bundle_data), "same_operation_did_not_replay": True}
-            try:
-                pixels = request("/v1/debug/capture", {"view_id": view_id})
-                if len(pixels) > 4 * 1024 * 1024 or not pixels.startswith(b"\x89PNG\r\n\x1a\n"):
-                    raise RuntimeError("Invalid or over-budget own-window capture.")
+            pixels = capture_current_frame(request, view_id, deadline)
+            if pixels is not None:
                 (root / "window-content.png").write_bytes(pixels)
                 result["capture"] = "actual native window Content; current Build verified, compositor/AX unverified"
                 result["png_bytes"] = len(pixels)
-            except urllib.error.HTTPError as rejection:
-                body = rejection.read(1024)
-                if rejection.code != 400 or b"has not rendered its current view state" not in body:
-                    raise RuntimeError("Unexpected diagnostic capture rejection.") from None
+            else:
                 result["capture"] = "frame_pending; previous scene correctly refused, visual acceptance incomplete"
             (root / "result.json").write_text(json.dumps(result, indent=2))
             print(json.dumps(result))

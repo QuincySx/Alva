@@ -11,7 +11,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+import urllib.error
+from unittest.mock import Mock, call, patch
 
 from tools.qa import native_window
 
@@ -84,6 +85,31 @@ class InstallerTests(unittest.TestCase):
 
 
 class NativeWindowTests(unittest.TestCase):
+    def test_only_capture_retries_while_current_frame_is_pending(self):
+        def pending():
+            return urllib.error.HTTPError("local", 400, "pending", {}, io.BytesIO(b"has not rendered its current view state"))
+
+        png = b"\x89PNG\r\n\x1a\nframe"
+        request = Mock(side_effect=[pending(), png])
+        capture = call("/v1/debug/capture", {"view_id": "own"})
+        with patch.object(native_window.time, "sleep") as pause:
+            self.assertEqual(native_window.capture_current_frame(request, "own", float("inf")), png)
+            self.assertEqual(request.call_args_list, [capture, capture])
+            pause.assert_called_once()
+            request = Mock(side_effect=[pending() for _ in range(5)])
+            self.assertIsNone(native_window.capture_current_frame(request, "own", float("inf")))
+            self.assertEqual(request.call_count, 5)
+            request = Mock(side_effect=pending())
+            self.assertIsNone(native_window.capture_current_frame(request, "own", 0))
+            request.assert_called_once()
+
+    def test_capture_fails_immediately_on_unrelated_error_or_invalid_pixels(self):
+        for value in (urllib.error.HTTPError("local", 400, "invalid", {}, io.BytesIO(b"wrong view")), b"invalid"):
+            request = Mock(side_effect=[value])
+            with self.subTest(value=value), self.assertRaises(RuntimeError):
+                native_window.capture_current_frame(request, "own", float("inf"))
+            request.assert_called_once()
+
     def test_launch_requires_full_run_flag(self):
         for args in ([], ["--ru"]):
             with self.subTest(args=args), patch.object(sys, "argv", ["native_window.py", *args]), \
