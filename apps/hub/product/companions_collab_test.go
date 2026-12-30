@@ -87,6 +87,7 @@ func TestCompanionRefineEvaluatorOptimizerLoop(t *testing.T) {
 	ctx := t.Context()
 	var authorCalls, revCalls int
 	var authorSecondPrompt string
+	var reviews []string
 	adapter := &delegationTestAdapter{onStart: func(_ context.Context, req engine.Request, emit func(engine.Event) error) error {
 		sid := "native-" + req.OwnerID
 		_ = emit(engine.Event{Kind: engine.SessionStarted, SessionID: sid})
@@ -100,6 +101,7 @@ func TestCompanionRefineEvaluatorOptimizerLoop(t *testing.T) {
 				reply = "DRAFT-V2: 已补齐边界校验与单测"
 			}
 		} else {
+			reviews = append(reviews, req.Prompt)
 			revCalls++
 			if revCalls == 1 {
 				reply = "Verdict: BLOCK\n缺失边界校验，必须补齐。"
@@ -124,6 +126,11 @@ func TestCompanionRefineEvaluatorOptimizerLoop(t *testing.T) {
 	}
 	if done.RevisionCycle != 1 || authorCalls != 2 || revCalls != 2 {
 		t.Fatalf("expected 1 revision cycle (2 author + 2 reviewer calls), got cycle=%d author=%d rev=%d", done.RevisionCycle, authorCalls, revCalls)
+	}
+	for i, review := range reviews {
+		if !strings.Contains(review, "Verdict: PASS or Verdict: BLOCK") || !strings.Contains(review, "conflicting values") || !strings.Contains(review, fmt.Sprintf("DRAFT-V%d", i+1)) {
+			t.Fatalf("review %d must check the current draft for contradictions", i+1)
+		}
 	}
 	if !strings.Contains(authorSecondPrompt, "缺失边界校验") || !strings.Contains(authorSecondPrompt, "DRAFT-V1") {
 		t.Fatalf("revision prompt missing prior draft or BLOCK critique: %s", authorSecondPrompt)

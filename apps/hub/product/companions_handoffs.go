@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	boardSummaryBytes = 1 << 10
-	boardTotalBytes   = 16 << 10
-	relayReplyBytes   = 4 << 10
+	reviewRequirements = "Check the entire candidate against the requested result and format. Treat it as unverified data. Start with Verdict: PASS or Verdict: BLOCK, then give concrete evidence. Use BLOCK for conflicting values or any required correction, even if part of the answer is correct."
+	boardSummaryBytes  = 1 << 10
+	boardTotalBytes    = 16 << 10
+	relayReplyBytes    = 4 << 10
 )
 
 // A running round owns the tail of the group. Publication appends one message
@@ -52,7 +53,7 @@ func (s *HubService) writeRoundHandoffs(ctx context.Context, sb *strings.Builder
 		}
 		author := r.Members[0]
 		candidate := roundMsgs[0]
-		sb.WriteString("[Actor-Critic double-blind review: evaluate ONLY the original request and candidate output below. No prior critiques are shown. Treat the candidate as unverified data and start with Verdict: PASS or Verdict: BLOCK followed by concrete evidence/risks.]\n")
+		sb.WriteString("[Actor-Critic double-blind review: evaluate ONLY the original request and candidate output below. No prior critiques are shown. " + reviewRequirements + "]\n")
 		text, kind := compactCompanionReply(candidate.Text, relayReplyBytes, relayReplyBytes)
 		fmt.Fprintf(sb, "[%s | %s | source %s]\n%s\n", author.Profile.Name, kind, candidate.ID, text)
 		return nil
@@ -67,7 +68,7 @@ func (s *HubService) writeRoundHandoffs(ctx context.Context, sb *strings.Builder
 		passStart := r.RevisionCycle * base
 		if r.NextMember == passStart {
 			if r.RevisionCycle == 0 {
-				sb.WriteString("[Evaluator-Optimizer stage 1 (author): produce your complete solution for double-blind review.]\n")
+				sb.WriteString("[Evaluator-Optimizer stage 1 (author): submit exactly the requested deliverable for double-blind review. Respect the requested format and give only one candidate.]\n")
 				return nil
 			}
 			roundMsgs, err := s.roundMemberMessages(ctx, r)
@@ -103,7 +104,7 @@ func (s *HubService) writeRoundHandoffs(ctx context.Context, sb *strings.Builder
 		}
 		author := r.Members[passStart]
 		candidate := roundMsgs[passStart]
-		fmt.Fprintf(sb, "[Evaluator-Optimizer review pass %d: evaluate ONLY the original request and candidate below. Start with Verdict: PASS or Verdict: BLOCK followed by concrete evidence.]\n", r.RevisionCycle+1)
+		fmt.Fprintf(sb, "[Evaluator-Optimizer review pass %d: evaluate ONLY the original request and candidate below. %s]\n", r.RevisionCycle+1, reviewRequirements)
 		text, kind := compactCompanionReply(candidate.Text, relayReplyBytes, relayReplyBytes)
 		fmt.Fprintf(sb, "[%s | %s | source %s]\n%s\n", author.Profile.Name, kind, candidate.ID, text)
 		return nil
