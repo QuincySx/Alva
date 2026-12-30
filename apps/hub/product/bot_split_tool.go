@@ -11,6 +11,8 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+const invalidGuide = "Nothing sent. Provide all fields together: " + guideShape + ". Choose proceed, revise, resubmit, clarify or escalate."
+
 func (t *TeamTool) closedReview() error {
 	// A dedicated wake cannot retarget a late approval to a different
 	// worker or turn. A general lead can still inspect its other work.
@@ -106,10 +108,10 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		switch a.Decision {
 		case "proceed", "revise", "resubmit", "clarify", "escalate":
 		default:
-			return zero, "", reviewProblem("guide decision must be proceed, revise, resubmit, clarify or escalate")
+			return zero, "", reviewProblem(invalidGuide)
 		}
 		if a.CheckID == "" || !validBrief(a.Body) {
-			return zero, "", reviewProblem("guide requires check_id and a 1..512 byte reply")
+			return zero, "", reviewProblem(invalidGuide)
 		}
 		var ok bool
 		expected, ok = s.Teams.split.owner(key, a.CheckID)

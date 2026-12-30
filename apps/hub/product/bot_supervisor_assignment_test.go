@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -53,6 +54,35 @@ func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 			}
 		} else if a == nil || !a.IsError || a.CallID != call.ID || len(a.Content) != 1 || !strings.Contains(a.Content[0].Text, tc.want) {
 			t.Errorf("invalid assignment passed to approval, expected %q for %s", tc.want, tc.args)
+		}
+	}
+}
+
+func TestBotIncompleteGuideBeforeConsent(t *testing.T) {
+	prompt, err := reviewWakePrompt(reviewPage{Checks: []workerBrief{{CheckID: "current", Body: "sample"}}})
+	if err != nil || !strings.Contains(prompt, guideShape) || !strings.Contains(prompt, `"check_id":"current"`) {
+		t.Fatalf("incomplete guide shape in wake: %s, %v", prompt, err)
+	}
+	f := newChannelFixture(t)
+	tool := f.actor(t, hub.Worker{}).tool
+	for _, args := range []string{
+		`{"action":"guide","body":"ready"}`,
+		`{"action":"guide","check_id":"q","body":"ready"}`,
+		`{"action":"guide","decision":"proceed","body":"ready"}`,
+		`{"action":"guide","check_id":"q","decision":"fixed","body":"ready"}`,
+		`{"action":"guide","check_id":"q","decision":"revise","body":" "}`,
+	} {
+		call := wire.ToolCall{ID: "incomplete", Name: "hub_team", Arguments: []byte(args)}
+		prep, err := tool.prepareGuidance(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
+		if err != nil || prep.Result == nil || !prep.Result.IsError || prep.Result.CallID != call.ID {
+			t.Fatalf("unexpected approval for %s: %+v %v", args, prep.Result, err)
+		}
+		msg := prep.Result.Content[0].Text
+		for _, want := range []string{`"check_id"`, `"decision"`, `"body"`, "proceed", "revise"} {
+			if !strings.Contains(msg, want) {
+				t.Errorf("%s: incomplete correction %s", args, msg)
+				break
+			}
 		}
 	}
 }
