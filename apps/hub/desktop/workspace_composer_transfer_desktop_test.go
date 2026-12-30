@@ -132,6 +132,11 @@ func TestComposerPicturesSurviveNavigationPreviewAndSelectiveSend(t *testing.T) 
 	waitWorkspace(t, p, tester, func() bool {
 		return p.composerPictures.entries[remove] != nil && p.composerPictures.entries[remove].thumb != nil
 	})
+	preview, ok := tester.Find("预览截图 2")
+	closeButton, canRemove := tester.Find("移除截图 2")
+	if !ok || !canRemove || closeButton.X < preview.X+preview.W {
+		t.Fatal("remove action covers attachment preview", preview, closeButton)
+	}
 	if err := tester.Click("预览截图 2"); err != nil {
 		t.Fatal(err)
 	}

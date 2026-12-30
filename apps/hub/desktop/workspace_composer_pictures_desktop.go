@@ -210,19 +210,19 @@ func (p *NativePage) buildComposerPicture(c *ui.Context, sel product.ComposerFil
 		hint = e.title + " · " + e.problem
 	}
 	thumb := c.Key("picture-" + file.ID)
-	ui.Box(thumb).Size(88, 56).Shrink(0).Children(func() {
+	ui.Row(thumb).Height(56).Gap(2).Shrink(0).AlignItems(ui.Start).Children(func() {
 		preview := kit.IconButton(thumb, icon.Image, "预览"+e.title, kit.IconButtonProps{
 			Key: "preview", Tooltip: hint, OnClick: func() {
 				s.close()
 				s.open = sel
 			},
-		}).Size(88, 56).Radius(8).Background(c.Theme().SurfaceHover)
+		}).Size(88, 56).Shrink(0).Radius(8).Background(c.Theme().SurfaceHover)
 		if e.thumb != nil {
 			preview.Children(func() {
-				ui.Image(thumb, e.thumb).Absolute().Top(0).Left(0).Fill().Background(c.Theme().SurfaceHover).Radius(8).Fit(ui.Cover)
+				ui.Image(thumb, e.thumb).Absolute().Top(0).Left(0).Fill().Background(c.Theme().SurfaceHover).Radius(8).Fit(ui.Contain)
 			})
 		}
-		workspaceIconAction(thumb, "remove", "移除"+e.title, "x").Absolute().Right(1).Top(1).Size(23, 23).Padding(4).Radius(12).Background(c.Theme().Surface).Tooltip("移除" + e.title).Disabled(p.busy || p.inputBlocked()).OnClick(func() {
+		workspaceIconAction(thumb, "remove", "移除"+e.title, "x").Size(23, 23).Shrink(0).Padding(4).Radius(12).Tooltip("移除" + e.title).Disabled(p.busy || p.inputBlocked()).OnClick(func() {
 			p.consumeWorkspaceComposerFiles(p.selected, []product.ComposerFileSelection{sel})
 			p.markWorkspaceDraftEdited()
 		})
