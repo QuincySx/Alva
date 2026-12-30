@@ -333,9 +333,6 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 		service.Delegation = NewDelegationSupervisor(service)
 		service.Teams.verifyTaskAuth = service.verifyWorkerHeadAuth
 		service.Teams.enqueuePinned = service.EnqueueWorkerWithAuthPin
-		service.Teams.onWorkerExit = func(lead, _, worker string, _ error) {
-			service.Delegation.NotifyWorkerUpdate(lead, worker, "worker_settled:"+worker)
-		}
 		service.Teams.onClose = service.Delegation.Close
 	}
 	automationStore := deps.AutomationStore

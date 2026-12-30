@@ -35,7 +35,6 @@ type TeamCoordinator struct {
 	runtime        *hub.Runtime
 	verifyTaskAuth func(ctx context.Context, lead, team, worker string) (string, error)
 	enqueuePinned  func(ctx context.Context, lead, team, worker, scope string, claims []hub.ResourceClaim) (hub.WorkerTask, error)
-	onWorkerExit   func(lead, team, worker string, runErr error)
 	onClose        func(ctx context.Context) error
 	mu             sync.Mutex
 	pumps          map[string]*workerPump
@@ -277,9 +276,6 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 				return
 			}
 			runErr := <-done
-			if t.onWorkerExit != nil {
-				t.onWorkerExit(lead, team, worker, runErr)
-			}
 			// Kick peer worker pumps in case a downstream task depended on this task.
 			t.mu.Lock()
 			for peerID, peerPump := range t.pumps {

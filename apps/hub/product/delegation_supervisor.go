@@ -129,13 +129,23 @@ type AutoWakeState struct {
 type leadWakeEntry struct {
 	policy     AutoWakePolicy
 	wakesUsed  int
-	pending    bool
-	checkOnly  bool
+	checks     uint64
+	results    uint64
 	revision   uint64
 	suppressed bool
 	stopGen    uint64
 	scheduled  bool
 	lastReason string
+}
+
+// A live question must not consume an unrelated outcome. Keep one
+// generation per kind, not an unbounded queue of worker notifications.
+func (e *leadWakeEntry) pending() bool {
+	return e.checks != 0 || e.results != 0
+}
+
+func (e *leadWakeEntry) eligible() bool {
+	return e != nil && e.policy.Enabled && !e.suppressed && e.wakesUsed < e.policy.MaxWakes
 }
 
 // DelegationSupervisor coordinates opt-in, budget-bounded Lead auto-wakes when
@@ -191,7 +201,8 @@ func (d *DelegationSupervisor) ConfigureAutoWake(leadSessionID string, policy Au
 	}
 	entry.policy = policy
 	if !policy.Enabled {
-		entry.pending = false
+		entry.stopGen++
+		entry.checks, entry.results = 0, 0
 	}
 }
 
@@ -210,7 +221,7 @@ func (d *DelegationSupervisor) State(leadSessionID string) AutoWakeState {
 		Enabled:    entry.policy.Enabled,
 		MaxWakes:   entry.policy.MaxWakes,
 		WakesUsed:  entry.wakesUsed,
-		Pending:    entry.pending,
+		Pending:    entry.pending(),
 		Suppressed: entry.suppressed,
 		LastReason: entry.lastReason,
 	}
@@ -230,7 +241,10 @@ func (d *DelegationSupervisor) ResetUserTurnBudget(leadSessionID string) {
 	}
 	entry.wakesUsed = 0
 	entry.suppressed = false
-	entry.pending = false
+	// Discard old result summaries. A still open question remains bound to
+	// its worker and is rechecked after this user turn.
+	entry.results = 0
+	entry.stopGen++
 }
 
 // NoteLeadStopped suppresses automatic wakes on leadSessionID after an explicit
@@ -248,11 +262,10 @@ func (d *DelegationSupervisor) NoteLeadStopped(leadSessionID string) {
 	}
 	entry.stopGen++
 	entry.suppressed = true
-	entry.pending = false
+	entry.checks, entry.results = 0, 0
 }
 
-// NotifyWorkerUpdate records that a child Worker of leadSessionID settled or
-// entered Waiting and schedules at most one coalesced wake for leadSessionID.
+// NotifyWorkerUpdate coalesces worker questions separately from status changes.
 func (d *DelegationSupervisor) NotifyWorkerUpdate(leadSessionID, workerID, reason string) {
 	if d == nil || leadSessionID == "" {
 		return
@@ -263,33 +276,40 @@ func (d *DelegationSupervisor) NotifyWorkerUpdate(leadSessionID, workerID, reaso
 		return
 	}
 	entry := d.leads[leadSessionID]
-	if entry == nil || !entry.policy.Enabled || entry.suppressed || entry.wakesUsed >= entry.policy.MaxWakes {
+	if !entry.eligible() {
 		d.mu.Unlock()
 		return
 	}
-	entry.checkOnly = (!entry.pending || entry.checkOnly) && strings.HasPrefix(reason, "check_in:")
-	entry.pending = true
 	entry.revision++
+	if strings.HasPrefix(reason, "check_in:") {
+		entry.checks = entry.revision
+	} else {
+		entry.results = entry.revision
+	}
 	if reason != "" {
 		entry.lastReason = reason
 	} else if workerID != "" {
 		entry.lastReason = "worker:" + workerID
 	}
-	if entry.scheduled {
-		d.mu.Unlock()
+	d.scheduleLocked(leadSessionID, entry)
+	d.mu.Unlock()
+}
+
+func (d *DelegationSupervisor) scheduleLocked(id string, entry *leadWakeEntry) {
+	if d.closed || !entry.eligible() || entry.scheduled || !entry.pending() {
 		return
 	}
 	entry.scheduled = true
 	d.wg.Add(1)
-	d.mu.Unlock()
-
-	go d.runCoalescedWake(leadSessionID)
+	go d.runCoalescedWake(id)
 }
 
 // HandleSessionExit observes Runtime Turn exits for both Leads (draining a
 // latched pending wake once after a succeeded Turn, or suppressing after a
 // cancelled Turn) and child Workers (triggering a Lead wake when a Worker
-// settles or enters Waiting outside the pump loop, e.g. after ResumeWait).
+// settles or enters Waiting). The runtime observes every physical execution,
+// including ResumeWait. A second notification from the queue pump could
+// arrive after the coalescing window and charge the lead twice.
 func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 	if d == nil || d.service == nil || exit.SessionID == "" {
 		return
@@ -300,9 +320,10 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 		return
 	}
 	leadEntry := d.leads[exit.SessionID]
+	isLead := leadEntry != nil && leadEntry.policy.Enabled
 	enabledLeads := make([]string, 0, len(d.leads))
 	for lid, e := range d.leads {
-		if e.policy.Enabled && !e.suppressed && e.wakesUsed < e.policy.MaxWakes {
+		if e.eligible() {
 			enabledLeads = append(enabledLeads, lid)
 		}
 	}
@@ -312,7 +333,7 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 	defer cancel()
 
 	// Case 1: The exiting session is itself an auto-wake Lead.
-	if leadEntry != nil {
+	if isLead {
 		latest, err := d.service.Store.LatestTurn(ctx, exit.SessionID)
 		if err == nil && latest.ID == exit.TurnID {
 			if latest.Status == engine.Cancelled {
@@ -325,22 +346,27 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 			if latest.Status == engine.Succeeded {
 				d.mu.Lock()
 				e := d.leads[exit.SessionID]
-				shouldSchedule := !d.closed && e != nil && e.policy.Enabled && !e.suppressed && e.pending && !e.scheduled && e.wakesUsed < e.policy.MaxWakes
-				if shouldSchedule {
-					e.scheduled = true
-					d.wg.Add(1)
+				if e != nil {
+					// If an earlier attempt still owns the timer, let it observe
+					// the release even when it just found the lead busy.
+					e.revision++
+					d.scheduleLocked(exit.SessionID, e)
 				}
 				d.mu.Unlock()
-				if shouldSchedule {
-					go d.runCoalescedWake(exit.SessionID)
-				}
 			}
 		}
 		return
 	}
 
 	// Case 2: Check whether the exiting session is a child Worker of an enabled Lead.
-	if d.service.Teams == nil || d.service.Teams.Store == nil {
+	if d.service.Teams == nil || d.service.Teams.Store == nil || len(enabledLeads) == 0 {
+		return
+	}
+	if channels, ok := d.service.Teams.Store.(hub.TeamChannelStore); ok {
+		team, err := channels.TeamChannel(ctx, exit.SessionID)
+		if err == nil && team.Team.Status == "active" && team.Self != "" && team.Self != hub.TeamLead {
+			d.NotifyWorkerUpdate(team.Team.LeadSessionID, team.Self, "worker_exit:"+team.Self)
+		}
 		return
 	}
 	for _, lid := range enabledLeads {
@@ -359,46 +385,44 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 
 func (d *DelegationSupervisor) runCoalescedWake(leadSessionID string) {
 	defer d.wg.Done()
-	defer func() {
+	timer := time.NewTimer(autoWakeCoalesceWindow)
+	defer timer.Stop()
+	for {
+		select {
+		case <-d.baseCtx.Done():
+			return
+		case <-timer.C:
+		}
 		d.mu.Lock()
-		if entry := d.leads[leadSessionID]; entry != nil {
+		entry := d.leads[leadSessionID]
+		rev := entry.revision
+		work := !d.closed && entry.eligible() && entry.pending()
+		checks, results, gen := entry.checks, entry.results, entry.stopGen
+		d.mu.Unlock()
+		if work {
+			d.tryWakeLead(leadSessionID, checks, results, gen)
+		}
+		d.mu.Lock()
+		// Relinquish the scheduled flag in the same critical section as
+		// checking for a missed notification. A busy lead alone never polls.
+		if d.closed || !entry.eligible() || !entry.pending() || entry.revision == rev {
 			entry.scheduled = false
+			d.mu.Unlock()
+			return
 		}
 		d.mu.Unlock()
-	}()
-
-	timer := time.NewTimer(autoWakeCoalesceWindow)
-	select {
-	case <-d.baseCtx.Done():
-		timer.Stop()
-		return
-	case <-timer.C:
+		timer.Reset(autoWakeCoalesceWindow)
 	}
-
-	d.tryWakeLead(leadSessionID)
 }
 
-func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
-	d.mu.Lock()
-	if d.closed {
-		d.mu.Unlock()
-		return
-	}
-	entry := d.leads[leadSessionID]
-	if entry == nil || !entry.policy.Enabled || entry.suppressed || !entry.pending || entry.wakesUsed >= entry.policy.MaxWakes {
-		d.mu.Unlock()
-		return
-	}
-	only, rev := entry.checkOnly, entry.revision
-	d.mu.Unlock()
-
+func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results, generation uint64) {
 	ctx, cancel := context.WithTimeout(d.baseCtx, 15*time.Second)
 	defer cancel()
 
 	// Never wake a Lead that is actively running, waiting, blocked on approvals/
 	// questions, or whose latest Turn was explicitly cancelled.
 	if d.service.Runtime.SessionActive(leadSessionID) {
-		return // leave entry.pending=true so HandleSessionExit drains once after Lead finishes
+		return // HandleSessionExit drains pending notifications on release.
 	}
 	detail, err := d.service.Store.Detail(ctx, leadSessionID)
 	if err != nil {
@@ -408,7 +432,7 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		return
 	}
 	if detail.Session.Status == hub.Running {
-		return // leave entry.pending=true
+		return
 	}
 	if latest, lErr := d.service.Store.LatestTurn(ctx, leadSessionID); lErr == nil && latest.Status == engine.Cancelled {
 		d.NoteLeadStopped(leadSessionID)
@@ -418,7 +442,7 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		return
 	}
 
-	prompt, review, err := d.wakePrompt(ctx, leadSessionID, only)
+	prompt, review, err := d.wakePrompt(ctx, leadSessionID, results == 0)
 	if err != nil {
 		return
 	}
@@ -426,8 +450,8 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		// A lead may have answered a check itself before its scheduled wake.
 		// Drop only the event we observed, never a newer worker update.
 		d.mu.Lock()
-		if e := d.leads[leadSessionID]; e != nil && e.revision == rev {
-			e.pending = false
+		if e := d.leads[leadSessionID]; e != nil && e.checks == checks {
+			e.checks = 0
 		}
 		d.mu.Unlock()
 		return
@@ -439,13 +463,18 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		d.mu.Unlock()
 		return
 	}
-	entry = d.leads[leadSessionID]
-	if entry == nil || !entry.policy.Enabled || entry.suppressed || !entry.pending || entry.wakesUsed >= entry.policy.MaxWakes {
+	entry := d.leads[leadSessionID]
+	if !entry.eligible() || entry.stopGen != generation || !entry.pending() {
 		d.mu.Unlock()
 		return
 	}
 	entry.wakesUsed++
-	entry.pending = entry.revision != rev
+	if entry.checks == checks {
+		entry.checks = 0
+	}
+	if !review && entry.results == results {
+		entry.results = 0
+	}
 	claimedStopGen := entry.stopGen
 	d.mu.Unlock()
 
@@ -464,14 +493,15 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 			if entry.wakesUsed > 0 {
 				entry.wakesUsed--
 			}
-			entry.pending = true
+			entry.checks = max(entry.checks, checks)
+			entry.results = max(entry.results, results)
 		} else if errors.Is(admitErr, hub.ErrSessionNotRunning) || errors.Is(admitErr, context.Canceled) {
 			if entry.wakesUsed > 0 && entry.stopGen != claimedStopGen {
 				entry.wakesUsed--
 			}
 		} else if errors.Is(admitErr, hub.ErrCompanionDisabled) {
 			entry.suppressed = true
-			entry.pending = false
+			entry.checks, entry.results = 0, 0
 		}
 	}
 }
