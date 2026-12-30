@@ -20,6 +20,7 @@ type workerReview struct {
 	mu                       sync.Mutex
 	checkpoint               bool
 	checkpointComplete       bool
+	startReported            bool
 	assignment               hub.WorkerReview
 	batch                    *supervisorBatch
 	requireCheck             bool
@@ -103,6 +104,14 @@ func (w *workerReview) BeforeModel(ctx context.Context, rt abi.RuntimeContext, r
 	}
 	if (w.requireCheck || w.checkpoint) && (rt.InvocationSessionID != w.native || !req.Config.AllowsTool("hub_team")) {
 		return errors.New("成员无法在当前会话答复主控")
+	}
+	// Dispatch and approvals can consume most of the supervisor's first
+	// idle window. Signal one real start, never subsequent inference or
+	// retries. reportProgress enforces the existing hard deadline.
+	a := w.assignment
+	if w.checkpoint && !w.startReported && a.SupervisorTaskID != "" && a.TaskID != "" && w.execution != "" && w.split != nil && ctx.Err() == nil {
+		w.startReported = true
+		w.split.reportProgress(w.team, a.SupervisorTaskID, a.TaskID)
 	}
 	return nil
 }

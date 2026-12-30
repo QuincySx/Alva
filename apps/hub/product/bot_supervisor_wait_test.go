@@ -243,3 +243,68 @@ func TestBotSupervisorFirstBriefWaitUsesDistinctReadProgress(t *testing.T) {
 		})
 	}
 }
+
+// Dispatching several departments can take most of the first idle period.
+// Let each assigned worker signal once as its actual inference begins.
+func TestBotSupervisorLateFirstRequest(t *testing.T) {
+	for _, mode := range []string{"started", "repeated", "wrong-team", "wrong-manager", "ended", "cancelled", "disabled", "other-session", "expired"} {
+		t.Run(mode, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var chat botSplitChat
+				defer chat.close()
+				key := reviewTeam{lead: "lead", team: "team", supervisor: "cfo", execution: "manager-run"}
+				chat.watchReports(key, "manager")
+				w := workerReview{team: key.team, session: "accountant", execution: "member-run", native: "native", split: &chat, checkpoint: true, assignment: hub.WorkerReview{TaskID: "report", SupervisorTaskID: "manager"}}
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				rt := abi.RuntimeContext{InvocationSessionID: w.native}
+				req := &abi.ModelRequest{}
+				switch mode {
+				case "wrong-team":
+					w.team = "other"
+				case "wrong-manager":
+					w.assignment.SupervisorTaskID = "other"
+				case "ended":
+					w.checkpoint = false
+				case "cancelled":
+					cancel()
+				case "disabled":
+					req.Config.DisableTools = true
+				case "other-session":
+					rt.InvocationSessionID = "other"
+				}
+				done := make(chan struct{})
+				go func() { _, _ = chat.awaitReview(t.Context(), key, 20*time.Second, 1, nil); close(done) }()
+				synctest.Wait()
+				time.Sleep(16 * time.Second)
+				if mode == "expired" {
+					time.Sleep(5 * time.Second)
+				}
+				_ = w.BeforeModel(ctx, rt, req)
+				time.Sleep(9 * time.Second)
+				synctest.Wait()
+				if mode == "started" || mode == "repeated" {
+					select {
+					case <-done:
+						t.Fatal("abandoned report within 9s of its first request")
+					default:
+					}
+					if mode == "repeated" {
+						_ = w.BeforeModel(ctx, rt, req)
+					}
+					time.Sleep(12 * time.Second)
+					synctest.Wait()
+				}
+				select {
+				case <-done:
+				default:
+					t.Fatal("extended supervisor without fresh work")
+				}
+				if len(req.Messages) != 0 {
+					t.Fatal("injected progress into the model context")
+				}
+				chat.workerExited(key.execution)
+			})
+		})
+	}
+}
