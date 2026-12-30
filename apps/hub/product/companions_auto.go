@@ -17,8 +17,8 @@ critic: provide a candidate for one-pass double-blind review.
 refine: provide a candidate for double-blind review with automatic revision on BLOCK.
 lead: 3+ speakers only. Brief the middle specialists in parallel; the last speaker synthesizes.
 vote: 3+ speakers only. Blind parallel candidates; the last speaker judges and picks the best.
-triage: route to only the needed specialists (or none).
-handoff: dynamic specialist handoff chain; finish early when no handoff is needed.
+triage: line 2 must be ALVA_ROUTE=name1,name2 (only needed names from this round order) or ALVA_ROUTE=NONE, then your brief.
+handoff: end with ALVA_HANDOFF=name from this round order only when passing to a specialist.
 blackboard: collaborate via structured Facts/Decisions/Blockers/Artifacts slots instead of raw chat.
 history: later speakers need earlier group discussion.
 Then give your contribution. For long replies end with a short Handoff: line of results, blockers and references.]
@@ -44,14 +44,15 @@ func acceptAutoChoice(r *hub.CompanionRound, value string) error {
 		return nil
 	}
 	mode, source := hub.CompanionContextIndependent, "fallback"
-	if len(r.Members) == 1 {
+	speakers := max(len(r.Members), len(r.Roster))
+	if speakers == 1 {
 		source = "solo"
 	} else if value != "" {
 		candidate := hub.CompanionContextMode(value)
 		if value == "history" {
 			candidate = hub.CompanionContextHistory
 		}
-		if candidate.CanAutoSelect(len(r.Members)) {
+		if candidate.CanAutoSelect(speakers) {
 			mode, source = candidate, "model"
 		}
 	}

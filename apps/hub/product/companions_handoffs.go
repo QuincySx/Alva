@@ -156,7 +156,7 @@ func (s *HubService) writeRoundHandoffs(ctx context.Context, sb *strings.Builder
 		}
 		triage := r.Members[0]
 		brief := roundMsgs[0]
-		sb.WriteString("[Triage Specialist: you were routed this request. Only the triage brief below is shared.]\n")
+		sb.WriteString("[Triage Specialist: give only your answer, without routing headers. The brief follows.]\n")
 		text, kind := compactCompanionReply(brief.Text, relayReplyBytes, relayReplyBytes)
 		fmt.Fprintf(sb, "[%s | %s | source %s]\n%s\n", triage.Profile.Name, kind, brief.ID, text)
 		return nil

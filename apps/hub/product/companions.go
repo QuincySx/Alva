@@ -632,10 +632,10 @@ func (s *HubService) companionTurnText(ctx context.Context, sid string, r *hub.C
 	if !seenTarget {
 		return "", errors.New("original group member Turn was not found in bounded history; no reply was published")
 	}
-	return companionReplyText(found, r, attemptID)
+	return s.companionReplyText(ctx, found, r, attemptID)
 }
 
-func companionReplyText(entries []hub.HistoryEntry, r *hub.CompanionRound, attemptID string) (string, error) {
+func (s *HubService) companionReplyText(ctx context.Context, entries []hub.HistoryEntry, r *hub.CompanionRound, attemptID string) (string, error) {
 	var order []string
 	var choiceKey string
 	var afterTools int
@@ -673,10 +673,10 @@ func companionReplyText(entries []hub.HistoryEntry, r *hub.CompanionRound, attem
 	// Preserve public progress and join streamed chunks before reading any
 	// control line. The 32 KiB group budget applies to the published text.
 	var text strings.Builder
-	var choice string
+	var choice, final string
 	for i, key := range order {
 		part := messages[key]
-		if r.ContextMode == hub.CompanionContextAuto && r.NextMember == 0 && len(r.Members) > 1 {
+		if r.ContextMode == hub.CompanionContextAuto && r.NextMember == 0 && max(len(r.Members), len(r.Roster)) > 1 {
 			value, body := splitAutoHeader(part)
 			part = body
 			if i == len(order)-1 && i >= afterTools && key == choiceKey {
@@ -686,11 +686,22 @@ func companionReplyText(entries []hub.HistoryEntry, r *hub.CompanionRound, attem
 		if text.Len()+len(part) > 32<<10 {
 			return "", errors.New("group reply exceeds bounded message budget; original member history remains available")
 		}
-		text.WriteString(part)
+		if i == len(order)-1 && i >= afterTools && key == choiceKey {
+			final = part
+		} else {
+			text.WriteString(part)
+		}
 	}
 	if err := acceptAutoChoice(r, choice); err != nil {
 		return "", err
 	}
+	// Progress remains public but cannot select another participant,
+	// override a final route or trigger an additional execution.
+	final, err := s.applyRoundPublishDirectives(ctx, r, final)
+	if err != nil {
+		return "", err
+	}
+	text.WriteString(final)
 	return text.String(), nil
 }
 

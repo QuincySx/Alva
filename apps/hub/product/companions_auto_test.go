@@ -193,6 +193,7 @@ func TestCompanionAutoBadOrMissingChoice(t *testing.T) {
 }
 
 func TestCompanionAutoOnlyFinalContributionSelects(t *testing.T) {
+	s := &HubService{}
 	entry := func(kind engine.Kind, text string) hub.HistoryEntry {
 		return hub.HistoryEntry{TurnID: "turn", AttemptID: "active", Event: engine.Event{Kind: kind, ID: "m", Text: text}}
 	}
@@ -208,7 +209,7 @@ func TestCompanionAutoOnlyFinalContributionSelects(t *testing.T) {
 		{proposal, entry(engine.Message, "committed reply without mode")},
 	} {
 		r := hub.CompanionRound{ContextMode: hub.CompanionContextAuto, ActiveTurnID: "turn", Members: make([]hub.CompanionConversation, 2)}
-		text, err := companionReplyText(entries, &r, "active")
+		text, err := s.companionReplyText(t.Context(), entries, &r, "active")
 		if err != nil || r.SelectionSource != "fallback" || r.SelectedMode != hub.CompanionContextIndependent || strings.Contains(text, "ALVA_MODE=") {
 			t.Fatal("a draft, earlier attempt or progress message selected a mode", r.SelectionSource, text, err)
 		}
@@ -216,12 +217,12 @@ func TestCompanionAutoOnlyFinalContributionSelects(t *testing.T) {
 	r := hub.CompanionRound{ContextMode: hub.CompanionContextAuto, ActiveTurnID: "turn", Members: make([]hub.CompanionConversation, 2)}
 	body := strings.Repeat("x", 32<<10)
 	full := entry(engine.Message, "ALVA_MODE=board\n"+body)
-	text, err := companionReplyText([]hub.HistoryEntry{proposal, full}, &r, "active")
+	text, err := s.companionReplyText(t.Context(), []hub.HistoryEntry{proposal, full}, &r, "active")
 	if err != nil || text != body || r.SelectionSource != "model" || r.SelectedMode != hub.CompanionContextBoard {
 		t.Fatal("the header consumed reply budget or the draft overrode committed text", len(text), err)
 	}
 	full.Event.Text += "x"
-	if _, err = companionReplyText([]hub.HistoryEntry{full}, &r, "active"); err == nil {
+	if _, err = s.companionReplyText(t.Context(), []hub.HistoryEntry{full}, &r, "active"); err == nil {
 		t.Fatal("oversize contribution was accepted")
 	}
 }

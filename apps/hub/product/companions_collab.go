@@ -12,30 +12,29 @@ import (
 	"github.com/QuincySx/Alva/integration/engine"
 )
 
-// parseTriageDirective extracts an optional leading "ALVA_ROUTE=<targets|NONE>"
-// control line from slot 0's reply, returning the target tokens, whether NONE
-// was requested, and the remaining reply body.
-func parseTriageDirective(text string) (targets []string, none bool, hasDirective bool, body string) {
+// The header is internal even if a specialist echoes it. Only the first
+// speaker can choose targets, and only alongside an actual contribution.
+func parseTriageDirective(text string) (targets []string, body string) {
 	trimmed := strings.TrimLeft(text, " \t\r\n")
 	line, rest, _ := strings.Cut(trimmed, "\n")
 	raw, ok := strings.CutPrefix(strings.TrimSpace(line), "ALVA_ROUTE=")
 	if !ok {
-		return nil, false, false, text
+		return nil, text
 	}
 	raw = strings.TrimSpace(raw)
 	body = strings.TrimLeft(rest, "\r\n")
 	if strings.TrimSpace(body) == "" {
-		return nil, false, false, text
+		return nil, text
 	}
 	if strings.EqualFold(raw, "NONE") || strings.EqualFold(raw, "SKIP") {
-		return nil, true, true, body
+		return nil, body
 	}
-	for _, part := range strings.Split(raw, ",") {
+	for _, part := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == '，' || c == '、' }) {
 		if tok := strings.TrimSpace(part); tok != "" {
 			targets = append(targets, tok)
 		}
 	}
-	return targets, false, true, body
+	return targets, body
 }
 
 // parseHandoffDirective extracts an optional "ALVA_HANDOFF=<member>" directive
@@ -66,35 +65,65 @@ func parseHandoffDirective(text string) (target string, body string) {
 // parseRefineVerdict inspects a reviewer reply for an explicit Verdict line.
 // Returns "PASS", "BLOCK", or "" if no clear verdict was stated.
 func parseRefineVerdict(text string) string {
+	var verdict, fence string
 	for _, line := range strings.Split(text, "\n") {
 		s := strings.TrimSpace(line)
-		s = strings.TrimLeft(s, "*-#> ")
-		upper := strings.ToUpper(s)
-		if rest, ok := strings.CutPrefix(upper, "VERDICT:"); ok {
-			rest = strings.TrimSpace(rest)
-			if strings.HasPrefix(rest, "PASS") {
-				return "PASS"
+		if fence != "" {
+			if strings.HasPrefix(s, fence) {
+				fence = ""
 			}
-			if strings.HasPrefix(rest, "BLOCK") || strings.HasPrefix(rest, "FAIL") || strings.HasPrefix(rest, "REJECT") {
-				return "BLOCK"
-			}
+			continue
+		}
+		if strings.HasPrefix(s, "```") || strings.HasPrefix(s, "~~~") {
+			fence = s[:3]
+			continue
+		}
+		s = strings.TrimLeft(s, "*-# ")
+		s = strings.Replace(s, "：", ":", 1)
+		rest, ok := strings.CutPrefix(strings.ToUpper(s), "VERDICT:")
+		if !ok {
+			continue
+		}
+		tokens := strings.FieldsFunc(strings.TrimSpace(rest), func(c rune) bool {
+			return strings.ContainsRune(" \t*,:.;!？。，；：！(", c)
+		})
+		if len(tokens) == 0 {
+			continue
+		}
+		switch tokens[0] {
+		case "PASS":
+			verdict = "PASS"
+		case "BLOCK", "FAIL", "REJECT":
+			// A contradictory review still has a blocker. Quoted examples
+			// and partial words cannot trigger another paid revision.
+			return "BLOCK"
 		}
 	}
-	return ""
+	return verdict
 }
 
-// matchAuthorizedMember finds a member in pool by CompanionID or case-insensitive Name.
+// IDs are authoritative. A case-insensitive name must resolve uniquely
+// among this turn's approved participants.
 func matchAuthorizedMember(pool []hub.CompanionConversation, token string) (hub.CompanionConversation, bool) {
 	token = strings.TrimSpace(token)
 	if token == "" {
 		return hub.CompanionConversation{}, false
 	}
+	var found hub.CompanionConversation
+	var matches int
 	for _, m := range pool {
-		if m.CompanionID == token || strings.EqualFold(strings.TrimSpace(m.Profile.Name), token) {
+		if m.CompanionID == token {
 			return m, true
 		}
+		if strings.EqualFold(strings.TrimSpace(m.Profile.Name), token) {
+			found = m
+			matches++
+		}
 	}
-	return hub.CompanionConversation{}, false
+	if matches != 1 {
+		return hub.CompanionConversation{}, false
+	}
+	return found, true
 }
 
 // mergeBlackboardFromReply extracts structured BB_FACT/BB_DECISION/BB_BLOCKER/
@@ -187,6 +216,19 @@ func renderCompanionBlackboard(sb *strings.Builder, bb *hub.CompanionBlackboard)
 // plan atomically right before "publishing" progress is persisted.
 func (s *HubService) applyRoundPublishDirectives(ctx context.Context, r *hub.CompanionRound, text string) (string, error) {
 	mode := r.EffectiveContextMode()
+	// The publishing checkpoint already contains the decision. Rebuild the
+	// public text for recovery without applying any side effect twice.
+	var targets []string
+	var targetTok string
+	switch mode {
+	case hub.CompanionContextTriage:
+		targets, text = parseTriageDirective(text)
+	case hub.CompanionContextHandoff:
+		targetTok, text = parseHandoffDirective(text)
+	}
+	if r.Stage == "publishing" {
+		return text, nil
+	}
 	// When Auto selects handoff on slot 0, freeze the original roster first.
 	if mode == hub.CompanionContextHandoff && len(r.Roster) == 0 && len(r.Members) > 1 && r.NextMember == 0 {
 		r.Roster = append([]hub.CompanionConversation(nil), r.Members...)
@@ -195,35 +237,31 @@ func (s *HubService) applyRoundPublishDirectives(ctx context.Context, r *hub.Com
 	switch mode {
 	case hub.CompanionContextTriage:
 		if r.NextMember == 0 && len(r.Members) > 1 {
-			targets, none, hasDir, clean := parseTriageDirective(text)
-			if hasDir {
-				text = clean
-				if none {
-					r.Members = append([]hub.CompanionConversation(nil), r.Members[:1]...)
-					r.RouteSkipped = true
-				} else if len(targets) > 0 {
-					pool := r.Members[1:]
-					seen := map[string]bool{}
-					next := []hub.CompanionConversation{r.Members[0]}
-					for _, tok := range targets {
-						if m, ok := matchAuthorizedMember(pool, tok); ok && !seen[m.CompanionID] {
-							seen[m.CompanionID] = true
-							next = append(next, m)
-						}
-					}
-					// Only shrink if at least one valid target matched; otherwise keep all safely.
-					if len(next) > 1 {
-						r.Members = next
-						if len(next) < len(pool)+1 {
-							r.RouteSkipped = true
-						}
-					}
+			// A malformed or missing selection must never fan out. Filter
+			// the frozen order, even if the model lists targets out of order.
+			pool := r.Members[1:]
+			chosen := make(map[string]bool, len(pool))
+			for _, tok := range targets {
+				if m, ok := matchAuthorizedMember(pool, tok); ok {
+					chosen[m.CompanionID] = true
 				}
+			}
+			next := []hub.CompanionConversation{r.Members[0]}
+			for _, m := range pool {
+				if chosen[m.CompanionID] {
+					next = append(next, m)
+				}
+			}
+			if len(next) < len(r.Members) {
+				r.RouteSkipped = true
+				if len(next) == 1 && r.ContextMode == hub.CompanionContextAuto {
+					// Preserve the original chooser count for reconciliation.
+					r.Roster = r.Members
+				}
+				r.Members = next
 			}
 		}
 	case hub.CompanionContextHandoff:
-		targetTok, clean := parseHandoffDirective(text)
-		text = clean
 		if targetTok != "" && !strings.EqualFold(targetTok, "NONE") && !strings.EqualFold(targetTok, "DONE") {
 			pool := r.Roster
 			if len(pool) == 0 {
@@ -254,7 +292,10 @@ func (s *HubService) applyRoundPublishDirectives(ctx context.Context, r *hub.Com
 					if err != nil {
 						return "", err
 					}
-					for slot := passStart + 1; slot < passEnd && slot < len(prevMsgs); slot++ {
+					for slot := passStart + 1; slot < passEnd; slot++ {
+						if slot >= len(prevMsgs) || !verifyRoundMessage(*r, slot, prevMsgs[slot]) {
+							return "", companionReceiptError()
+						}
 						if parseRefineVerdict(prevMsgs[slot].Text) == "BLOCK" {
 							blocked = true
 							break
@@ -512,10 +553,6 @@ func (s *HubService) executeCompanionParallelBatch(ctx context.Context, group hu
 			return r, true, fmt.Errorf("original member ended %s; review effects and explicitly terminate this round; it will not be replayed", run.turn.Status)
 		}
 		text, err := s.companionTurnText(ctx, run.member.SessionID, &r, run.turn.ActiveAttemptID)
-		if err != nil {
-			return r, true, err
-		}
-		text, err = s.applyRoundPublishDirectives(ctx, &r, text)
 		if err != nil {
 			return r, true, err
 		}

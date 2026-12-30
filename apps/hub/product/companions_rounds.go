@@ -384,10 +384,6 @@ func (s *HubService) executeCompanionRound(ctx context.Context, r hub.CompanionR
 				if err != nil {
 					return r, err
 				}
-				text, err = s.applyRoundPublishDirectives(ctx, &r, text)
-				if err != nil {
-					return r, err
-				}
 				r.Status = "running"
 				r.Stage = "publishing"
 				r, err = s.saveCompanionProgress(ctx, r)
