@@ -114,7 +114,7 @@ func (t *TeamTool) Description() string {
 	if t.workerTeam != "" {
 		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic. For mid-task review call check_in(body) alone with a brief fact, plan or question (max 512 UTF-8 bytes). It waits for your assigned reviewer. proceed keeps your plan unchanged. After revise, apply the correction and continue. For resubmit return a corrected sample via check_in. For clarify check_in with the missing fact. Stop on escalate or unanswered. No permissions granted."
 	}
-	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. To spot-check an active Alva worker use request_check(worker_id,task_id,body) from digest. This waits up to 20s for the next step. Only pending includes a live check. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: To delegate supervision, enqueue an Alva supervisor with supervise=true (team tools only, no claims). For a fixed batch include review_count equal to the number of report tasks. It waits automatically and finishes after the last decision. On report tasks set supervisor_task_id to that task_id and require checkpoint. Resume supervisor then reports. Only supervisor check_in escalates to you. routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). On enqueue, set checkpoint to the sample or assumption to verify before any changes or delivery. Optional brief_pattern restricts every check_in body to a full RE2 match. Answer via review/guide or enable a lead wake first. Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
+	return "Hub team. Ask workers to check_in before an uncertain or costly step. review(timeout_ms) gets their briefs. To spot-check an active Alva worker use request_check(worker_id,task_id,body) from digest. This waits up to 20s for the next step. Only pending includes a live check. guide(check_id,decision,body) answers one in 512 UTF-8 bytes. " + guidanceDecisions + " digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: To delegate supervision, enqueue an Alva supervisor with supervise=true and scope only (no claims or checkpoint). For a fixed batch add review_count = number of assigned tasks. It waits and finishes on the last decision. On each report enqueue set checkpoint and supervisor_task_id = returned task_id, not depends_on. Resume supervisor then reports. Supervisor check_in escalates to you. routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). On enqueue, set checkpoint to the sample or assumption to verify before any changes or delivery. Optional brief_pattern restricts every check_in body to a full RE2 match. Answer via review/guide or enable a lead wake first. Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.reply != nil {
@@ -157,6 +157,21 @@ type teamArgs struct {
 	TimeoutMS        *int                `json:"timeout_ms"`
 	Sequence         uint64              `json:"sequence"`
 	Offset           int                 `json:"offset"`
+}
+
+// Validate the assignment before consent, then check it again at execution.
+func (a teamArgs) assignment() (hub.WorkerAssignment, error) {
+	assignment := hub.WorkerAssignment{
+		Scope: a.Scope, Claims: a.Claims, DependsOn: a.DependsOn, Checkpoint: a.Checkpoint,
+		BriefPattern: a.BriefPattern, Supervise: a.Supervise, ReviewCount: a.ReviewCount, SupervisorTaskID: a.SupervisorTaskID,
+	}
+	if !assignment.RequiresReview() {
+		return assignment, nil
+	}
+	if a.Action != "enqueue" {
+		return assignment, errors.New("review settings are only valid on enqueue")
+	}
+	return assignment, assignment.ValidateReview()
 }
 
 // An approval binds the exact tool arguments. Ask for a decision only once
@@ -308,14 +323,9 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 	if err = json.Unmarshal(call.Arguments, &a); err != nil {
 		return wire.ToolResult{}, err
 	}
-	assignment := hub.WorkerAssignment{Scope: a.Scope, Claims: a.Claims, DependsOn: a.DependsOn, Checkpoint: a.Checkpoint, BriefPattern: a.BriefPattern, Supervise: a.Supervise, ReviewCount: a.ReviewCount, SupervisorTaskID: a.SupervisorTaskID}
-	if assignment.RequiresReview() {
-		if a.Action != "enqueue" {
-			return wire.ToolResult{}, reviewProblem("review settings are only valid on enqueue")
-		}
-		if err = assignment.ValidateReview(); err != nil {
-			return wire.ToolResult{}, reviewProblem(err.Error())
-		}
+	assignment, err := a.assignment()
+	if err != nil {
+		return wire.ToolResult{}, reviewProblem(err.Error())
 	}
 	if t.reply != nil && a.Action != "guide" && a.Action != "review" {
 		return wire.ToolResult{}, reviewProblem("a split chat only accepts review and guide")
@@ -591,8 +601,7 @@ func (t *TeamTool) teamDigest(ctx context.Context, store hub.TeamStore) (teamDig
 			}
 			pump := t.Service.Teams.Status(w.ID)
 			dw.BlockedOn = pump.BlockedOn
-			room, live := t.Service.reportRoom(ch, w.SupervisorTaskID)
-			if state, id := t.Service.workerCheck(room, w); live && id != "" {
+			if state, id := t.Service.leadWorkerCheck(ch, w); id != "" {
 				dw.WaitState = state
 				pendingIDs = append(pendingIDs, w.ID, id)
 			}

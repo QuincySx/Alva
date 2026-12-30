@@ -308,7 +308,26 @@ func (h *botSplitChat) owner(key reviewTeam, id string) (reviewOwner, bool) {
 	return q.owner, true
 }
 
-// Only a lead-facing snapshot exposes checkpoint status. No question or
+// Lead views must distinguish a local exchange from a question waiting
+// on the lead. A supervisor keeps the regular states for its own reports.
+func (s *HubService) leadWorkerCheck(ch hub.TeamChannel, member hub.TeamMember) (string, string) {
+	key, live := s.reportRoom(ch, member.SupervisorTaskID)
+	if !live {
+		return "", ""
+	}
+	state, id := s.workerCheck(key, member)
+	if key.supervisor != "" {
+		switch state {
+		case "check_in":
+			return "supervisor_check", id
+		case "check_requested":
+			return "supervisor_requested", id
+		}
+	}
+	return state, id
+}
+
+// Only a lead or assigned supervisor sees checkpoint status. No question or
 // answer is copied into a worker roster, status cursor or another session.
 func (s *HubService) workerCheck(key reviewTeam, member hub.TeamMember) (state, id string) {
 	if member.TaskStatus != hub.Running || member.TurnID == "" || s.Runtime == nil {

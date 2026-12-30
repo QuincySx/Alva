@@ -28,15 +28,25 @@ func (t *TeamTool) prepareGuidance(ctx context.Context, pc abi.ToolPreparationCo
 		return abi.ToolPreparation{}, nil
 	}
 	var a teamArgs
-	if json.Unmarshal(call.Arguments, &a) != nil || a.Action != "guide" {
+	if json.Unmarshal(call.Arguments, &a) != nil {
+		return abi.ToolPreparation{}, nil
+	}
+	if _, err := a.assignment(); err != nil {
+		return rejectedGuidance(call.ID, err.Error()), nil
+	}
+	if a.Action != "guide" {
 		return abi.ToolPreparation{}, nil
 	}
 	_, _, err := t.reviewTarget(ctx, a)
 	var problem *abi.ToolFailedError
 	if errors.As(err, &problem) {
-		return abi.ToolPreparation{Result: &wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: problem.Reason}}}}, nil
+		return rejectedGuidance(call.ID, problem.Reason), nil
 	}
 	return abi.ToolPreparation{}, err
+}
+
+func rejectedGuidance(id, reason string) abi.ToolPreparation {
+	return abi.ToolPreparation{Result: &wire.ToolResult{CallID: id, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: reason}}}}
 }
 
 // No caller-supplied task or recipient may redirect guidance. Resolve both

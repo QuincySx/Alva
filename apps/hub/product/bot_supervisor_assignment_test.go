@@ -1,0 +1,41 @@
+package product
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/QuincySx/Alva/sdk/kernel/abi"
+	"github.com/QuincySx/Alva/sdk/llm/wire"
+)
+
+// The SDK may ask about an effect before TeamTool.Execute. Do not ask a
+// person to approve an impossible assignment just to teach the model how
+// to reference a supervisor. Valid calls still need ordinary consent.
+func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
+	tool := &TeamTool{}
+	for _, tc := range []struct{ args, want string }{
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervise":true,"review_count":1,"checkpoint":"review this"}`, "omit claims"},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervise":true,"claims":[{"path":"."}]}`, "omit claims"},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervisor_task_id":"task-m"}`, "worker checkpoint"},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","supervisor_task_id":"task-m","checkpoint":"one","depends_on":["task-m"]}`, "must be running"},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","checkpoint":"one","review_count":2}`, "only for supervise"},
+		{`{"action":"resume","worker_id":"w","team_id":"t","supervise":true}`, "only valid on enqueue"},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"check","supervise":true,"review_count":1}`, ""},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship","supervisor_task_id":"task-m","checkpoint":"one"}`, ""},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship"}`, ""},
+	} {
+		call := wire.ToolCall{ID: "dispatch", Name: "hub_team", Arguments: []byte(tc.args)}
+		result, err := tool.prepareGuidance(t.Context(), abi.ToolPreparationContext{ActualTool: tool}, call)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := result.Result
+		if tc.want == "" {
+			if a != nil {
+				t.Errorf("short-circuited valid call %s", tc.args)
+			}
+		} else if a == nil || !a.IsError || a.CallID != call.ID || len(a.Content) != 1 || !strings.Contains(a.Content[0].Text, tc.want) {
+			t.Errorf("invalid assignment passed to approval, expected %q for %s", tc.want, tc.args)
+		}
+	}
+}

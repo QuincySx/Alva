@@ -188,8 +188,8 @@ func (s *HubService) BotOverview(ctx context.Context, leadSessionID string) (Bot
 				}
 				if w.Status == engine.Waiting || w.TaskStatus == engine.Waiting {
 					item.WaitState = "waiting"
-				} else if room, live := s.reportRoom(team, w.SupervisorTaskID); live {
-					item.WaitState, _ = s.workerCheck(room, w)
+				} else {
+					item.WaitState, _ = s.leadWorkerCheck(team, w)
 				}
 				pump := s.Teams.Status(w.ID)
 				item.BlockedOn = pump.BlockedOn

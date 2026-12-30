@@ -185,6 +185,19 @@ func TestBotSupervisorLocalCorrectionAndEscalation(t *testing.T) {
 						}
 						if sid == manager.SessionID && strings.HasPrefix(a.Effect.Description, "Reply to live") {
 							managerApprovals++
+							view, err := s.BotOverview(ctx, lead)
+							if err != nil {
+								t.Fatal(err)
+							}
+							state := ""
+							for _, item := range view.Workers {
+								if item.ID == dev.ID {
+									state = item.WaitState
+								}
+							}
+							if state != "supervisor_check" {
+								t.Fatalf("expected local review, got %q", state)
+							}
 						}
 						if mode == "stop-manager" && sid == manager.SessionID && strings.HasPrefix(a.Effect.Description, "Reply to live") {
 							if e = s.Teams.Stop(ctx, lead, team, manager.ID); e != nil {

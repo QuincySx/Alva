@@ -248,7 +248,7 @@ func (p *NativePage) buildBotWakeChoice(c *ui.Context, state product.AutoWakeSta
 		{Value: "all", Label: "提问和进度"},
 	}
 	kit.Select(c, &mode, options, kit.SelectProps{Key: key, Label: "主控自动唤醒", Plain: true, Disabled: disabled}).
-		Tooltip("选择何时自动请求主控模型。成员提问会等待主控答复，进度包括完成和等待处理。").
+		Tooltip("选择何时自动请求主控模型。交给主管的问题由主管先答复。进度包括完成和待处理事项。").
 		OnChange(func() { p.setWorkspaceBotWake(mode != "off", mode == "checks") })
 }
 
@@ -462,6 +462,10 @@ func botWorkerStatusBadge(w product.BotWorkerItem) (string, kit.BadgeTone) {
 		return "等待资源", kit.BadgeWarning
 	case w.BlockedOn == hub.WorkerBlockDependency:
 		return "等待前置任务", kit.BadgeWarning
+	case w.WaitState == "supervisor_requested":
+		return "主管已提问", kit.BadgeAccent
+	case w.WaitState == "supervisor_check":
+		return "待主管答复", kit.BadgeWarning
 	case w.WaitState == "check_requested":
 		return "主控已提问", kit.BadgeAccent
 	case w.WaitState == "check_in":
