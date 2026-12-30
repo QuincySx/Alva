@@ -120,6 +120,8 @@ func (p *NativePage) buildGroupMessage(c *ui.Context, m hub.CompanionMessage, ru
 
 func (p *NativePage) buildGroupRoundStatus(c *ui.Context, r hub.CompanionRound, discussion []hub.CompanionMessage, running bool) {
 	v, t, pl := &p.companions, c.Theme(), theme.Of(c)
+	failed := v.failedGroupMember(r)
+	detailsAvailable := !v.group.Deleted && (r.Status == "completed" || r.Status == "cancelled" || failed)
 	ui.Column(c.Key("round-" + r.ID)).FillWidth().Gap(4).Children(func() {
 		ui.Row(c.Key("round-meta-" + r.ID)).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
 			status := map[string]string{"completed": "已完成", "running": "执行中", "waiting": "等待处理", "cancelled": "已取消", "interrupted": "已中断", "unknown": "待核对", "failed": "失败"}[r.Status]
@@ -135,7 +137,7 @@ func (p *NativePage) buildGroupRoundStatus(c *ui.Context, r hub.CompanionRound, 
 				ui.Text(c, label).FontSize(12).TextColor(t.TextMuted).SingleLine()
 			}
 			ui.Box(c).Grow(1)
-			if len(r.Members) > 0 && r.Status == "completed" && !v.group.Deleted {
+			if len(r.Members) > 0 && detailsAvailable {
 				open := v.groupDetails == r.ID
 				icon := kiticon.ChevronDown
 				if open {
@@ -166,10 +168,16 @@ func (p *NativePage) buildGroupRoundStatus(c *ui.Context, r hub.CompanionRound, 
 					Tooltip(companionRoundKnowledgeTooltip(r))
 			}
 		})
-		if r.Error != "" {
-			ui.Text(c, r.Error).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap()
+		if r.Error != "" && !failed {
+			if r.Error == "explicit termination; prior effects were not undone and unknown outcomes were not replayed" {
+				if v.groupDetails == r.ID {
+					ui.Text(c, "已手动结束，原有回复和操作保留。").FontSize(workspaceFontCaption).TextColor(t.TextMuted).Wrap()
+				}
+			} else {
+				ui.Text(c, workspaceErrorText(r.Error)).FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap()
+			}
 		}
-		if !v.group.Deleted {
+		if !v.group.Deleted && !failed {
 			p.buildWorkspaceCompanionRoundRecovery(c, r)
 		}
 		if v.groupDetails == r.ID && len(discussion) > 0 {
@@ -179,7 +187,7 @@ func (p *NativePage) buildGroupRoundStatus(c *ui.Context, r hub.CompanionRound, 
 				}
 			})
 		}
-		if len(r.Members) > 0 && (r.Status != "completed" || v.group.Deleted || v.groupDetails == r.ID) {
+		if len(r.Members) > 0 && (!detailsAvailable || v.groupDetails == r.ID) {
 			ui.Row(c.Key("round-members-" + r.ID)).FillWidth().Gap(8).Wrap().Children(func() {
 				for i, member := range r.Members {
 					kit.Button(c, companionMemberHistoryLabel(member.Profile.Name, v.group.Deleted), kit.ButtonProps{

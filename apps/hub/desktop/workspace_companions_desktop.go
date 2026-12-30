@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktop/internal/panels"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
@@ -30,6 +32,7 @@ type companionDraft struct {
 }
 
 type workspaceCompanionState struct {
+	lastGroupRead                                  time.Time
 	coordinatorTurn                                string
 	picker                                         groupMentionPicker
 	draftKey                                       companionDraftKey
@@ -67,6 +70,7 @@ type workspaceCompanionState struct {
 	roundReviews                                   map[string]product.CompanionRoundReview
 	roundApprovals                                 map[string]uint64
 	terminationRound                               string
+	terminationRevision                            uint64
 	knowledge                                      workspaceCompanionKnowledgeState
 	experience                                     workspaceCompanionExperienceState
 	panel                                          workspaceCompanionPanelState
@@ -396,7 +400,7 @@ func (p *NativePage) clearWorkspaceCompanionGroupHistory() {
 	v.messageBefore, v.roundBefore = "", ""
 	v.moreMessages, v.moreRounds = false, false
 	v.roundReviews, v.roundApprovals = nil, nil
-	v.terminationRound = ""
+	v.terminationRound, v.terminationRevision = "", 0
 	v.historyWarning = ""
 }
 func (p *NativePage) selectWorkspaceCompanionGroupScope(scope uint64) {
@@ -469,6 +473,7 @@ func (p *NativePage) loadWorkspaceCompanionGroup() {
 			v.messageBefore, v.moreMessages = messages.NextBefore, messages.HasMore
 			v.roundBefore, v.moreRounds = rounds.NextBefore, rounds.HasMore
 			v.roundReviews = reviews
+			v.lastGroupRead = time.Now()
 			v.historyWarning = historyWarning
 		})
 	}()
@@ -707,7 +712,7 @@ func (p *NativePage) runWorkspaceCompanionGroup() {
 	v.running = true
 	v.problem = ""
 	go func() {
-		_, err := p.api().RunCompanionGroup(context.Background(), hub.LocalCompanionOwner, g.ID, g.Revision, prompt, members, approved, snapshots...)
+		round, err := p.api().RunCompanionGroup(context.Background(), hub.LocalCompanionOwner, g.ID, g.Revision, prompt, members, approved, snapshots...)
 		p.dispatch(func() {
 			v.running = false
 			v.stopping = false
@@ -718,6 +723,9 @@ func (p *NativePage) runWorkspaceCompanionGroup() {
 				return
 			}
 			if err != nil {
+				if round.ID != "" {
+					v.approved, v.approvedProfiles = false, nil
+				}
 				v.problem = err.Error()
 			}
 			p.loadWorkspaceCompanionGroup()
@@ -1130,9 +1138,9 @@ func (p *NativePage) buildWorkspaceCompanions(c *ui.Context) {
 			}
 			// Right detail / editor pane.
 			ui.Column(c.Key("companion-detail")).Grow(1).MinWidth(0).FillHeight().Gap(0).Children(func() {
-				if v.problem != "" {
+				if failure, ok := v.groupFailure(); v.problem != "" && (!ok || v.problem != failure.Error || v.memberHistory != "") {
 					ui.Row(c.Key("companion-error-bar")).FillWidth().Padding(8, 16).Background(theme.UI(pl.DangerBg)).Children(func() {
-						ui.Text(c, v.problem).Label("Companion operation error").FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap().FillWidth()
+						ui.Text(c, workspaceErrorText(v.problem)).Label("Companion operation error").FontSize(workspaceFontCaption).TextColor(t.Danger).Wrap().FillWidth()
 					})
 				}
 				if v.editor == "profile" {
@@ -2059,6 +2067,10 @@ func (p *NativePage) buildWorkspaceCompanionGroupChat(c *ui.Context) {
 				}
 			}
 
+			if failed, ok := v.groupFailure(); ok {
+				p.buildGroupFailure(c, failed)
+				return
+			}
 			p.buildWorkspaceCompanionGroupComposer(c, running)
 		})
 	})
@@ -2171,6 +2183,11 @@ func (p *NativePage) pollWorkspaceCompanions() {
 		return
 	}
 	if v.kind == "group" && p.workspaceCompanionGroupRunning() {
+		// A failed member has no producer left to stream. Leave time to
+		// inspect the receipt between background reads from other windows.
+		if _, failed := v.groupFailure(); failed && time.Since(v.lastGroupRead) < panels.PollInterval {
+			return
+		}
 		p.loadWorkspaceCompanionGroup()
 		return
 	}
@@ -2305,11 +2322,11 @@ func (p *NativePage) buildWorkspaceCompanionRoundRecovery(c *ui.Context, r hub.C
 	ui.Row(c).Gap(8).Children(func() {
 		workspaceControlButton(c, "group-continue-"+r.ID, "继续本群回合", "primary", v.running || v.busy || !approved).Label("Continue saved group round " + r.ID).
 			Tooltip("从尚未完成的成员继续").OnClick(func() { p.continueWorkspaceCompanionRound(r, review) })
-		workspaceControlButton(c, "group-terminate-review-"+r.ID, "终止回合…", "secondary", v.running || v.busy).Label("Review group round termination " + r.ID).OnClick(func() { v.terminationRound = r.ID })
+		workspaceControlButton(c, "group-terminate-review-"+r.ID, "终止回合…", "secondary", v.running || v.busy).Label("Review group round termination " + r.ID).OnClick(func() { v.terminationRound, v.terminationRevision = r.ID, r.Revision })
 	})
-	if v.terminationRound == r.ID {
-		ui.Text(c, "终止不会撤销既有副作用；未知结果保留且不重放。若仍有原检查点，先在等待面板审阅并放弃，再确认终止。").Wrap()
-		workspaceControlButton(c, "group-terminate-"+r.ID, "确认终止本轮", "danger", v.running || v.busy).Label("Confirm group round termination " + r.ID).OnClick(func() { p.terminateWorkspaceCompanionRound(r) })
+	if v.terminationRound == r.ID && v.terminationRevision == r.Revision {
+		ui.Text(c, "结束不会撤销已执行的操作，也不会重发。若还有待办，请先在等待面板处理。").Wrap()
+		workspaceControlButton(c, "group-terminate-"+r.ID, "确认终止本轮", "danger", v.running || v.busy).Label("Confirm group round termination " + r.ID).OnClick(func() { p.terminateWorkspaceCompanionRound(r, false) })
 	}
 }
 
@@ -2335,20 +2352,43 @@ func (p *NativePage) continueWorkspaceCompanionRound(r hub.CompanionRound, revie
 	}()
 }
 
-func (p *NativePage) terminateWorkspaceCompanionRound(r hub.CompanionRound) {
+func (p *NativePage) terminateWorkspaceCompanionRound(r hub.CompanionRound, prepare bool) {
 	v := &p.companions
-	if v.busy || v.running {
+	if v.busy || v.running || v.terminationRound != r.ID || v.terminationRevision != r.Revision {
 		return
 	}
+	var ids []string
+	if prepare {
+		ids = v.unsentGroupMembers(r)
+		if len(ids) == 0 {
+			return
+		}
+	}
+	epoch := v.groupEpoch
 	v.busy = true
 	go func() {
-		_, err := p.api().TerminateCompanionGroup(p.ctx, hub.LocalCompanionOwner, r.ID, r.Revision, true)
+		ended, err := p.api().TerminateCompanionGroup(p.ctx, hub.LocalCompanionOwner, r.ID, r.Revision, true)
 		p.finishCompanionWork(func() {
+			if epoch != v.groupEpoch || v.group.ID != r.GroupID || v.scope != r.GroupRevision {
+				if v.groupReloadPending {
+					p.loadWorkspaceCompanionGroup()
+				}
+				return
+			}
 			if err != nil {
 				v.problem = err.Error()
 				return
 			}
-			v.terminationRound = ""
+			v.problem, v.terminationRound = "", ""
+			v.approved, v.approvedProfiles, v.groupBillingOpen = false, nil, false
+			if prepare && ended.ID == r.ID && ended.Status == "cancelled" && ended.GroupID == r.GroupID &&
+				ended.GroupRevision == r.GroupRevision && slices.Equal(ids, v.unsentGroupMembers(r)) {
+				v.prompt, v.picker, v.narrowed = r.Prompt, groupMentionPicker{}, true
+				v.mentions = make(map[string]bool, len(ids))
+				for _, id := range ids {
+					v.mentions[id] = true
+				}
+			}
 			p.loadWorkspaceCompanionGroup()
 		})
 	}()
