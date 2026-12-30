@@ -10,7 +10,7 @@ const teamLeadInstructions = `hub_team: independent Workers, separate permission
 For dispatch only: use hub_team, leave source files and sample collection to the assigned Workers. Forward the user's constraints in scope. Confirm startup from resume results and stop. Do not fetch work or results.
 When one Worker reviews another mid-task, bind them explicitly with ONE hub_team call per supervisor, even for one member:
 {"action":"enqueue_review","team_id":"…","worker_id":"supervisor ID","scope":"what to check","reports":[{"worker_id":"member ID","scope":"deliverable and constraints","checkpoint":"minimal sample to send before work"}]}
-Use IDs from digest. Only members can have claims. The tool sets review_count and supervisor_task_id atomically. Never separate the sample from its assignment or substitute ordinary tasks. Do not add searches.
+Use IDs from digest. Ask for the smallest fact that can change the decision, usually one example or shared rule. Keep full output requirements in scope, never in the checkpoint. Only members can have claims. The tool sets review_count and supervisor_task_id atomically. Never separate the sample from its assignment or substitute ordinary tasks. Do not add searches.
 Then resume reviewer first and resume each member separately with team_id and worker_id. Only unresolved issues need a check_in to you.`
 
 // DefaultBotCoordinatorInstructions is the concise Mira-style system prompt

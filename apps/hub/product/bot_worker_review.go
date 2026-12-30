@@ -59,6 +59,11 @@ func (w *workerReview) resolved(reply workerGuidance) {
 	case reply.Decision == "revise" || reply.Decision == "proceed":
 		w.requireCheck, w.checkpoint = false, false
 		w.checkpointComplete = reply.CheckpointComplete && w.assignment.SupervisorTaskID != ""
+	case reply.Decision == "clarify":
+		// A scheduled checkpoint already blocks delivery and mutations.
+		// Keep it active so missing evidence can be read with existing
+		// permissions. A spot check still requires a direct answer.
+		w.requireCheck = !w.checkpoint
 	default:
 		w.requireCheck = true
 	}

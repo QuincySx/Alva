@@ -30,3 +30,53 @@ func TestBotWorkerReviewAtomicDecision(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A question about a scheduled checkpoint may require a missing fact.
+// The worker can collect it with an otherwise allowed read, but cannot
+// publish, skip the follow-up, or use clarification to batch a write.
+func TestBotWorkerReviewClarificationNeedsEvidence(t *testing.T) {
+	ctx := t.Context()
+	call := func(name, args string) wire.ToolCall {
+		return wire.ToolCall{Name: name, Arguments: []byte(args), ID: "read-before-reply"}
+	}
+	message := func(c wire.ToolCall) *wire.Message {
+		return &wire.Message{Content: []wire.ContentBlock{{Kind: wire.ContentToolCall, ToolCall: &c}}}
+	}
+	read := call("read", `{"path":"manifest"}`)
+	check := call("hub_team", `{"action":"check_in","body":"new fact"}`)
+	write := call("write", `{}`)
+	for _, mode := range []string{"clarify", "resubmit"} {
+		w := &workerReview{checkpoint: true, requireCheck: true}
+		w.resolved(workerGuidance{Status: "answered", Decision: mode})
+		if err := w.AfterModel(ctx, abi.RuntimeContext{}, message(read)); (err == nil) != (mode == "clarify") {
+			t.Errorf("%s: read before replying: %v", mode, err)
+		}
+		if err := w.AfterModel(ctx, abi.RuntimeContext{}, &wire.Message{}); err == nil {
+			t.Error("delivered before answering")
+		}
+		both := message(read)
+		both.Content = append(both.Content, message(check).Content...)
+		if err := w.AfterModel(ctx, abi.RuntimeContext{}, both); err == nil {
+			t.Error("mixed approval and evidence")
+		}
+		if mode == "clarify" {
+			r := supervisorRead{name: "read"}
+			result, err := w.PrepareTool(ctx, abi.ToolPreparationContext{ActualTool: r}, read)
+			if err != nil || result.Result != nil || w.BeforeTool(ctx, abi.ToolExecutionContext{ActualTool: r}, read) != nil {
+				t.Error("read rejected despite evidence gate")
+			}
+			wr := supervisorRead{name: "write"}
+			reject, err := w.PrepareTool(ctx, abi.ToolPreparationContext{ActualTool: wr}, write)
+			if err != nil || reject.Result == nil || !reject.Result.IsError || w.BeforeTool(ctx, abi.ToolExecutionContext{ActualTool: wr}, write) == nil {
+				t.Error("clarification allowed mutation")
+			}
+		}
+		if err := w.AfterModel(ctx, abi.RuntimeContext{}, message(check)); err != nil {
+			t.Error(err)
+		}
+		w.resolved(workerGuidance{Status: "answered", Decision: "proceed"})
+		if err := w.AfterModel(ctx, abi.RuntimeContext{}, &wire.Message{}); err != nil {
+			t.Error(err)
+		}
+	}
+}
