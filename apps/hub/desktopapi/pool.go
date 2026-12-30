@@ -20,7 +20,7 @@ import (
 //	-5: 2026-12-30 media input capabilities and per-modality reader settings
 //	-6: 2026-12-30 pinned attachment recipients and launch-provider image input
 //	-7: 2026-12-30 scoped worker messages, lead inbox cursor and split chat bindings
-const ProtocolRevision int64 = -8
+const ProtocolRevision int64 = -9
 
 // IDs are local to a protocol revision. Derive them from the port types,
 // independent of which optional services happen to be installed.

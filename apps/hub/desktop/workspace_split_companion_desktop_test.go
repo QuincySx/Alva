@@ -106,3 +106,36 @@ func TestSplitChatRefusesBotChangedAfterReview(t *testing.T) {
 		t.Fatal("changed bot left an orphan session", err)
 	}
 }
+
+func TestPrivateBotReviewedRoutePrecedesFirstOpen(t *testing.T) {
+	for _, action := range []string{"Send companion message", "Open companion private conversation"} {
+		t.Run(action, func(t *testing.T) {
+			p, view := companionPage(t)
+			createCompanionUI(t, p, view, "发货审核")
+			bot := p.companions.profile
+			companionClick(t, view, "Approve companion account and billing route")
+			companionType(t, view, "Companion message", "发货前复核数量")
+			bot.Role = "已由另一窗口改为盘点助手"
+			if _, err := p.Service.SaveCompanionProfile(t.Context(), bot, bot.Revision); err != nil {
+				t.Fatal(err)
+			}
+			companionClick(t, view, action)
+			waitWorkspace(t, p, view, func() bool { return !p.companions.busy })
+			if _, err := p.Service.Companions.Conversation(t.Context(), bot.OwnerID, bot.ID, "", 0); !errors.Is(err, hub.ErrNotFound) {
+				t.Errorf("stale review opened private chat, err=%v", err)
+			}
+			if p.Service.Runtime.HasActive() || p.companions.prompt != "发货前复核数量" || p.companions.approved || p.companions.problem == "" {
+				t.Errorf("new terms need explicit review and original draft, problem=%q", p.companions.problem)
+			}
+			if p.companions.profile.Role != bot.Role || len(p.companions.approvedProfiles) != 0 {
+				t.Fatal("stale Bot settings or approval remained active")
+			}
+			companionClick(t, view, "Approve companion account and billing route")
+			companionClick(t, view, "Send companion message")
+			waitWorkspace(t, p, view, func() bool { return !p.companions.busy && !p.Service.Runtime.HasActive() })
+			if c := p.companions.conversation; c.SessionID == "" || p.selected != c.SessionID || c.Profile.Role != bot.Role || p.companions.prompt != "" {
+				t.Fatalf("reviewed send was not bound: %s", p.companions.problem)
+			}
+		})
+	}
+}

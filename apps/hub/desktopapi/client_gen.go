@@ -1100,8 +1100,8 @@ func (p remoteOperations) NewTaskRoute() (r0 product.NewTaskRoute) {
 	p.invoke("Operations.NewTaskRoute", []any{}, []any{&r0})
 	return
 }
-func (p remoteOperations) OpenCompanion(a0 context.Context, a1 string, a2 string, a3 bool) (r0 hub.CompanionConversation, r1 error) {
-	p.invoke("Operations.OpenCompanion", []any{a0, a1, a2, a3}, []any{&r0, &r1})
+func (p remoteOperations) OpenCompanion(a0 context.Context, a1 string, a2 string, a3 bool, a4 ...hub.CompanionProfile) (r0 hub.CompanionConversation, r1 error) {
+	p.invoke("Operations.OpenCompanion", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
 	return
 }
 func (p remoteOperations) PendingApprovals(a0 context.Context, a1 string) (r0 []security.ApprovalRequest, r1 error) {

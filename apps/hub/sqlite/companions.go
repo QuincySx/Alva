@@ -347,6 +347,11 @@ func openCompanionConversation(ctx context.Context, tx *sql.Tx, owner, id, group
 	if !p.Enabled || p.Deleted {
 		return out, hub.ErrCompanionDisabled
 	}
+	// A reviewed private route pins the profile revision. Check it inside
+	// the transaction before creating a new session or returning a binding.
+	if group == "" && expected != 0 && expected != p.Revision {
+		return out, hub.ErrCompanionConflict
+	}
 	scope := uint64(0)
 	if group != "" {
 		g, err := companionGroup(ctx, tx, owner, group)

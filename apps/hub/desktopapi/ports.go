@@ -374,7 +374,7 @@ type Operations interface {
 	NewPrivateWorkspace() (string, error)
 	NewTaskRoute() product.NewTaskRoute
 	ObserveSessionActivity(id string) func(context.Context) (product.SessionActivity, error)
-	OpenCompanion(ctx context.Context, owner string, id string, approved bool) (hub.CompanionConversation, error)
+	OpenCompanion(ctx context.Context, owner string, id string, approved bool, reviewed ...hub.CompanionProfile) (hub.CompanionConversation, error)
 	PendingApprovals(ctx context.Context, id string) ([]security.ApprovalRequest, error)
 	PendingEngineInteractions(ctx context.Context, id string) ([]product.EngineInteraction, error)
 	PendingInteractions(ctx context.Context, id string) ([]product.Interaction, error)

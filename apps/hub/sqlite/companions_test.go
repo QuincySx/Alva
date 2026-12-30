@@ -449,3 +449,30 @@ func TestCompanionTombstoneDuringOwnerFailureBlocksAuthorizedFallback(t *testing
 		t.Fatal("tombstone fallback executed or left phantom owner/branch", calls, d, err)
 	}
 }
+
+func TestCompanionPrivateOpenChecksRevisionInsideTransaction(t *testing.T) {
+	ctx := t.Context()
+	s, err := Open(ctx, filepath.Join(t.TempDir(), "hub"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	p := companionProfile(t, s, "private-review")
+	reviewed := p.Revision
+	p.Role = "new terms"
+	p, err = s.SaveCompanion(ctx, p, p.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace := t.TempDir()
+	if _, err = s.OpenCompanionConversation(ctx, p.OwnerID, p.ID, "", reviewed, workspace); !errors.Is(err, hub.ErrCompanionConflict) {
+		t.Fatalf("accepted outdated private profile: %v", err)
+	}
+	if _, err = s.CompanionConversation(ctx, p.OwnerID, p.ID, "", 0); !errors.Is(err, hub.ErrNotFound) {
+		t.Errorf("orphan conversation: %v", err)
+	}
+	c, err := s.OpenCompanionConversation(ctx, p.OwnerID, p.ID, "", p.Revision, workspace)
+	if err != nil || c.SessionID == "" || c.Profile.Revision != p.Revision {
+		t.Fatalf("new confirmation failed %v", err)
+	}
+}

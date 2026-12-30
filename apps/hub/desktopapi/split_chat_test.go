@@ -2,6 +2,7 @@ package desktopapi
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,7 +34,12 @@ func TestSplitChatRoleAndWorkerThreadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &product.HubService{Store: store, Teams: product.NewTeamCoordinator(store, nil)}
+	bots, err := product.NewCompanionService(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bots.Close(context.Background())
+	service := &product.HubService{Store: store, Teams: product.NewTeamCoordinator(store, nil), Companions: bots}
 	path, ln := listenRPCTestSocket(t)
 	done := make(chan error, 1)
 	go func() {
@@ -48,6 +54,26 @@ func TestSplitChatRoleAndWorkerThreadRoundTrip(t *testing.T) {
 	}
 	defer lease.Close(context.Background())
 	remote := lease.Client.Operations
+	// A changed profile must remain a typed conflict after crossing the
+	// native window boundary, so both composers revoke the same approval.
+	bot, err := store.SaveCompanion(ctx, hub.CompanionProfile{OwnerID: hub.LocalCompanionOwner, Name: "私聊复核", Target: target, Enabled: true}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := bot
+	edited.Role = "changed"
+	if _, err = store.SaveCompanion(ctx, edited, bot.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = remote.OpenCompanion(ctx, bot.OwnerID, bot.ID, true, bot); !errors.Is(err, hub.ErrCompanionConflict) {
+		t.Errorf("stale open did not return a conflict: %v", err)
+	}
+	if _, err = remote.SubmitCompanion(ctx, bot.OwnerID, bot.ID, "draft", true, bot); !errors.Is(err, hub.ErrCompanionConflict) {
+		t.Errorf("stale submission did not return a conflict: %v", err)
+	}
+	if _, err = store.CompanionConversation(ctx, bot.OwnerID, bot.ID, "", 0); !errors.Is(err, hub.ErrNotFound) {
+		t.Fatal("stale RPC opened a private chat", err)
+	}
 	role, err := remote.SplitChatTarget(ctx, lead.ID, worker.SessionID)
 	if err != nil || role.WorkerID != worker.ID || role.TeamID != team {
 		t.Fatal(role, err)

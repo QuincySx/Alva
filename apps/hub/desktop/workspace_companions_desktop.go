@@ -611,85 +611,130 @@ func (p *NativePage) saveWorkspaceCompanionGroup() {
 		})
 	}()
 }
+
+// Both composers send the reviewed profile with the mutation. A first
+// message must not open a chat separately before that review is checked.
+type privateBotResult struct {
+	conversation   hub.CompanionConversation
+	current        hub.CompanionProfile
+	turnID         string
+	err, lookupErr error
+}
+
+const privateBotLookupProblem = "消息已提交，暂时无法读取会话，请重新打开该 Bot。"
+
+func submitPrivateBot(ctx context.Context, api servicePorts, reviewed hub.CompanionProfile, session, prompt string) privateBotResult {
+	var result privateBotResult
+	const owner = hub.LocalCompanionOwner
+	if session != "" {
+		result.conversation, result.err = api.Companions().Conversation(ctx, owner, reviewed.ID, "", 0)
+		if result.err == nil && result.conversation.SessionID != session {
+			result.err = hub.ErrCompanionConflict
+		}
+	}
+	if result.err == nil {
+		if prompt == "" {
+			result.conversation, result.err = api.OpenCompanion(ctx, owner, reviewed.ID, true, reviewed)
+		} else {
+			result.turnID, result.err = api.SubmitCompanion(ctx, owner, reviewed.ID, prompt, true, reviewed)
+			if result.err == nil && session == "" {
+				// A failed read cannot turn a committed message into a retry.
+				result.conversation, result.lookupErr = api.Companions().Conversation(ctx, owner, reviewed.ID, "", 0)
+			}
+		}
+	}
+	if errors.Is(result.err, hub.ErrCompanionConflict) {
+		profiles, _ := api.Companions().List(ctx, owner)
+		for _, profile := range profiles {
+			if profile.ID == reviewed.ID {
+				result.current = profile
+				break
+			}
+		}
+	}
+	return result
+}
+
 func (p *NativePage) openWorkspaceCompanionChat() {
+	p.submitWorkspacePrivateBot("")
+}
+func (p *NativePage) sendWorkspaceCompanion() {
+	if strings.TrimSpace(p.companions.prompt) != "" {
+		p.submitWorkspacePrivateBot(p.companions.prompt)
+	}
+}
+func (p *NativePage) submitWorkspacePrivateBot(prompt string) {
 	v := &p.companions
-	if v.busy {
+	if v.busy || !v.approved || v.profile.ID == "" || !v.profile.Enabled || v.profile.Deleted {
 		return
 	}
+	profile := v.profile
+	if len(v.approvedProfiles) > 0 {
+		if len(v.approvedProfiles) != 1 || v.approvedProfiles[0].ID != profile.ID {
+			v.approved, v.approvedProfiles = false, nil
+			return
+		}
+		profile = v.approvedProfiles[0]
+	}
 	v.busy = true
-	id, approved, epoch, generation := v.profile.ID, v.approved, v.groupEpoch, p.generation
+	api, key, session, epoch, generation := p.rawAPI(), v.draftKey, v.conversation.SessionID, v.groupEpoch, p.generation
 	go func() {
-		conversation, err := p.api().OpenCompanion(p.ctx, hub.LocalCompanionOwner, id, approved)
+		result := submitPrivateBot(p.ctx, api, profile, session, prompt)
 		p.finishCompanionWork(func() {
-			if v.profile.ID != id || v.kind != "profile" || v.groupEpoch != epoch {
+			current := v.kind == "profile" && v.profile.ID == profile.ID && v.groupEpoch == epoch && v.draftKey == key
+			if result.err == nil && prompt != "" {
+				v.clearSubmittedPrompt(key, prompt)
+			}
+			if !current {
 				if v.groupReloadPending {
 					p.loadWorkspaceCompanionGroup()
 				}
 				return
 			}
-			if err != nil {
-				v.problem = err.Error()
-				return
-			}
-			v.conversation = conversation
-			// If this companion already has an opened conversation on the same
-			// route, preserve prior consent so the user is not forced to tick
-			// the approval checkbox every time they return to the Bot.
-			if conversation.SessionID != "" && !v.profile.Deleted && v.profile.Enabled && hub.RouteKey(conversation.Profile.Target) == hub.RouteKey(v.profile.Target) {
-				v.approved = true
-				v.approvedProfiles = []hub.CompanionProfile{v.profile}
-			}
-			if p.pane != "companions" || p.generation != generation {
-				return
-			}
-			p.bindCompanionSession(conversation.SessionID)
-		})
-	}()
-}
-func (p *NativePage) sendWorkspaceCompanion() {
-	v := &p.companions
-	if v.busy || v.profile.ID == "" || strings.TrimSpace(v.prompt) == "" {
-		return
-	}
-	v.busy = true
-	id, prompt, approved, epoch, generation := v.profile.ID, v.prompt, v.approved, v.groupEpoch, p.generation
-	existingSession := v.conversation.SessionID
-	coordinator := isCoordinatorCompanion(v.profile)
-	key := v.draftKey
-	snapshots := append([]hub.CompanionProfile(nil), v.approvedProfiles...)
-	go func() {
-		var opened hub.CompanionConversation
-		var turnID string
-		var err error
-		if existingSession == "" {
-			opened, err = p.api().OpenCompanion(p.ctx, hub.LocalCompanionOwner, id, approved)
-		}
-		if err == nil {
-			turnID, err = p.api().SubmitCompanion(context.Background(), hub.LocalCompanionOwner, id, prompt, approved, snapshots...)
-		}
-		p.finishCompanionWork(func() {
-			if err != nil {
-				if v.profile.ID == id && v.groupEpoch == epoch {
-					v.problem = err.Error()
+			if result.err != nil {
+				v.problem = result.err.Error()
+				if errors.Is(result.err, hub.ErrCompanionConflict) || errors.Is(result.err, hub.ErrCompanionDisabled) || errors.Is(result.err, hub.ErrNotFound) {
+					v.approved, v.approvedProfiles = false, nil
+					fresh := result.current
+					if fresh.ID == "" || !fresh.Enabled || fresh.Deleted {
+						v.profile.Enabled = false
+						v.problem = "Bot 已停用或不可用，请重新选择。"
+						return
+					}
+					for i := range v.profiles {
+						if v.profiles[i].ID == fresh.ID {
+							v.profiles[i] = fresh
+							break
+						}
+					}
+					if profile.Workspace != fresh.Workspace {
+						v.profile.Enabled = false
+						v.problem = "Bot 的项目已变化，请重新选择。"
+						return
+					}
+					v.profile = fresh
+					v.problem = "Bot 配置已变化，请重新确认。"
 				}
 				return
 			}
-			if opened.SessionID != "" && v.profile.ID == id && v.kind == "profile" && v.groupEpoch == epoch {
-				v.conversation = opened
-				if p.pane == "companions" && p.generation == generation {
-					p.bindCompanionSession(opened.SessionID)
+			v.problem = ""
+			if result.lookupErr != nil {
+				v.problem = privateBotLookupProblem
+				return
+			}
+			if result.turnID != "" && isCoordinatorCompanion(profile) {
+				v.coordinatorTurn = result.turnID
+			}
+			if result.conversation.SessionID != "" {
+				v.conversation = result.conversation
+				if session == "" && p.pane == "companions" && p.generation == generation {
+					p.bindCompanionSession(result.conversation.SessionID)
+				} else if p.workspacePrivatePanelVisible() {
+					p.loadWorkspacePrivatePanel()
 				}
 			}
-			if coordinator {
-				v.coordinatorTurn = turnID
-			}
-			v.clearSubmittedPrompt(key, prompt)
-			if v.groupEpoch == epoch {
-				v.problem = ""
-			}
-			p.poll()
-			if v.privatePanel.open {
-				p.loadWorkspacePrivatePanel()
+			if prompt != "" {
+				p.poll()
 			}
 		})
 	}()

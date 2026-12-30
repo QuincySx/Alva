@@ -102,41 +102,14 @@ func (p *NativePage) sendSplitCompanion(prompt string) {
 	p.stopSplitChatObserver()
 	v.sending, v.problem = true, ""
 	go func() {
-		id := key.session
-		var err, lookupErr error
-		var current hub.CompanionProfile
-		if id != "" {
-			var c hub.CompanionConversation
-			c, err = api.Companions().Conversation(p.ctx, hub.LocalCompanionOwner, profile.ID, "", 0)
-			if err == nil && c.SessionID != id {
-				err = hub.ErrCompanionConflict
-			}
-		}
-		if err == nil {
-			_, err = api.SubmitCompanion(p.ctx, hub.LocalCompanionOwner, profile.ID, prompt, true, profile)
-		}
-		if err == nil && id == "" {
-			var c hub.CompanionConversation
-			c, lookupErr = api.Companions().Conversation(p.ctx, hub.LocalCompanionOwner, profile.ID, "", 0)
-			if lookupErr == nil {
-				id = c.SessionID
-			}
-		}
-		if errors.Is(err, hub.ErrCompanionConflict) {
-			profiles, _ := api.Companions().List(p.ctx, hub.LocalCompanionOwner)
-			for _, item := range profiles {
-				if item.ID == profile.ID {
-					current = item
-					break
-				}
-			}
-		}
+		result := submitPrivateBot(p.ctx, api, profile, key.session, prompt)
+		err, current := result.err, result.current
 		p.dispatch(func() {
 			active := v.draftKey() == key
 			if active {
 				v.approved = false
 			}
-			p.finishSplitChatSend(key, prompt, id, err)
+			p.finishSplitChatSend(key, prompt, result.conversation.SessionID, err)
 			if !active {
 				return
 			}
@@ -145,11 +118,15 @@ func (p *NativePage) sendSplitCompanion(prompt string) {
 					v.readProblem = "Bot 已停用或不可用，请重新选择。"
 					return
 				}
+				if current.Workspace != profile.Workspace {
+					v.readProblem = "Bot 的项目已变化，请重新选择。"
+					return
+				}
 				v.binding.Profile = current
 				v.problem = "Bot 配置已变化，请重新确认。"
 			}
-			if lookupErr != nil {
-				v.readProblem = "消息已提交，暂时无法读取会话，请重新打开该 Bot。"
+			if result.lookupErr != nil {
+				v.readProblem = privateBotLookupProblem
 			}
 		})
 	}()
