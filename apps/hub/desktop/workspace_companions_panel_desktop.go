@@ -4,6 +4,7 @@ package hubdesktop
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -21,26 +22,28 @@ const (
 )
 
 type workspaceCompanionPanelState struct {
-	open           bool
-	initialized    bool
-	userToggled    bool
-	tab            string // "attention" | "github"
-	groupID        string
-	loading        bool
-	acting         bool
-	editingConfig  bool
-	reposInput     string
-	hostApproved   bool
-	mergeMethod    hub.PullRequestMergeMethod
-	confirmMergeID string
-	selectedPRID   string
-	attention      hub.AttentionSnapshot
-	prs            hub.PullRequestSnapshot
-	preflight      map[string]hub.PullRequestConflictPreflight
-	problem        string
-	notice         string
-	loadGen        uint64
-	actGen         uint64
+	open               bool
+	initialized        bool
+	userToggled        bool
+	tab                string // "attention" | "github"
+	groupID            string
+	loading            bool
+	refreshing         bool
+	reloadAfterRefresh bool
+	acting             bool
+	editingConfig      bool
+	reposInput         string
+	hostApproved       bool
+	mergeMethod        hub.PullRequestMergeMethod
+	confirmMergeID     string
+	selectedPRID       string
+	attention          hub.AttentionSnapshot
+	prs                hub.PullRequestSnapshot
+	preflight          map[string]hub.PullRequestConflictPreflight
+	problem            string
+	notice             string
+	loadGen            uint64
+	actGen             uint64
 }
 
 func (s *workspaceCompanionPanelState) ensureDefaults() {
@@ -62,7 +65,8 @@ func (s *workspaceCompanionPanelState) bindGroup(groupID string) {
 		return
 	}
 	s.groupID = groupID
-	s.loading = false
+	s.loading, s.refreshing, s.reloadAfterRefresh = false, false, false
+	s.syncConfigForm(hub.PullRequestConfig{}, groupID)
 	s.acting = false
 	s.editingConfig = false
 	s.confirmMergeID = ""
@@ -131,7 +135,15 @@ func (p *NativePage) loadWorkspaceGroupPanel(refreshRemote bool) {
 		return
 	}
 
-	ps.loading = true
+	// A remote refresh supersedes a stale cache read. While it's running,
+	// coalesce local reads and never issue a second remote request.
+	if ps.refreshing {
+		if !refreshRemote {
+			ps.reloadAfterRefresh = true
+		}
+		return
+	}
+	ps.loading, ps.refreshing = true, refreshRemote
 	ps.problem = ""
 	ps.loadGen++
 	gen := ps.loadGen
@@ -160,7 +172,13 @@ func (p *NativePage) loadWorkspaceGroupPanel(refreshRemote bool) {
 			if ps.loadGen != gen || v.group.ID != groupID {
 				return
 			}
-			ps.loading = false
+			ps.loading, ps.refreshing = false, false
+			reload := ps.reloadAfterRefresh
+			ps.reloadAfterRefresh = false
+			if reload && err == nil {
+				p.loadWorkspaceGroupPanel(false)
+				return
+			}
 			ps.attention = attSnap
 			ps.prs = prSnap
 			if !ps.editingConfig {
@@ -184,6 +202,7 @@ func (p *NativePage) saveWorkspaceGroupPRConfig() {
 	}
 	groupID := v.group.ID
 	next := ps.prs.Config
+	next.GroupRepos = maps.Clone(next.GroupRepos)
 	next.Enabled = ps.hostApproved
 	next.HostAccessApproved = ps.hostApproved
 	next.DefaultMergeMethod = ps.mergeMethod
@@ -402,7 +421,7 @@ func (p *NativePage) buildWorkspaceGroupRightPanel(c *ui.Context) {
 	ui.Box(c.Key("group-panel-divider")).Width(1).FillHeight().Background(t.Border.Alpha(.6))
 	ui.Column(c.Key("group-right-panel")).Label("Group right panel").Width(groupRightPanelWidth).Shrink(0).FillHeight().Gap(0).Children(func() {
 		// Top tab bar: 待办 / GitHub + Refresh + Close.
-		ui.Row(c.Key("group-panel-header")).FillWidth().Height(64).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("group-panel-header")).FillWidth().Height(workspaceBotHeaderHeight).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 			p.buildGroupPanelTabButton(c, groupPanelTabAttention, "待办", kiticon.Task, ps.attention.OwnerTurnCount, kit.BadgeDanger)
 			if p.api().PullRequests() != nil {
 				readyCount := countReadyPRs(ps.prs.Items)
@@ -415,16 +434,15 @@ func (p *NativePage) buildWorkspaceGroupRightPanel(c *ui.Context) {
 					Tooltip: "仓库配置",
 					OnClick: func() {
 						ps.editingConfig = !ps.editingConfig
-						if ps.editingConfig {
-							ps.syncConfigForm(ps.prs.Config, v.group.ID)
-						}
+						ps.syncConfigForm(ps.prs.Config, v.group.ID)
 					},
 				}).AlignSelf(ui.Center)
 			}
 			kit.IconButton(c, kiticon.Refresh, "Refresh group panel", kit.IconButtonProps{
-				Key:     "group-panel-refresh",
-				Tooltip: "刷新",
-				Busy:    ps.loading,
+				Key:      "group-panel-refresh",
+				Tooltip:  "刷新",
+				Busy:     ps.refreshing || (ps.loading && ps.tab != groupPanelTabGitHub),
+				Disabled: ps.acting,
 				OnClick: func() {
 					p.loadWorkspaceGroupPanel(ps.tab == groupPanelTabGitHub)
 				},
@@ -481,7 +499,7 @@ func (p *NativePage) buildGroupPanelTabButton(c *ui.Context, tab, label string, 
 		tone := kit.ToneSecondary
 		textColor := t.TextMuted
 		if selected {
-			tone = 0
+			tone = kit.ToneAccent
 			textColor = t.Text
 		}
 		kit.Icon(c, icon, kit.IconProps{Small: true, Tone: tone})
@@ -554,20 +572,24 @@ func (p *NativePage) buildGroupPanelGitHubTab(c *ui.Context) {
 				Key:         "group-pr-repos-input",
 				Label:       "Group GitHub repositories",
 				Placeholder: "owner/repo（多个用逗号分隔）",
-			}).FillWidth()
-			workspaceControlCheckbox(c, "group-pr-host-approve", &ps.hostApproved, "启用并授权本机 gh 访问").FillWidth()
+			}).FillWidth().Disabled(ps.acting).OnChange(func() { ps.editingConfig = true })
+			workspaceControlCheckbox(c, "group-pr-host-approve", &ps.hostApproved, "启用并授权本机 gh 访问").
+				FillWidth().Disabled(ps.acting).OnChange(func() { ps.editingConfig = true })
 			ui.Row(c.Key("group-pr-cfg-actions")).FillWidth().Gap(6).Justify(ui.End).Children(func() {
 				if ps.editingConfig {
 					kit.Button(c, "取消", kit.ButtonProps{
-						Key:     "group-pr-cfg-cancel",
-						Kind:    kit.Ghost,
-						OnClick: func() { ps.editingConfig = false },
-					})
+						Key:  "group-pr-cfg-cancel",
+						Kind: kit.Ghost,
+						OnClick: func() {
+							ps.editingConfig = false
+							ps.syncConfigForm(ps.prs.Config, v.group.ID)
+						},
+					}).Label("Cancel GitHub repository config")
 				}
 				kit.Button(c, "保存", kit.ButtonProps{
 					Key:      "group-pr-cfg-save",
 					Kind:     kit.Primary,
-					Disabled: ps.acting,
+					Disabled: ps.acting || ps.refreshing,
 					OnClick:  p.saveWorkspaceGroupPRConfig,
 				}).Label("Save GitHub repository config")
 			})

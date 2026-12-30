@@ -777,9 +777,6 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 				ui.Box(c.Key("route")).Grow(1).MinWidth(0).Children(func() {
 					if botChat && !running && !waiting && ready {
 						label := p.companionTargetShortLabel(bot.Target)
-						if hub.IsDemoTarget(bot.Target) {
-							label = "本地演示"
-						}
 						workspaceControlCheckbox(c, "split-chat-approve", &v.approved, "确认使用 "+label).
 							Label("Approve split bot account and billing route").Height(workspaceComposerActionSize).MinHeight(0).MinWidth(0).MaxWidthPercent(100).Tooltip(companionTargetAuditTooltip(bot.Target)).Disabled(disabled).OnChange(func() {
 							if v.approved {
@@ -795,9 +792,6 @@ func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab
 						} else if v.detailLoaded {
 							if branch, e := product.ActiveBranch(v.detail); e == nil {
 								label = p.companionTargetShortLabel(branch.Target)
-								if hub.IsDemoTarget(branch.Target) {
-									label = "本地演示"
-								}
 							}
 						}
 						kit.Text(c, label, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "model"}).MinWidth(0)

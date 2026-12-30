@@ -940,6 +940,10 @@ func companionInitial(name string) string {
 		return "?"
 	}
 	r := []rune(trimmed)
+	if len(r) >= 2 && r[0] >= '0' && r[0] <= '9' && r[1] >= '0' && r[1] <= '9' &&
+		(len(r) == 2 || strings.ContainsRune(" ·.-_、:：", r[2])) {
+		return string(r[:2])
+	}
 	return strings.ToUpper(string(r[0]))
 }
 

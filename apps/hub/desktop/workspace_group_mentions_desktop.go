@@ -255,14 +255,19 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 		owner = input
 	}
 	// Keep the text editor as keyboard owner when filtering from the prompt.
-	available := min(float32(304), max(float32(112), trigger.Bounds().Y-32))
+	// Snap to full rows at both scroll ends, leaving the group toolbar
+	// visible even when the picker offers a restore-all button.
+	const rowHeight, headingHeight = 40, 36
+	const overhead = workspaceTitleBarHeight + workspaceBotHeaderHeight + headingHeight + 2*8 + 12 + 6
+	rows := min(8, max(2, int((trigger.Bounds().Y-overhead)/rowHeight)))
+	available := float32(rows * rowHeight)
 	shared := sharedMentionRoute(profiles)
 	kit.Popover(c.Key("member-picker"), owner, &s.open, kit.PopoverProps{
 		Label: "Group recipients", Width: 310, Configure: func(panel ui.Element) {
 			panel.AttachTo(owner, ui.AnchorTopLeft, ui.AnchorBottomLeft).MaxWidthPercent(94).Margin(0, 0, owner.Bounds().Y-trigger.Bounds().Y+12, 0)
 		},
 	}, func() {
-		ui.Row(c).FillWidth().Padding(5, 9).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(headingHeight).Shrink(0).Padding(0, 9).AlignItems(ui.Center).Children(func() {
 			title := "本轮回复"
 			if shared {
 				model, _, _ := strings.Cut(p.companionTargetShortLabel(profiles[0].Target), " · ")
@@ -297,7 +302,7 @@ func (p *NativePage) buildGroupMentionPicker(c *ui.Context, input, trigger ui.El
 						s.revealed = m.ID
 					}
 				}
-				row.Height(40).Children(func() {
+				row.Height(rowHeight).Shrink(0).Children(func() {
 					companionAgentAvatar(c, "avatar-"+m.ID, m.Name, 26)
 					ui.Text(c, m.Name).FontSize(workspaceFontBody).SingleLine().TruncateMiddle().MinWidth(0).Grow(1)
 					if !enabled {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/bootstrap"
+	"github.com/QuincySx/Alva/apps/ui/kit/kittest"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -111,16 +112,52 @@ func TestGroupChatRightPanelAttentionAndGitHubWorkflow(t *testing.T) {
 		t.Fatal("expected right-side group panel auto-folded on narrow window")
 	}
 
+	for _, dark := range []bool{false, true} {
+		tester.SetDark(dark)
+		tester.Frame()
+		tab, ok := tester.Find("待办")
+		if !ok {
+			t.Fatal("missing attention tab")
+		}
+		icon := ui.Rect{X: tab.X + 7, Y: tab.Y + tab.H/2 - 8, W: 16, H: 16}
+		bg := kittest.PixelAt(tester, 1320, tab.X+tab.W/2, tab.Y+4)
+		ink := kittest.Ink(tester, 1320, icon, bg)
+		if kittest.Within(ink, bg, 48) {
+			t.Errorf("selected tab loses its icon, dark=%v fg=%v bg=%v", dark, ink, bg)
+		}
+	}
+	tester.SetDark(false)
+	tester.Frame()
 	// Switch to GitHub tab, bind repository explicitly, approve host access, and save.
 	companionClick(t, tester, "GitHub")
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.panel.loading })
+	companionType(t, tester, "Group GitHub repositories", "draft/repo")
+	p.loadWorkspaceGroupPanel(false)
+	waitWorkspace(t, p, tester, func() bool { return !p.companions.panel.loading })
+	if ps := &p.companions.panel; !ps.editingConfig || ps.reposInput != "draft/repo" {
+		t.Fatalf("background load lost the draft: %q", ps.reposInput)
+	}
+	companionClick(t, tester, "Cancel GitHub repository config")
+	if ps := &p.companions.panel; ps.editingConfig || ps.reposInput != "" {
+		t.Fatalf("cancel left the draft: %q", ps.reposInput)
+	}
 	companionType(t, tester, "Group GitHub repositories", "QuincySx/Alva")
 	p.companions.panel.hostApproved = true
 	tester.Frame()
 	companionClick(t, tester, "Save GitHub repository config")
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.panel.acting && p.companions.panel.prs.Config.Revision == 1 })
 
-	// Explicitly refresh PRs on demand.
+	// Simulate a cache-only read still in flight when the user presses
+	// Refresh. A slow cache must not swallow an explicit remote refresh.
+	panel := &p.companions.panel
+	panel.loadGen++
+	panel.loading = true
+	tester.Frame()
+	before := panel.loadGen
 	companionClick(t, tester, "Refresh group panel")
+	if panel.loadGen == before {
+		t.Fatal("explicit refresh ignored during local snapshot")
+	}
 	waitWorkspace(t, p, tester, func() bool { return !p.companions.panel.loading && len(p.companions.panel.prs.Items) == 1 })
 	tester.Frame()
 
@@ -156,5 +193,19 @@ func TestGroupChatRightPanelAttentionAndGitHubWorkflow(t *testing.T) {
 	companionClick(t, tester, "Toggle group panel")
 	if !p.workspaceGroupPanelVisible(1320) {
 		t.Fatal("expected right panel visible after Toggle")
+	}
+}
+
+func TestGroupPanelSwitchClearsPreviousProjectSettingsBeforeLoading(t *testing.T) {
+	var ps workspaceCompanionPanelState
+	ps.bindGroup("A")
+	ps.reposInput = "old/repo"
+	ps.hostApproved = true
+	ps.mergeMethod = hub.PRMergeRebase
+	ps.loading, ps.refreshing, ps.reloadAfterRefresh = true, true, true
+	ps.editingConfig = true
+	ps.bindGroup("B")
+	if ps.reposInput != "" || ps.hostApproved || ps.mergeMethod != hub.PRMergeSquash || ps.loading || ps.refreshing || ps.reloadAfterRefresh || ps.editingConfig {
+		t.Error("another project inherited old configuration before the first read")
 	}
 }

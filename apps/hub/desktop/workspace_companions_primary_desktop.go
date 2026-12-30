@@ -322,6 +322,9 @@ func (p *NativePage) workspacePrivatePanelVisible() bool {
 // target (e.g. "beam-contributor · OpenCode Go") instead of exposing internal
 // connection UUIDs or full endpoint URLs.
 func (p *NativePage) companionTargetShortLabel(target hub.Target) string {
+	if hub.IsDemoTarget(target) {
+		return "本地演示"
+	}
 	if hub.IsUnconfiguredTarget(target) {
 		return "未配置模型"
 	}

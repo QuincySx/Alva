@@ -12,6 +12,14 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestGroupMentionPickerDistinguishesNumberedMembers(t *testing.T) {
+	for name, want := range map[string]string{" 01 · 上海站": "01", "02 · 上海站": "02", "16": "16", "西湖": "西", "alice": "A", "": "?"} {
+		if got := companionInitial(name); got != want {
+			t.Errorf("avatar for %q is %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestGroupMentionPickerShowsSharedModelOnlyOnce(t *testing.T) {
 	p, u := companionPage(t)
 	u.SetSize(846, 650)
@@ -66,6 +74,13 @@ func TestGroupMentionPickerSeparatesCheckedMembersFromKeyboardFocus(t *testing.T
 		}
 		return item.Bounds
 	}
+	list, ok := u.Find("Group mention list")
+	if !ok || row(0).Y < list.Y-1 || int(list.H+0.5)%int(row(0).H) != 0 {
+		t.Errorf("menu clips a member on open: list=%v row=%v", list, row(0))
+	}
+	if panel, ok := u.Find("Group recipients"); !ok || panel.Y < workspaceTitleBarHeight+workspaceBotHeaderHeight {
+		t.Errorf("menu overlaps the group toolbar: %v", panel)
+	}
 	fill := func(r ui.Rect) ui.Color {
 		return kittest.PixelAt(u, width, r.X+r.W/2, r.Y+5)
 	}
@@ -90,7 +105,10 @@ func TestGroupMentionPickerSeparatesCheckedMembersFromKeyboardFocus(t *testing.T
 	u.Frame()
 	u.Frame()
 	last := row(15)
-	list, ok := u.Find("Group mention list")
+	list, ok = u.Find("Group mention list")
+	if ok && int(list.H+0.5)%int(last.H) != 0 {
+		t.Errorf("keyboard scroll clips first visible member: list=%v last=%v", list, last)
+	}
 	if !ok || last.Y < list.Y-1 || last.Y+last.H > list.Y+list.H+1 || kittest.Near(fill(last), fill(row(14))) {
 		t.Fatal("keyboard focus should be distinct and visible on the last selected member", list, last)
 	}
