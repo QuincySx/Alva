@@ -656,3 +656,33 @@ func TestQueueRoutePinBlocksAutoDrainAfterSwitch(t *testing.T) {
 		t.Fatalf("expected ErrPendingRouteChanged after route switch, got %v", err)
 	}
 }
+
+// A previous exit observer stalls until after another turn failed and
+// a new message was queued. It must not claim that later message.
+type delayedExitStore struct {
+	ServiceStore
+	failed bool
+	t      *testing.T
+}
+
+func (s *delayedExitStore) LatestTurn(context.Context, string) (hub.Turn, error) {
+	if s.failed {
+		return hub.Turn{ID: "second", Status: engine.Failed}, nil
+	}
+	return hub.Turn{ID: "first", Status: engine.Succeeded}, nil
+}
+
+func (s *delayedExitStore) PendingInputs(context.Context, string) ([]hub.PendingInput, error) {
+	if s.failed {
+		s.t.Fatal("stale exit tried to dispatch after a newer turn failed")
+	}
+	s.failed = true
+	return []hub.PendingInput{{ID: "later", State: hub.PendingQueued}}, nil
+}
+
+func TestDelayedExitLeavesNewlyPausedQueueAlone(t *testing.T) {
+	store := &delayedExitStore{t: t}
+	s := &HubService{Store: store}
+	s.Turns = &TurnService{service: s}
+	s.dispatchAfterExit(hub.ExecutionExit{SessionID: "chat", TurnID: "first"})
+}

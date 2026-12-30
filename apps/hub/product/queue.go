@@ -389,12 +389,14 @@ func (s *HubService) dispatchAfterExit(exit hub.ExecutionExit) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	latest, err := s.Store.LatestTurn(ctx, exit.SessionID)
-	if err != nil || latest.ID != exit.TurnID || latest.Status != engine.Succeeded {
-		return
-	}
+	// Capture the candidate before checking its predecessor. A delayed
+	// exit must not pick up a message queued after a newer turn failed.
 	items, err := s.Store.PendingInputs(ctx, exit.SessionID)
 	if err != nil || len(items) == 0 || items[0].State != hub.PendingQueued {
+		return
+	}
+	latest, err := s.Store.LatestTurn(ctx, exit.SessionID)
+	if err != nil || latest.ID != exit.TurnID || latest.Status != engine.Succeeded {
 		return
 	}
 	if _, err = s.Turns.dispatch(ctx, exit.SessionID, items[0]); err != nil && !errors.Is(err, hub.ErrPendingGone) && !errors.Is(err, hub.ErrSessionBusy) {
