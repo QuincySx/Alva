@@ -21,6 +21,7 @@ import (
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/engine"
+	"github.com/QuincySx/Alva/integration/llm/codec"
 	"github.com/QuincySx/Alva/integration/llm/provider"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
@@ -268,6 +269,44 @@ func TestMediaFallbackRejectsPartialRepliesAndCancellation(t *testing.T) {
 			text, _, err := item.read(ctx, mediaBlock(hub.MediaAudio, "audio/wav", []byte("wav")))
 			if err == nil || text != "" || calls != 1 || strings.Contains(err.Error(), "secret-failure-body") || mode == "cancel" && !errors.Is(err, context.Canceled) {
 				t.Fatal(mode, text, err, calls)
+			}
+		})
+	}
+}
+
+func TestMediaReaderLimitKeepsUsageAndDoesNotRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		finish string
+	}{
+		{"no answer", codec.ErrEmptyOutputLimit, ""},
+		{"partial answer", fmt.Errorf("secret-failure-body: %w", codec.ErrPartialOutputLimit), ""},
+		{"length", nil, "length"},
+		{"max tokens", nil, "MAX_TOKENS"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			item := composerMediaInput{kind: hub.MediaImage, label: "图片模型"}
+			item.model = readerFixtureModel(func(_ context.Context, req abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+				calls++
+				if req.Config.MaxTokens == nil || *req.Config.MaxTokens != 3072 {
+					t.Fatal("unexpected reader budget")
+				}
+				if err := emit(wire.StreamChunk{Kind: wire.ChunkUsage, Usage: &wire.Usage{InputTokens: 343, OutputTokens: 3072}}); err != nil {
+					return err
+				}
+				if tc.err != nil {
+					return tc.err
+				}
+				if err := emit(wire.StreamChunk{Kind: wire.ChunkText, Text: "partial"}); err != nil {
+					return err
+				}
+				return emit(wire.StreamChunk{Kind: wire.ChunkFinish, FinishReason: tc.finish})
+			})
+			text, usage, err := item.read(t.Context(), mediaBlock(hub.MediaImage, "image/png", []byte("png")))
+			if err == nil || !strings.Contains(err.Error(), "输出上限") || strings.Contains(err.Error(), "secret-failure-body") || text != "" || calls != 1 || usage == nil || usage.InputTokens != 343 || usage.OutputTokens != 3072 {
+				t.Fatal(text, usage, err, calls)
 			}
 		})
 	}
