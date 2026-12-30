@@ -425,6 +425,9 @@ func (s *Store) SetWorkerLifecycle(ctx context.Context, lead, team, id string, s
 func (s *Store) EndTeam(ctx context.Context, lead, id string) (providerResult0 error) {
 	defer func() {
 		providerResult0 = normalizeStoreError(providerResult0)
+		if providerResult0 == nil {
+			s.mail.notify(lead, id, "", 0)
+		}
 	}()
 	return s.transaction(ctx, func(tx *sql.Tx) error {
 		d, err := teamDetail(ctx, tx, lead, id)

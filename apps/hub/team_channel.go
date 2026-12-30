@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"time"
 
 	"github.com/QuincySx/Alva/integration/engine"
 )
@@ -41,6 +42,13 @@ type WorkerTeamStore interface {
 
 type TeamChannelStore interface {
 	TeamChannel(ctx context.Context, sessionID string) (TeamChannel, error)
+}
+
+// TeamInboxWaiter is an optional bounded, non-consuming receive. The scope
+// and cursor are identical to TeamMessages. An empty page means timeout,
+// unless the team ended. Cancellation must unregister the observer.
+type TeamInboxWaiter interface {
+	WaitTeamMessages(ctx context.Context, lead, team, toWorker string, afterSeq uint64, limit int, wait time.Duration) (items []TeamMessage, ended bool, err error)
 }
 
 // TeamThreadPage is the lead's view of one participant's conversations.

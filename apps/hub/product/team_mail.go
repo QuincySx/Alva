@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -86,6 +87,7 @@ func (r teamMailRoute) send(ctx context.Context, a teamArgs) (any, error) {
 }
 
 type teamMailPage struct {
+	Status     string            `json:"status,omitempty"`
 	Messages   []hub.TeamMessage `json:"messages"`
 	Next       uint64            `json:"next"`
 	NextOffset int               `json:"next_offset,omitempty"`
@@ -96,11 +98,28 @@ type teamMailPage struct {
 // multiple byte-aligned fragments; resume with the returned (next,next_offset).
 func (r teamMailRoute) inbox(ctx context.Context, a teamArgs) (teamMailPage, error) {
 	const limit = 8
-	items, err := r.store.TeamMessages(ctx, r.lead, a.TeamID, r.to, a.After, limit+1)
+	page := teamMailPage{Messages: []hub.TeamMessage{}, Next: a.After}
+	var items []hub.TeamMessage
+	var err error
+	if a.TimeoutMS != nil && *a.TimeoutMS > 0 && a.Offset == 0 {
+		waiter, ok := r.store.(hub.TeamInboxWaiter)
+		if !ok {
+			return teamMailPage{}, &abi.ToolFailedError{Reason: "this mailbox does not support waiting, omit timeout_ms"}
+		}
+		var ended bool
+		items, ended, err = waiter.WaitTeamMessages(ctx, r.lead, a.TeamID, r.to, a.After, limit+1, time.Duration(min(*a.TimeoutMS, 20000))*time.Millisecond)
+		if len(items) == 0 {
+			page.Status = "timeout"
+			if ended {
+				page.Status = "ended"
+			}
+		}
+	} else {
+		items, err = r.store.TeamMessages(ctx, r.lead, a.TeamID, r.to, a.After, limit+1)
+	}
 	if err != nil {
 		return teamMailPage{}, err
 	}
-	page := teamMailPage{Messages: []hub.TeamMessage{}, Next: a.After}
 	if a.Offset < 0 || a.Offset != 0 && (len(items) == 0 || a.Offset >= len(items[0].Body) || !utf8.RuneStart(items[0].Body[a.Offset])) {
 		return teamMailPage{}, &abi.ToolFailedError{Reason: "use next and next_offset from the previous messages page"}
 	}

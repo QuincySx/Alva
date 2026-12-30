@@ -40,6 +40,7 @@ type Store struct {
 	// unresumed enqueue-only workers never starve other workers' path claims.
 	runnableMu    sync.Mutex
 	runnableHeads map[string]workerRunnableLease
+	mail          teamMailSignals
 }
 
 // SetInlineMessageIndexEnabled toggles synchronous FTS5 index writes inside
@@ -88,6 +89,7 @@ func (s *Store) Close() (providerResult0 error) {
 	defer func() {
 		providerResult0 = normalizeStoreError(providerResult0)
 	}()
+	s.mail.close()
 	var listErr error
 	if s.list != nil {
 		listErr = s.list.Close()

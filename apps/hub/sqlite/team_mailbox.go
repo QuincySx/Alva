@@ -105,21 +105,31 @@ func (s *Store) PostTeamMessage(ctx context.Context, lead, team, fromWorker, toW
 		}
 		return nil
 	})
+	if err == nil {
+		s.mail.notify(lead, team, toWorker, out.Sequence)
+	}
 	return out, err
 }
 
 // TeamMessages reads bounded peer mailbox messages after afterSeq for a Team
 // (filtered to direct messages for toWorker plus team broadcasts when toWorker != "").
 func (s *Store) TeamMessages(ctx context.Context, lead, team, toWorker string, afterSeq uint64, limit int) (items []hub.TeamMessage, err error) {
+	items, _, err = s.readTeamMessages(ctx, lead, team, toWorker, afterSeq, limit)
+	return items, err
+}
+
+func (s *Store) readTeamMessages(ctx context.Context, lead, team, toWorker string, afterSeq uint64, limit int) (items []hub.TeamMessage, ended bool, err error) {
 	defer func() { err = normalizeStoreError(err) }()
 	if limit <= 0 || limit > 64 {
 		limit = 32
 	}
 	toWorker = strings.TrimSpace(toWorker)
 	err = s.readTransaction(ctx, func(tx *sql.Tx) error {
-		if _, err := teamRecord(ctx, tx, lead, team); err != nil {
+		record, err := teamRecord(ctx, tx, lead, team)
+		if err != nil {
 			return err
 		}
+		ended = record.Status != "active"
 		var rows *sql.Rows
 		if toWorker != "" {
 			if toWorker != hub.TeamLead {
@@ -141,7 +151,7 @@ func (s *Store) TeamMessages(ctx context.Context, lead, team, toWorker string, a
 		items, err = scanTeamMessages(rows)
 		return err
 	})
-	return items, err
+	return items, ended, err
 }
 func scanTeamMessages(rows *sql.Rows) ([]hub.TeamMessage, error) {
 	defer rows.Close()

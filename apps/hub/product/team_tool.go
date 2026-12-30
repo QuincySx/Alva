@@ -79,9 +79,9 @@ func (t *TeamTool) configuredTargets() []hub.Target {
 func (*TeamTool) Name() string { return "hub_team" }
 func (t *TeamTool) Description() string {
 	if t.workerTeam != "" {
-		return "Your team inbox. messages returns direct and broadcast mail. Use body for content, after=next and offset=next_offset for paging. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic."
+		return "Your team inbox. messages(timeout_ms<=20000) reads or waits for direct and broadcast mail in one call. Content is body. Continue with after=next,offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic."
 	}
-	return "Hub team. digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0) reads inbox, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
+	return "Hub team. digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0,timeout_ms<=20000) reads or waits for mail, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.workerTeam != "" {
@@ -116,6 +116,14 @@ type teamArgs struct {
 // An approval binds the exact tool arguments. Ask for a decision only once
 // the model has identified its target. Ownership is still checked at use.
 func (a teamArgs) validateTarget() error {
+	// Digest revisions and durable message positions are different namespaces.
+	// Ignoring a mixed-up cursor silently replays the start of an inbox.
+	if a.Action == "messages" && (a.AfterSeq != 0 || a.Sequence != 0) {
+		return errors.New("messages uses after=next and offset=next_offset from your last messages page, or after=0 for the first page")
+	}
+	if a.Action == "wait" && (a.After != 0 || a.Offset != 0 || a.Sequence != 0) {
+		return errors.New("wait uses after_seq=latest_seq from digest; to receive mail use messages with after and timeout_ms")
+	}
 	switch a.Action {
 	case "list", "digest", "wait", "routes", "create":
 		return nil
