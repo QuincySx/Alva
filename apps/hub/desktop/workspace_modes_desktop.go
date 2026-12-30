@@ -887,7 +887,9 @@ func sanitizeModeSlug(name string) string {
 	return s
 }
 
-// buildWorkspaceStatusStrip renders the compact 24px Rex-inspired global status
+const workspaceStatusStripHeight = 22
+
+// buildWorkspaceStatusStrip renders the compact global status
 // strip along the bottom of the main workspace column showing active mode,
 // Needs You, running agents, caffeinate toggle, active ports, and connected
 // remote devices without consuming sidebar task-list height.
@@ -907,7 +909,7 @@ func (p *NativePage) buildWorkspaceStatusStrip(c *ui.Context) {
 			p.buildWorkspaceMemoryDrawer(c)
 		}
 		ui.Row(c.Key("workspace-status-strip")).Label("Workspace status strip").FillWidth().MinWidth(0).
-			Height(22).Padding(0, 14, 2, 14).Gap(6).AlignItems(ui.Center).
+			Height(workspaceStatusStripHeight).Padding(0, 14, 2, 14).Gap(6).AlignItems(ui.Center).
 			Background(ui.Transparent).Children(func() {
 			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
 				if active.ID != hub.ModeIDCoding {

@@ -600,15 +600,22 @@ func composerActionTooltip(kind composerAction, hint string, disabled, loading b
 
 const (
 	workspaceComposerControlHeight float32 = 26
-	workspaceComposerActionSize    float32 = 28
-	workspaceComposerGlyphSize     float32 = theme.IconSize
+	workspaceConversationBottom            = 16
+	workspaceComposerBottom                = 4
+	// Match the main conversation baseline inside the resource panel border.
+	splitComposerBottom                 = workspaceStatusStripHeight + workspaceConversationBottom + workspaceComposerBottom - 1
+	workspaceComposerActionSize float32 = 28
+	workspaceComposerGlyphSize  float32 = theme.IconSize
 )
 
 // Disabled native controls do not receive tooltips. Their fixed-size parent
 // exposes the reason to pointer and keyboard users while the action stays disabled.
 func (p *NativePage) workspaceComposerAction(c *ui.Context, icon string, kind composerAction, hint string, disabled, loading bool, action func()) {
-	label := string(kind)
-	tip := composerActionTooltip(kind, hint, disabled && !loading, loading)
+	p.namedComposerAction(c, icon, kind, string(kind), composerActionTooltip(kind, hint, disabled && !loading, loading), disabled, loading, action)
+}
+
+func (p *NativePage) namedComposerAction(c *ui.Context, icon string, kind composerAction, label, hint string, disabled, loading bool, action func()) {
+	tip := hint
 	slotCtx := c
 	if disabled && !loading {
 		slotCtx = c.Key(hint)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -14,7 +15,7 @@ import (
 )
 
 func (v *workspaceSplitChatState) draftKey() splitChatDraftKey {
-	return splitChatDraftKey{v.ownerID, v.tabID, v.sessionID}
+	return splitChatDraftKey{v.ownerID, v.tabID, v.sessionID, v.newBot}
 }
 
 func (v *workspaceSplitChatState) stashDraft() {
@@ -38,6 +39,7 @@ func (p *NativePage) detachSplitChat() {
 	v.stashDraft()
 	p.stopSplitChatObserver()
 	v.ownerID, v.tabID, v.sessionID, v.liveID = "", "", "", ""
+	v.approved, v.newBot, v.binding = false, "", product.SplitChatTarget{}
 	v.prompt, v.targetKey, v.problem, v.readProblem = "", "", "", ""
 	v.detail, v.detailLoaded = hub.Detail{}, false
 	v.window, v.blocks, v.rawRows = nil, nil, nil
@@ -53,6 +55,10 @@ func (p *NativePage) loadSplitChatTab(tab *hub.WorkspaceTab) {
 	v := &p.splitChat
 	if !v.companionsBusy && p.api().Companions() != nil {
 		p.loadSplitChatCompanions()
+	}
+	if id, ok := strings.CutPrefix(tab.URI, splitChatBotPrefix); ok {
+		p.openCompanionInSplitChat(tab, hub.CompanionProfile{ID: id})
+		return
 	}
 	target := splitChatSessionFromURI(tab.URI)
 	if v.tabID == tab.ID && v.ownerID == p.selected && v.sessionID == target && v.detailLoaded && v.window != nil {
@@ -106,6 +112,9 @@ func (p *NativePage) refreshSplitChat(latest bool) {
 		return
 	}
 	id := v.sessionID
+	owner, api := v.ownerID, p.rawAPI()
+	resolving := !v.detailLoaded || latest
+	binding := v.binding
 	prev := v.detail.Session
 	var after uint64
 	if v.window != nil {
@@ -120,7 +129,14 @@ func (p *NativePage) refreshSplitChat(latest bool) {
 	epoch := v.epoch
 	go func() {
 		defer cancel()
-		detail, err := work.Detail(ctx, id)
+		var detail hub.Detail
+		var err error
+		if resolving {
+			binding, err = api.SplitChatTarget(ctx, owner, id)
+		}
+		if err == nil {
+			detail, err = work.Detail(ctx, id)
+		}
 		var chunk product.TranscriptChunk
 		var liveID string
 		if err == nil {
@@ -155,6 +171,10 @@ func (p *NativePage) refreshSplitChat(latest bool) {
 				return
 			}
 			wasLoaded := v.detailLoaded
+			if binding.Profile.ID != v.binding.Profile.ID || binding.Profile.Revision != v.binding.Profile.Revision {
+				v.approved = false
+			}
+			v.binding = binding
 			v.readProblem = ""
 			v.detail, v.detailLoaded, v.liveID = detail, true, liveID
 			v.paused = paused

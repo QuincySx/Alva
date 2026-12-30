@@ -1379,7 +1379,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 	}
 	body := ui.Column(c).Grow(1).MinHeight(0).FillWidth().Padding(24).Gap(16)
 	if p.pane == "" && p.selected != "" {
-		body.Padding(0, theme.Space6, 16, theme.Space6)
+		body.Padding(0, theme.Space6, workspaceConversationBottom, theme.Space6)
 	}
 	body.Children(func() {
 		if p.problem != "" {
@@ -1416,7 +1416,7 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 			}
 			p.buildWorkspaceTranscript(c)
 
-			p.applyWorkspaceConversationColumn(ui.Column(c).Padding(0, 0, 4, 0)).Children(func() {
+			p.applyWorkspaceConversationColumn(ui.Column(c).Padding(0, 0, workspaceComposerBottom, 0)).Children(func() {
 
 				p.buildWorkspaceComposer(c)
 			})

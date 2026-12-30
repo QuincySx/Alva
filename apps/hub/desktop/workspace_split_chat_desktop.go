@@ -4,8 +4,6 @@ package hubdesktop
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"math"
 	"strings"
 	"time"
@@ -26,9 +24,12 @@ const (
 	splitChatWindowBytes = 4 << 20
 )
 
-type splitChatDraftKey struct{ owner, tab, session string }
+type splitChatDraftKey struct{ owner, tab, session, newBot string }
 type splitChatDraft struct{ prompt, target, problem string }
 type workspaceSplitChatState struct {
+	binding          product.SplitChatTarget
+	newBot           string
+	approved         bool
 	ownerID          string
 	liveID           string
 	nextPoll         time.Time
@@ -135,7 +136,9 @@ func (p *NativePage) stopSplitChatObserver() {
 
 func (p *NativePage) describeSplitChatTab(tab *hub.WorkspaceTab) workspacePanelTab {
 	label := "分屏对话"
-	if sid := splitChatSessionFromURI(tab.URI); sid != "" {
+	if sid := splitChatSessionFromURI(tab.URI); strings.HasPrefix(tab.URI, splitChatBotPrefix) {
+		label = tab.Title
+	} else if sid != "" {
 		if p.splitChat.sessionID == sid && p.splitChat.detailLoaded {
 			if title := splitChatSessionTitle(p.splitChat.detail.Session); title != "" {
 				label = "分屏 · " + title
@@ -273,36 +276,6 @@ func (p *NativePage) loadSplitChatCompanions() {
 	}()
 }
 
-func (p *NativePage) openCompanionInSplitChat(tab *hub.WorkspaceTab, profile hub.CompanionProfile) {
-	v := &p.splitChat
-	if profile.ID == "" || v.loading || v.sending || p.api().Companions() == nil {
-		return
-	}
-	p.stopSplitChatObserver()
-	v.loading = true
-	v.problem = ""
-	v.epoch++
-	epoch := v.epoch
-	go func() {
-		conv, err := p.api().Companions().Conversation(p.ctx, hub.LocalCompanionOwner, profile.ID, "", 0)
-		p.dispatch(func() {
-			if v.epoch != epoch {
-				return
-			}
-			v.loading = false
-			if err != nil {
-				if errors.Is(err, hub.ErrNotFound) {
-					v.problem = fmt.Sprintf("「%s」还没有建立私聊会话，请先在 Alva Bot 中发起一次对话。", profile.Name)
-					return
-				}
-				v.problem = err.Error()
-				return
-			}
-			p.selectSplitChatSession(tab, conv.SessionID, profile.Name)
-		})
-	}()
-}
-
 func (p *NativePage) splitChatSelectedTarget() hub.Target {
 	targets := p.api().AvailableTargets()
 	if key := strings.TrimSpace(p.splitChat.targetKey); key != "" {
@@ -329,10 +302,17 @@ func (p *NativePage) splitChatSelectedTarget() hub.Target {
 func (p *NativePage) sendSplitChat(tab *hub.WorkspaceTab) {
 	v := &p.splitChat
 	prompt := strings.TrimSpace(v.prompt)
-	if tab == nil || tab.ID != v.tabID || p.selected != v.ownerID || prompt == "" || v.sending || v.loading {
+	if tab == nil || tab.ID != v.tabID || p.selected != v.ownerID || prompt == "" || v.sending || v.loading || v.readProblem != "" {
 		return
 	}
-	if v.sessionID != "" && (!v.detailLoaded || v.readProblem != "" || hub.BlocksInput(v.detail.Session.Status)) {
+	if v.sessionID != "" && (!v.detailLoaded || hub.BlocksInput(v.detail.Session.Status)) {
+		return
+	}
+	if v.binding.GroupID != "" || v.binding.WorkerID != "" {
+		return
+	}
+	if v.newBot != "" || v.binding.Profile.ID != "" {
+		p.sendSplitCompanion(prompt)
 		return
 	}
 	target := p.splitChatSelectedTarget()
@@ -407,17 +387,17 @@ func (p *NativePage) finishSplitChatSend(key splitChatDraftKey, prompt, createdI
 		if s := p.resources.sessions[key.owner]; s != nil {
 			for i := range s.view.Tabs {
 				tab := &s.view.Tabs[i]
-				if tab.ID != key.tab || tab.Kind != splitChatPanelKind || tab.URI != "" {
+				if tab.ID != key.tab || tab.Kind != splitChatPanelKind || tab.URI != splitNewChatURI(key.newBot) {
 					continue
 				}
 				tab.URI = splitChatURIPrefix + createdID
 				tab.Title = "分屏 · " + product.SessionTitle("", prompt)
 				s.changed++
 				p.saveWorkspaceResources(s)
-				key.session = createdID
+				key.session, key.newBot = createdID, ""
 				d.target = ""
 				if current {
-					v.sessionID, v.targetKey = createdID, ""
+					v.sessionID, v.newBot, v.targetKey = createdID, "", ""
 					if p.workspaceResourcesVisible() && s.view.Active == key.tab {
 						p.pollSplitChat()
 					}
@@ -490,6 +470,9 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 					headerLabel = v.sessionID
 				}
 			}
+			if v.binding.Profile.ID != "" {
+				headerLabel = v.binding.Profile.Name
+			}
 			switcher := ui.ButtonBase(c.Key("split-chat-switcher")).Label("Switch split chat session").
 				MinWidth(0).Shrink(1).Padding(4, 8).Radius(6).Gap(6).AlignItems(ui.Center).TextColor(t.Text).
 				Disabled(v.sending).
@@ -542,14 +525,20 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 				if v.sessionID != p.selected {
 					workspaceIconAction(c, "split-chat-promote", "Open split chat in main pane", "maximize").
 						Tooltip("在主窗口打开").Disabled(p.busy).OnClick(func() {
-						p.selectSession(v.sessionID)
+						if profile := v.binding.Profile; profile.ID != "" && v.binding.GroupID == "" {
+							p.openWorkspaceCompanionByID(profile.ID, false)
+						} else {
+							p.selectSession(v.sessionID)
+						}
 					})
 				}
 			}
 		})
 
 		// Body: empty session chooser or bounded transcript.
-		if v.sessionID == "" {
+		if v.sessionID == "" && v.newBot != "" {
+			p.buildSplitBotStart(c)
+		} else if v.sessionID == "" {
 			p.buildSplitChatEmptyState(c, tab)
 		} else {
 			p.buildSplitChatMessages(c)
@@ -589,7 +578,9 @@ func (p *NativePage) buildSplitChatPanel(c *ui.Context, tab *hub.WorkspaceTab) {
 		}
 
 		// Bottom composer.
-		p.buildSplitChatComposer(c, tab, running, waiting)
+		if v.binding.GroupID == "" && v.binding.WorkerID == "" {
+			p.buildSplitChatComposer(c, tab, running, waiting)
+		}
 	})
 }
 
@@ -690,8 +681,8 @@ func (p *NativePage) buildSplitChatBlock(c *ui.Context, block product.Block, mdO
 	switch block.Kind {
 	case product.BlockKindUser:
 		ui.Row(c.Key("sc-u-" + block.ID)).FillWidth().Justify(ui.End).Children(func() {
-			ui.Column(c.Key("bubble")).MaxWidthPercent(88).Padding(8, 12).Radius(16).Background(t.SurfaceHover).Children(func() {
-				ui.Text(c, block.Text).FontSize(workspaceFontBody).LineHeight(1.5).TextColor(t.Text).Wrap().Selectable()
+			ui.Column(c.Key("bubble")).MaxWidthPercent(88).Padding(7, 12).Radius(14).Background(t.Surface.Mix(t.Text, .09)).Children(func() {
+				ui.Text(c, block.Text).FontSize(t.FontSize).LineHeight(p.readingLineHeight()).TextColor(t.Text).Wrap().Selectable()
 			})
 		})
 	case product.BlockKindReply:
@@ -740,78 +731,100 @@ func (p *NativePage) buildSplitChatBlock(c *ui.Context, block product.Block, mdO
 
 func (p *NativePage) buildSplitChatComposer(c *ui.Context, tab *hub.WorkspaceTab, running, waiting bool) {
 	v := &p.splitChat
-	t := c.Theme()
-	placeholder := "在右侧分屏发送消息…"
-	if v.sessionID == "" {
-		placeholder = "输入内容，在右侧新建分屏对话…"
+	bot := v.binding.Profile
+	botChat := bot.ID != "" || v.newBot != ""
+	placeholder := "补充问题或下一步…"
+	if botChat {
+		placeholder = "发给 " + bot.Name + "…"
+	} else if v.sessionID == "" {
+		placeholder = "新对话…"
 	}
-	disabled := v.sending || v.loading || running || waiting || v.sessionID != "" && (!v.detailLoaded || v.readProblem != "")
-
-	ui.Column(c.Key("split-chat-composer")).FillWidth().Padding(10, 12, 12, 12).Gap(8).
-		DrawOver(func(pt *ui.Painter, r ui.Rect) {
-			pt.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, t.Border.Alpha(.55), 0)
-		}).Children(func() {
-		input := workspaceControlTextArea(c, "split-chat-input", &v.prompt).
-			Label("Split chat prompt").Placeholder(placeholder).
-			FillWidth().Height(68).Disabled(disabled)
-		input.OnSubmit(func() { p.sendSplitChat(tab) })
-		ui.Row(c.Key("split-chat-controls")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-			if v.sessionID == "" {
-				targets := p.api().AvailableTargets()
-				if len(targets) > 0 {
-					labels := p.companionTargetOptionLabels(targets)
-					current := p.splitChatSelectedTarget()
-					selected := "重新选择模型"
-					for i, tgt := range targets {
-						if hub.RouteKey(tgt) == hub.RouteKey(current) {
-							selected = labels[i]
-							break
+	disabled := v.sending || v.loading || running || waiting || v.readProblem != "" || v.sessionID != "" && !v.detailLoaded
+	ready := true
+	if botChat {
+		ready = bot.ID != "" && bot.Enabled && !bot.Deleted && p.companionRouteReady(bot.Target)
+	} else if v.sessionID == "" {
+		ready = !hub.IsUnconfiguredTarget(p.splitChatSelectedTarget())
+	}
+	canSend := ready && (!botChat || v.approved) && !disabled && strings.TrimSpace(v.prompt) != ""
+	ui.Column(c.Key("split-chat-composer")).FillWidth().Padding(10, 12, splitComposerBottom, 12).Children(func() {
+		editor := ui.Column(c.Key("split-chat-editor")).Label("Split chat composer").FillWidth().Padding(12, 14, 10, 14).Gap(6)
+		editor.Children(func() {
+			input := ui.TextAreaBase(c.Key("split-chat-input"), &v.prompt).Label("Split chat prompt").Placeholder(placeholder).
+				FillWidth().MinWidth(0).FontSize(15).LineHeight(workspaceFontSubtitle*workspaceReadingLineHeight/15).Lines(1, 5).Padding(2, 6, 6, 6).Border(0, ui.Transparent).FocusRing(false).Disabled(disabled)
+			kit.StyleComposer(c, editor, input, false)
+			input.OnSubmit(func() { p.sendSplitChat(tab) })
+			ui.Row(c.Key("split-chat-controls")).FillWidth().MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Box(c.Key("route")).Grow(1).MinWidth(0).Children(func() {
+					if botChat && !running && !waiting && ready {
+						label := p.companionTargetShortLabel(bot.Target)
+						if hub.IsDemoTarget(bot.Target) {
+							label = "本地演示"
 						}
-					}
-					workspaceControlSelect(c, "split-chat-model", &selected, labels).
-						Label("Split chat model").MinWidth(0).Grow(1).Shrink(1).Disabled(v.sending).OnChange(func() {
-						for i, label := range labels {
-							if label == selected {
-								v.targetKey = hub.RouteKey(targets[i])
+						workspaceControlCheckbox(c, "split-chat-approve", &v.approved, "确认使用 "+label).
+							Label("Approve split bot account and billing route").Height(workspaceComposerActionSize).MinHeight(0).MinWidth(0).MaxWidthPercent(100).Tooltip(companionTargetAuditTooltip(bot.Target)).Disabled(disabled).OnChange(func() {
+							if v.approved {
 								v.problem = ""
-								break
+							}
+						})
+					} else if !botChat && v.sessionID == "" {
+						p.buildSplitChatModel(c)
+					} else {
+						label := ""
+						if !ready {
+							label = "模型不可用"
+						} else if v.detailLoaded {
+							if branch, e := product.ActiveBranch(v.detail); e == nil {
+								label = p.companionTargetShortLabel(branch.Target)
+								if hub.IsDemoTarget(branch.Target) {
+									label = "本地演示"
+								}
 							}
 						}
-					})
-				} else {
-					ui.Spacer(c)
-				}
-			} else {
-				modelLabel := ""
-				if v.detailLoaded {
-					for _, b := range v.detail.Branches {
-						if b.ID == v.detail.Session.ActiveBranchID {
-							modelLabel = p.companionTargetShortLabel(b.Target)
-							break
-						}
+						kit.Text(c, label, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true, Key: "model"}).MinWidth(0)
 					}
+				})
+				if running {
+					p.namedComposerAction(c.Key("split-chat-stop"), "square", composerStop, "Stop split chat", "停止分屏任务", v.stopping || v.liveID == "", v.stopping, p.stopSplitChatExecution)
+				} else {
+					hint := "发送  ↩"
+					if !ready {
+						hint = "所选模型不可用，请重新选择"
+					} else if botChat && !v.approved {
+						hint = "请先确认 Bot 使用的模型"
+					} else if !canSend {
+						hint = "输入消息后发送"
+					}
+					p.namedComposerAction(c.Key("split-chat-send"), "arrow-up", composerSend, "Send split chat", hint, !canSend, v.sending, func() { p.sendSplitChat(tab) })
 				}
-				kit.Text(c, modelLabel, kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary, SingleLine: true}).MinWidth(0).Grow(1)
-			}
-			if running {
-				kit.Button(c, "停止", kit.ButtonProps{
-					Key:      "split-chat-stop",
-					Kind:     kit.Secondary,
-					Icon:     kiticon.Stop,
-					Busy:     v.stopping,
-					Disabled: v.stopping || v.liveID == "",
-					OnClick:  p.stopSplitChatExecution,
-				}).Label("Stop split chat")
-			} else {
-				kit.Button(c, "发送", kit.ButtonProps{
-					Key:      "split-chat-send",
-					Kind:     kit.Primary,
-					Icon:     kiticon.ArrowUp,
-					Busy:     v.sending,
-					Disabled: disabled || strings.TrimSpace(v.prompt) == "" || v.sessionID == "" && hub.IsUnconfiguredTarget(p.splitChatSelectedTarget()),
-					OnClick:  func() { p.sendSplitChat(tab) },
-				}).Label("Send split chat")
-			}
+			})
 		})
+	})
+}
+
+func (p *NativePage) buildSplitChatModel(c *ui.Context) {
+	v := &p.splitChat
+	targets := p.api().AvailableTargets()
+	if len(targets) == 0 {
+		kit.Text(c, "未配置模型", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+		return
+	}
+	labels := p.companionTargetOptionLabels(targets)
+	current := p.splitChatSelectedTarget()
+	selected := "重新选择模型"
+	for i, tgt := range targets {
+		if hub.RouteKey(tgt) == hub.RouteKey(current) {
+			selected = labels[i]
+			break
+		}
+	}
+	workspaceControlValueSelect(c, "split-chat-model", &selected, labels).Label("Split chat model").Height(workspaceComposerActionSize).MinHeight(0).MinWidth(0).MaxWidthPercent(100).Disabled(v.sending).OnChange(func() {
+		for i, label := range labels {
+			if label == selected {
+				v.targetKey = hub.RouteKey(targets[i])
+				v.problem = ""
+				break
+			}
+		}
 	})
 }

@@ -87,13 +87,6 @@ func transcriptRow(block product.Block) view.Message {
 	return row
 }
 
-// workspaceConversationText is what the conversation shows for a block, or
-// false when it shows nothing. Product timeline records are internal (the
-// handoff index delivered to an engine, route audit, fallback bookkeeping):
-// only the few a person can act on become a short Chinese notice. A
-// settlement's own text is product bookkeeping too, so it becomes a line by
-// outcome, and a Stop's settlement is left to the stopped notice under the
-// reply. The original records stay in history, the trace and the handoff pane.
 func stripCompanionProfileHeader(text string) string {
 	const prefix = "[Explicit companion Profile: "
 	if !strings.HasPrefix(text, prefix) {
@@ -119,9 +112,24 @@ func stripCompanionProfileHeader(text string) string {
 	return rest
 }
 
+// workspaceConversationText is what the conversation shows for a block, or
+// false when it shows nothing. Product timeline records are internal (the
+// handoff index delivered to an engine, route audit, fallback bookkeeping):
+// only the few a person can act on become a short Chinese notice. A
+// settlement's own text is product bookkeeping too, so it becomes a line by
+// outcome, and a Stop's settlement is left to the stopped notice under the
+// reply. The original records stay in history, the trace and the handoff pane.
 func workspaceConversationText(block product.Block) (string, bool) {
 	if block.Kind == product.BlockKindUser {
 		return stripCompanionProfileHeader(block.Text), true
+	}
+	// The local fixture echoes the entire prepared prompt as its reply.
+	// Limit redaction to that exact envelope. Live replies remain intact.
+	if block.Kind == product.BlockKindReply {
+		const demo = "[Local demo, not a live model] Tool result: "
+		if body, ok := strings.CutPrefix(block.Text, demo); ok {
+			return demo + stripCompanionProfileHeader(body), true
+		}
 	}
 	switch block.Kind {
 	case product.BlockKindTimeline:
