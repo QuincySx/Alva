@@ -17,6 +17,20 @@ func (s *Store) WorkerTeamID(ctx context.Context, sessionID string) (string, err
 	return team, normalizeStoreError(err)
 }
 
+func (s *Store) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (string, error) {
+	var checkpoint string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(json_extract(t.data,'$.checkpoint'),'')
+		FROM hub_workers w JOIN hub_worker_tasks t ON t.worker=w.id AND t.team=w.team
+		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&checkpoint)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", normalizeStoreError(err)
+	}
+	return checkpoint, hub.ValidateWorkerCheckpoint(checkpoint)
+}
+
 // TeamChannel reads one consistent, capped view. A member cannot supply a
 // different team or peer to widen the mailbox, or load another peer's tasks.
 func (s *Store) TeamChannel(ctx context.Context, sessionID string) (out hub.TeamChannel, err error) {

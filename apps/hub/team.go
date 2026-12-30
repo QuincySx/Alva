@@ -80,12 +80,30 @@ type WorkerOutcome struct {
 	Risks          []string       `json:"risks"`
 	Processing     string         `json:"processing"`
 }
+
+// WorkerAssignment keeps the optional checkpoint with the task it governs.
+// It never grants additional tool, workspace or account permissions.
+type WorkerAssignment struct {
+	Scope      string
+	Claims     []ResourceClaim
+	DependsOn  []string
+	Checkpoint string
+}
+
+func ValidateWorkerCheckpoint(s string) error {
+	if s != "" && (len(s) > 512 || strings.TrimSpace(s) == "" || !utf8.ValidString(s) || strings.ContainsRune(s, 0)) {
+		return errors.New("checkpoint requires 1..512 UTF-8 bytes")
+	}
+	return nil
+}
+
 type WorkerTask struct {
 	ID               string             `json:"id"`
 	Sequence         uint64             `json:"sequence"`
 	TeamID           string             `json:"team_id"`
 	WorkerID         string             `json:"worker_id"`
 	Scope            string             `json:"scope"`
+	Checkpoint       string             `json:"checkpoint,omitempty"`
 	Claims           []ResourceClaim    `json:"claims"`
 	Status           engine.Outcome     `json:"status"`
 	TurnID           string             `json:"turn_id"`
@@ -139,6 +157,13 @@ func ValidateTeamMessage(topic, body string) error {
 		return errors.New("team message topic must be <=120 single-line UTF-8 bytes")
 	}
 	return nil
+}
+
+// TeamCheckpointStore atomically binds a review to a queued task. The
+// worker may only read the requirement for its own running assignment.
+type TeamCheckpointStore interface {
+	EnqueueWorkerAssignment(ctx context.Context, lead, team, worker string, assignment WorkerAssignment, routeKey, authFingerprint string) (WorkerTask, error)
+	ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (string, error)
 }
 
 // TeamDAGStore extends TeamStore with dependency-aware task enqueueing.

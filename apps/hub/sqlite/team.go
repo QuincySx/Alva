@@ -468,7 +468,7 @@ func (s *Store) EnqueueWorker(ctx context.Context, lead, team, id, scope string,
 	defer func() {
 		providerResult1 = normalizeStoreError(providerResult1)
 	}()
-	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, nil, "", "")
+	return s.enqueueWorker(ctx, lead, team, id, "", hub.WorkerAssignment{Scope: scope, Claims: claims}, nil, "", "")
 }
 
 // EnqueueWorkerPinned atomically inserts a queued Worker task together with its
@@ -480,20 +480,21 @@ func (s *Store) EnqueueWorkerPinned(ctx context.Context, lead, team, id, scope s
 	if len(routeKey) > 2048 || len(authFingerprint) > 256 || !utf8.ValidString(routeKey) || !utf8.ValidString(authFingerprint) {
 		return hub.WorkerTask{}, errors.New("worker task auth pin exceeds bounds")
 	}
-	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, nil, routeKey, authFingerprint)
+	return s.enqueueWorker(ctx, lead, team, id, "", hub.WorkerAssignment{Scope: scope, Claims: claims}, nil, routeKey, authFingerprint)
 }
 
 // EnqueueWorkerWithDeps enqueues a Worker task with explicit upstream task ID
 // dependencies (DAG) and optional auth pin atomically in one transaction.
 func (s *Store) EnqueueWorkerWithDeps(ctx context.Context, lead, team, id, scope string, claims []hub.ResourceClaim, dependsOn []string, routeKey, authFingerprint string) (task hub.WorkerTask, err error) {
+	return s.EnqueueWorkerAssignment(ctx, lead, team, id, hub.WorkerAssignment{Scope: scope, Claims: claims, DependsOn: dependsOn}, routeKey, authFingerprint)
+}
+
+func (s *Store) EnqueueWorkerAssignment(ctx context.Context, lead, team, id string, assignment hub.WorkerAssignment, routeKey, authFingerprint string) (task hub.WorkerTask, err error) {
 	defer func() { err = normalizeStoreError(err) }()
-	if err = hub.ValidateTaskDependencies(dependsOn); err != nil {
-		return task, err
-	}
 	if len(routeKey) > 2048 || len(authFingerprint) > 256 || !utf8.ValidString(routeKey) || !utf8.ValidString(authFingerprint) {
 		return task, errors.New("worker task auth pin exceeds bounds")
 	}
-	return s.enqueueWorker(ctx, lead, team, id, "", scope, claims, nil, dependsOn, routeKey, authFingerprint)
+	return s.enqueueWorker(ctx, lead, team, id, "", assignment, nil, routeKey, authFingerprint)
 }
 func (s *Store) EnqueueWorkerOnBranch(ctx context.Context, lead, team, id, branch, scope string, claims []hub.ResourceClaim) (providerResult0 hub.WorkerTask, providerResult1 error) {
 	defer func() {
@@ -502,7 +503,7 @@ func (s *Store) EnqueueWorkerOnBranch(ctx context.Context, lead, team, id, branc
 	if branch == "" {
 		return hub.WorkerTask{}, errors.New("exact saved Worker draft branch required")
 	}
-	return s.enqueueWorker(ctx, lead, team, id, branch, scope, claims, nil, nil, "", "")
+	return s.enqueueWorker(ctx, lead, team, id, branch, hub.WorkerAssignment{Scope: scope, Claims: claims}, nil, "", "")
 }
 func (s *Store) EnqueueComposerWorkerOnBranch(ctx context.Context, lead, team, id, branch string, input hub.ComposerTurnInput, claims []hub.ResourceClaim) (task hub.WorkerTask, err error) {
 	defer func() { err = normalizeStoreError(err) }()
@@ -511,7 +512,7 @@ func (s *Store) EnqueueComposerWorkerOnBranch(ctx context.Context, lead, team, i
 	}
 	input.Files = engine.CloneInputFiles(input.Files)
 	input.Skills = engine.CloneInputSkills(input.Skills)
-	return s.enqueueWorker(ctx, lead, team, id, branch, input.UserText, claims, &input, nil, "", "")
+	return s.enqueueWorker(ctx, lead, team, id, branch, hub.WorkerAssignment{Scope: input.UserText, Claims: claims}, &input, "", "")
 }
 
 func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string, input hub.ComposerTurnInput) error {
@@ -563,8 +564,12 @@ func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string
 	return nil
 }
 
-func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch, scope string, claims []hub.ResourceClaim, composer *hub.ComposerTurnInput, dependsOn []string, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
+func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch string, assignment hub.WorkerAssignment, composer *hub.ComposerTurnInput, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
 	var task hub.WorkerTask
+	scope, claims, dependsOn := assignment.Scope, assignment.Claims, assignment.DependsOn
+	if err := hub.ValidateWorkerCheckpoint(assignment.Checkpoint); err != nil {
+		return task, err
+	}
 	if len(claims) == 0 {
 		claims = []hub.ResourceClaim{{Path: ".", Write: true}}
 	}
@@ -589,10 +594,20 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if w.Lifecycle == hub.WorkerArchived {
 			return errors.New("archived Worker requires explicit restore")
 		}
-		if requiredBranch != "" {
+		if requiredBranch != "" || assignment.Checkpoint != "" {
 			current, err := read[hub.Session](ctx, tx, liveSessionQuery, w.SessionID)
 			if err != nil {
 				return err
+			}
+			if assignment.Checkpoint != "" {
+				branch, e := read[hub.Branch](ctx, tx, `SELECT data FROM hub_branches WHERE session=? AND id=?`, w.SessionID, current.ActiveBranchID)
+				if e != nil {
+					return e
+				}
+				if branch.Target.EngineID != "alva" {
+					return errors.New("worker checkpoints require an Alva worker")
+				}
+				requiredBranch = current.ActiveBranchID
 			}
 			if current.ActiveBranchID != requiredBranch {
 				return errors.New("Worker draft branch changed before queue admission; draft retained")
@@ -626,7 +641,7 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if err != nil {
 			return err
 		}
-		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
+		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
 		data, err := body(task)
 		if err != nil {
 			return err
@@ -922,6 +937,12 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 			if err = validateWorkerComposerInput(ctx, tx, w.SessionID, input); err != nil {
 				return err
 			}
+		}
+		if task.Checkpoint != "" {
+			if err = hub.ValidateWorkerCheckpoint(task.Checkpoint); err != nil {
+				return err
+			}
+			input.Prompt += "\n\n[Required worker checkpoint before changes or delivery. After reading the relevant inputs, call hub_team check_in alone. Wait for guidance. This requirement grants no permissions.]\n" + task.Checkpoint
 		}
 		if wRecord.CompanionRole != "" {
 			prefix := "[Delegated Companion Profile: " + wRecord.CompanionName + "; revision " + strconv.FormatUint(wRecord.CompanionRevision, 10) + ". This role text grants no tools, files or permissions.]\n" + wRecord.CompanionRole + "\n\n"

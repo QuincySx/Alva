@@ -876,6 +876,12 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			}
 			builder.Plugin(product.TeamPlugin{Tool: teamTool})
 			trustedTools = append(trustedTools, teamTool)
+		} else if a.Service != nil && a.Service.Teams != nil {
+			if focus, err := a.Service.ActiveWorkerCheckpoint(ctx, request.OwnerID); err != nil {
+				return nil, err
+			} else if focus != "" {
+				return nil, errors.New("当前模式不支持任务要求的主控核对，未启动成员")
+			}
 		}
 		if allowTeamTools && a.features.Bot && a.Service != nil && a.Service.Companions != nil && companion.GroupID == "" {
 			companionTool := &product.CompanionManageTool{Service: a.Service, ProductID: request.OwnerID, NativeID: nativeID, Guard: guard}

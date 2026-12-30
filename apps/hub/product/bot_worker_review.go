@@ -17,6 +17,7 @@ type workerReview struct {
 	team, session, execution string
 	native                   string
 	mu                       sync.Mutex
+	checkpoint               bool
 	requireCheck             bool
 	blocked                  error
 }
@@ -31,8 +32,10 @@ func (w *workerReview) resolved(reply workerGuidance) {
 		w.blocked = errors.New("主控未答复，已停止当前任务。请核对成员的问题后再安排后续工作")
 	case reply.Decision == "escalate":
 		w.blocked = errors.New("主控需要用户确认，已停止当前任务。请查看本次指导")
+	case reply.Decision == "revise" || reply.Decision == "proceed":
+		w.requireCheck, w.checkpoint = false, false
 	default:
-		w.requireCheck = reply.Decision == "clarify" || reply.Decision == "resubmit"
+		w.requireCheck = true
 	}
 }
 
@@ -57,7 +60,7 @@ func (w *workerReview) BeforeModel(_ context.Context, rt abi.RuntimeContext, req
 			w.requireCheck = true
 		}
 	}
-	if w.requireCheck && (rt.InvocationSessionID != w.native || !req.Config.AllowsTool("hub_team")) {
+	if (w.requireCheck || w.checkpoint) && (rt.InvocationSessionID != w.native || !req.Config.AllowsTool("hub_team")) {
 		return errors.New("成员无法在当前会话答复主控")
 	}
 	return nil
@@ -82,8 +85,47 @@ func (w *workerReview) AfterModel(_ context.Context, _ abi.RuntimeContext, msg *
 			}
 		}
 	}
+	if w.checkpoint && calls == 0 {
+		return errors.New("未向主控提交本次任务要求的核对内容，任务未完成")
+	}
 	if (w.requireCheck || checks > 0) && (calls != 1 || checks != 1) {
 		return errors.New("成员应先单独答复主控，未执行本批操作")
 	}
 	return nil
+}
+
+// A mandatory checkpoint permits gathering evidence. Withhold mutations
+// before approval, then require a new proposal after the actual answer.
+// Nothing from the pre-review proposal is queued for later execution.
+func (w *workerReview) PrepareTool(_ context.Context, pc abi.ToolPreparationContext, call wire.ToolCall) (abi.ToolPreparation, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.checkpoint || canGatherEvidence(pc.ActualTool, call) {
+		return abi.ToolPreparation{}, nil
+	}
+	w.requireCheck = true
+	return abi.ToolPreparation{Result: &wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "Not executed. Submit the assigned checkpoint via hub_team check_in alone. After guidance, propose the corrected action separately."}}}}, nil
+}
+
+func canGatherEvidence(tool abi.Tool, call wire.ToolCall) bool {
+	if tool == nil {
+		return false
+	}
+	if call.Name == "hub_team" {
+		var a struct{ Action string }
+		if json.Unmarshal(call.Arguments, &a) == nil && a.Action == "check_in" {
+			return true
+		}
+	}
+	return tool.IsReadOnly(call)
+}
+
+// Recheck the resolved call, including after tool argument transforms.
+func (w *workerReview) BeforeTool(_ context.Context, e abi.ToolExecutionContext, call wire.ToolCall) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.checkpoint && !canGatherEvidence(e.ActualTool, call) {
+		return errors.New("必须先由主控核对，未执行修改")
+	}
+	return w.blocked
 }

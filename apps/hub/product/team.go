@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/integration/engine"
 )
 
 // ErrWorkerRouteChanged pauses a Worker pump when the saved connection's
@@ -587,6 +588,40 @@ func (s *HubService) validateApprovedWorkerWorkspace(ctx context.Context, lead, 
 		}
 	}
 	return "", errors.New("worker workspace must be the Lead workspace, a registered repository/worktree, or an explicitly approved workspace")
+}
+
+// EnqueueWorkerAssignment preserves the same route, billing and dependency
+// pins for an optional checkpoint. Unsupported stores never lose the review.
+func (s *HubService) EnqueueWorkerAssignment(ctx context.Context, lead, team, worker string, a hub.WorkerAssignment) (hub.WorkerTask, error) {
+	if a.Checkpoint == "" {
+		return s.EnqueueWorkerWithDepsAuthPin(ctx, lead, team, worker, a.Scope, a.Claims, a.DependsOn)
+	}
+	if s.Teams == nil {
+		return hub.WorkerTask{}, engine.ErrUnsupported
+	}
+	store, ok := s.Teams.Store.(hub.TeamCheckpointStore)
+	if !ok {
+		return hub.WorkerTask{}, engine.ErrUnsupported
+	}
+	if err := hub.ValidateWorkerCheckpoint(a.Checkpoint); err != nil {
+		return hub.WorkerTask{}, err
+	}
+	route, fp, err := s.workerCurrentAuthPin(ctx, lead, team, worker)
+	if err != nil {
+		return hub.WorkerTask{}, err
+	}
+	return store.EnqueueWorkerAssignment(ctx, lead, team, worker, a, route, fp)
+}
+
+// ActiveWorkerCheckpoint reads the current assignment once at assembly time.
+func (s *HubService) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (string, error) {
+	if s == nil || s.Teams == nil {
+		return "", nil
+	}
+	if store, ok := s.Teams.Store.(hub.TeamCheckpointStore); ok {
+		return store.ActiveWorkerCheckpoint(ctx, sessionID)
+	}
+	return "", nil
 }
 
 // EnqueueWorkerWithDepsAuthPin enqueues a dependency-aware Worker task (DAG)
