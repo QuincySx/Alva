@@ -92,6 +92,41 @@ func TestTeamChannelMailAloneWakesLeadWithoutCopyingBody(t *testing.T) {
 	}
 }
 
+func TestTeamChannelDispatchNeedsOnlyOneDigest(t *testing.T) {
+	f := newChannelFixture(t)
+	if _, err := f.s.Teams.EnqueueWorker(t.Context(), f.lead.ID, f.team, f.b.ID, "existing work", nil); err != nil {
+		t.Fatal(err)
+	}
+	// Treat an omitted queued field as zero only in the lead's own view.
+	// A peer's filtered digest is not an availability check.
+	lead := f.digest(t)
+	if lead.Team.ID != f.team || len(lead.Workers) != 2 {
+		t.Fatal(lead)
+	}
+	queues := map[string]int{}
+	for _, w := range lead.Workers {
+		if w.Name == "" || w.Lifecycle == "" {
+			t.Fatalf("missing dispatch identity: %+v", w)
+		}
+		queues[w.ID] = w.Queued
+	}
+	if len(queues) != 2 || queues[f.a.ID] != 0 || queues[f.b.ID] != 1 {
+		t.Fatal(queues)
+	}
+	peer, err := f.actor(t, f.a).tool.teamDigest(t.Context(), f.s.Teams.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range peer.Workers {
+		if w.Queued != 0 || w.QueueHead != 0 || w.QueueTail != 0 || w.Snippet != "" {
+			t.Fatal("private queue visible to peer")
+		}
+	}
+	if !strings.Contains(teamLeadInstructions, "one digest") || !strings.Contains(teamLeadInstructions, "omitted queued means zero") {
+		t.Error("missing single digest dispatch instructions")
+	}
+}
+
 func TestTeamChannelLeadSeesQueueHeadWhileTailUnchanged(t *testing.T) {
 	f := newChannelFixture(t)
 	ctx := t.Context()
