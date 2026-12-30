@@ -19,13 +19,15 @@ import (
 var ErrWorkerRouteChanged = errors.New("Worker connection endpoint, protocol, credentials, or headers changed since task was queued; review and re-enqueue")
 
 type workerPump struct {
-	cancel context.CancelFunc
-	exited chan struct{}
-	kick   chan struct{}
+	blockedOn hub.WorkerBlockReason // protected by TeamCoordinator.mu
+	cancel    context.CancelFunc
+	exited    chan struct{}
+	kick      chan struct{}
 }
 type WorkerPumpStatus struct {
-	Active bool   `json:"active"`
-	Error  string `json:"error,omitempty"`
+	BlockedOn hub.WorkerBlockReason `json:"blocked_on,omitempty"`
+	Active    bool                  `json:"active"`
+	Error     string                `json:"error,omitempty"`
 }
 type TeamCoordinator struct {
 	Store          hub.TeamStore
@@ -137,7 +139,12 @@ func boundedProblem(err error) string {
 func (t *TeamCoordinator) Status(worker string) WorkerPumpStatus {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return WorkerPumpStatus{Active: t.pumps[worker] != nil, Error: t.problems[worker]}
+	out := WorkerPumpStatus{Error: t.problems[worker]}
+	if p := t.pumps[worker]; p != nil {
+		out.Active = true
+		out.BlockedOn = p.blockedOn
+	}
+	return out
 }
 
 // Resume requires an explicit action after process restart. Queued tasks are
@@ -224,12 +231,24 @@ func (t *TeamCoordinator) Resume(ctx context.Context, lead, team, worker string)
 				}
 			}
 			_, done, err := t.runtime.StartWorkerTaskExpected(owner, lead, team, worker, expectedTaskID)
-			if errors.Is(err, hub.ErrWorkerResourcesBlocked) {
+			var blocked hub.WorkerBlockReason
+			switch {
+			case errors.Is(err, hub.ErrWorkerDependencyBlocked):
+				blocked = hub.WorkerBlockDependency
+			case errors.Is(err, hub.ErrWorkerResourcesBlocked):
+				blocked = hub.WorkerBlockResources
+			}
+			t.mu.Lock()
+			pump.blockedOn = blocked
+			t.mu.Unlock()
+			if blocked != "" {
 				timer := time.NewTimer(250 * time.Millisecond)
 				select {
 				case <-owner.Done():
 					timer.Stop()
 					return
+				case <-pump.kick:
+					timer.Stop()
 				case <-timer.C:
 				}
 				continue

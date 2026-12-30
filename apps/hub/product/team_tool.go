@@ -79,9 +79,9 @@ func (t *TeamTool) configuredTargets() []hub.Target {
 func (*TeamTool) Name() string { return "hub_team" }
 func (t *TeamTool) Description() string {
 	if t.workerTeam != "" {
-		return "Your team inbox. messages reads direct and broadcast mail, page with after=next, offset=next_offset. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic."
+		return "Your team inbox. messages returns direct and broadcast mail. Use body for content, after=next and offset=next_offset for paging. send_message(to_worker_id,body) to lead, a peer ID or explicit all. digest lists peers and latest_seq for wait(after_seq,timeout_ms<=20000). Team and sender are automatic."
 	}
-	return "Hub team. digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0) reads inbox, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Mutations require approval. Enqueue alone never starts work."
+	return "Hub team. digest gives team.id, self, workers[].id, message_seq and latest_seq. wait(after_seq=latest_seq,timeout_ms<=20000) watches visible changes. messages(team_id,after=0) reads inbox, continue with after=next,offset=next_offset. send_message(team_id,to_worker_id,body) to a worker ID, lead or explicit all. Sender is automatic. Lead only: routes gives target_index for add. Use team_id and worker_id for tasks, enqueue, resume, stop and read(sequence from tasks). Enqueue defaults to exclusive workspace access. For parallel read-only or messaging tasks pass claims:[{\"path\":\".\",\"write\":false}]. Mutations require approval. Enqueue alone never starts work."
 }
 func (t *TeamTool) ParametersSchema() json.RawMessage {
 	if t.workerTeam != "" {
@@ -424,22 +424,23 @@ func (t *TeamTool) Execute(ctx context.Context, e abi.ToolExecutionContext, call
 }
 
 type teamDigestWorker struct {
-	Pending       int            `json:"pending,omitempty"`
-	ID            string         `json:"id"`
-	Name          string         `json:"name"`
-	SessionID     string         `json:"session_id,omitempty"`
-	Queued        int            `json:"queued,omitempty"`
-	QueueHead     uint64         `json:"queue_head,omitempty"`
-	QueueTail     uint64         `json:"queue_tail,omitempty"`
-	Lifecycle     string         `json:"lifecycle"`
-	WorkspaceBase string         `json:"workspace_base,omitempty"`
-	Route         string         `json:"route,omitempty"`
-	TaskSeq       uint64         `json:"task_seq,omitempty"`
-	TaskStatus    engine.Outcome `json:"task_status,omitempty"`
-	WaitState     string         `json:"wait_state,omitempty"`
-	PumpActive    bool           `json:"pump_active,omitempty"`
-	Snippet       string         `json:"snippet,omitempty"`
-	Error         string         `json:"error,omitempty"`
+	Pending       int                   `json:"pending,omitempty"`
+	ID            string                `json:"id"`
+	Name          string                `json:"name"`
+	SessionID     string                `json:"session_id,omitempty"`
+	Queued        int                   `json:"queued,omitempty"`
+	QueueHead     uint64                `json:"queue_head,omitempty"`
+	QueueTail     uint64                `json:"queue_tail,omitempty"`
+	Lifecycle     string                `json:"lifecycle"`
+	WorkspaceBase string                `json:"workspace_base,omitempty"`
+	Route         string                `json:"route,omitempty"`
+	TaskSeq       uint64                `json:"task_seq,omitempty"`
+	TaskStatus    engine.Outcome        `json:"task_status,omitempty"`
+	WaitState     string                `json:"wait_state,omitempty"`
+	BlockedOn     hub.WorkerBlockReason `json:"blocked_on,omitempty"`
+	PumpActive    bool                  `json:"pump_active,omitempty"`
+	Snippet       string                `json:"snippet,omitempty"`
+	Error         string                `json:"error,omitempty"`
 }
 
 type teamDigestPayload struct {
@@ -473,6 +474,7 @@ func (t *TeamTool) teamDigest(ctx context.Context, store hub.TeamStore) (teamDig
 				dw.Route = w.EngineID + "/" + w.ModelID
 			}
 			pump := t.Service.Teams.Status(w.ID)
+			dw.BlockedOn = pump.BlockedOn
 			dw.PumpActive, dw.Error = pump.Active, shortText(pump.Error, 160)
 			if w.TaskStatus == engine.Waiting || w.Status == engine.Waiting {
 				dw.WaitState = "waiting"

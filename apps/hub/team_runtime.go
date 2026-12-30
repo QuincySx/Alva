@@ -7,6 +7,8 @@ import (
 
 var ErrWorkerDormant = errors.New("Worker is dormant or Team has ended")
 var ErrWorkerQueueEmpty = errors.New("Worker queue is empty")
+var ErrWorkerDependencyBlocked = errors.New("Worker head is waiting for a prerequisite task")
+var ErrWorkerDependencyFailed = errors.New("Worker prerequisite is missing or did not complete successfully")
 var ErrWorkerResourcesBlocked = errors.New("Worker head is waiting for older or running resource claims")
 
 func (r *Runtime) StartWorkerTask(owner context.Context, lead, team, workerID string) (WorkerTask, <-chan error, error) {
@@ -59,7 +61,13 @@ func (r *Runtime) StartWorkerTaskExpected(owner context.Context, lead, team, wor
 		if claimed.Dormant {
 			return Claim{}, ErrWorkerDormant
 		}
-		if len(claimed.BlockedBy) > 0 {
+		switch claimed.BlockedOn {
+		case WorkerDependencyFailed:
+			return Claim{}, ErrWorkerDependencyFailed
+		case WorkerBlockDependency:
+			return Claim{}, ErrWorkerDependencyBlocked
+		}
+		if len(claimed.BlockedBy) > 0 || claimed.BlockedOn == WorkerBlockResources {
 			return Claim{}, ErrWorkerResourcesBlocked
 		}
 		if claimed.Claim == nil {

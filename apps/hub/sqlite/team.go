@@ -153,6 +153,7 @@ func (s *Store) TeamForLead(ctx context.Context, lead string) (providerResult0 h
 	})
 	return d, err
 }
+
 const workerRunnableLeaseTTL = 2 * time.Second
 
 type workerRunnableLease struct {
@@ -842,12 +843,17 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 			var depStatus string
 			depErr := tx.QueryRowContext(ctx, `SELECT status FROM hub_worker_tasks WHERE team=? AND id=?`, team, depID).Scan(&depStatus)
 			if depErr != nil {
+				if !errors.Is(depErr, sql.ErrNoRows) {
+					return depErr
+				}
+				result.BlockedOn = hub.WorkerDependencyFailed
 				result.BlockedBy = append(result.BlockedBy, "missing:"+depID)
 				continue
 			}
 			if engine.Outcome(depStatus) != engine.Succeeded {
 				switch engine.Outcome(depStatus) {
 				case engine.Failed, engine.Cancelled, engine.Interrupted:
+					result.BlockedOn = hub.WorkerDependencyFailed
 					result.BlockedBy = append(result.BlockedBy, "failed:"+depID)
 				default:
 					result.BlockedBy = append(result.BlockedBy, depID)
@@ -855,6 +861,9 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 			}
 		}
 		if len(result.BlockedBy) > 0 {
+			if result.BlockedOn == "" {
+				result.BlockedOn = hub.WorkerBlockDependency
+			}
 			s.noteWorkerBlocked(worker, task.ID, time.Now())
 			return nil
 		}
@@ -897,6 +906,7 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 			return errors.New("resource reservation budget exceeded")
 		}
 		if len(result.BlockedBy) > 0 {
+			result.BlockedOn = hub.WorkerBlockResources
 			s.noteWorkerBlocked(worker, task.ID, nowTime)
 			return nil
 		}

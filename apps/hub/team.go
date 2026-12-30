@@ -169,7 +169,19 @@ type WorkerTaskPage struct {
 	Next    uint64       `json:"next"`
 	HasMore bool         `json:"has_more"`
 }
+
+// WorkerBlockReason describes queue admission, not a model or approval wait.
+// A client can report the reason without revealing another team's task IDs.
+type WorkerBlockReason string
+
+const (
+	WorkerBlockResources   WorkerBlockReason = "resources"
+	WorkerBlockDependency  WorkerBlockReason = "dependency"
+	WorkerDependencyFailed WorkerBlockReason = "dependency_failed"
+)
+
 type WorkerClaim struct {
+	BlockedOn WorkerBlockReason
 	Task      WorkerTask
 	Claim     *Claim
 	BlockedBy []string

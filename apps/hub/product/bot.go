@@ -73,22 +73,23 @@ type BotCompanionSummary struct {
 
 // BotWorkerItem is one bounded Worker row shown in the Alva Bot control center.
 type BotWorkerItem struct {
-	ID            string              `json:"id"`
-	Name          string              `json:"name"`
-	SessionID     string              `json:"session_id"`
-	Lifecycle     hub.WorkerLifecycle `json:"lifecycle"`
-	EngineID      string              `json:"engine_id,omitempty"`
-	ModelID       string              `json:"model_id,omitempty"`
-	Route         string              `json:"route,omitempty"`
-	Workspace     string              `json:"workspace,omitempty"`
-	WorkspaceBase string              `json:"workspace_base,omitempty"`
-	TaskID        string              `json:"task_id,omitempty"`
-	TaskSeq       uint64              `json:"task_seq,omitempty"`
-	TaskStatus    engine.Outcome      `json:"task_status,omitempty"`
-	WaitState     string              `json:"wait_state,omitempty"`
-	PumpActive    bool                `json:"pump_active,omitempty"`
-	Snippet       string              `json:"snippet,omitempty"`
-	Error         string              `json:"error,omitempty"`
+	ID            string                `json:"id"`
+	Name          string                `json:"name"`
+	SessionID     string                `json:"session_id"`
+	Lifecycle     hub.WorkerLifecycle   `json:"lifecycle"`
+	EngineID      string                `json:"engine_id,omitempty"`
+	ModelID       string                `json:"model_id,omitempty"`
+	Route         string                `json:"route,omitempty"`
+	Workspace     string                `json:"workspace,omitempty"`
+	WorkspaceBase string                `json:"workspace_base,omitempty"`
+	TaskID        string                `json:"task_id,omitempty"`
+	TaskSeq       uint64                `json:"task_seq,omitempty"`
+	TaskStatus    engine.Outcome        `json:"task_status,omitempty"`
+	WaitState     string                `json:"wait_state,omitempty"`
+	BlockedOn     hub.WorkerBlockReason `json:"blocked_on,omitempty"`
+	PumpActive    bool                  `json:"pump_active,omitempty"`
+	Snippet       string                `json:"snippet,omitempty"`
+	Error         string                `json:"error,omitempty"`
 }
 
 // BotOverviewSnapshot is the single bounded control-center view for Alva Bot:
@@ -189,6 +190,7 @@ func (s *HubService) BotOverview(ctx context.Context, leadSessionID string) (Bot
 					item.WaitState = "waiting"
 				}
 				pump := s.Teams.Status(w.ID)
+				item.BlockedOn = pump.BlockedOn
 				item.PumpActive = pump.Active
 				item.Error = shortText(pump.Error, 120)
 				if item.Error == "" && w.TaskStatus == engine.Failed {
