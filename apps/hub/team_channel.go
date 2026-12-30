@@ -36,3 +36,18 @@ type TeamMember struct {
 type TeamChannelStore interface {
 	TeamChannel(ctx context.Context, sessionID string) (TeamChannel, error)
 }
+
+// TeamThreadPage is the lead's view of one participant's conversations.
+// It contains both directions plus broadcasts, never unrelated direct mail.
+type TeamThreadPage struct {
+	Team                  TeamRun
+	Member                TeamMember
+	Names                 map[string]string
+	Messages              []TeamMessage
+	MoreBefore, MoreAfter bool
+}
+
+// Omit both cursors for the tail. Otherwise pass exactly one exclusive bound.
+type TeamThreadStore interface {
+	TeamThread(ctx context.Context, lead, team, worker string, after, before uint64) (TeamThreadPage, error)
+}

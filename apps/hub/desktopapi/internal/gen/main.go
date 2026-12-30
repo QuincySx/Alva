@@ -49,19 +49,8 @@ func main() {
 					continue
 				}
 				f := m.Type.(*ast.FuncType)
-				var args, results []string
-				for i, a := range f.Params.List {
-					n := fmt.Sprintf("a%d", i)
-					args = append(args, n)
-					a.Names = []*ast.Ident{ast.NewIdent(n)}
-				}
-				if f.Results != nil {
-					for i, a := range f.Results.List {
-						n := fmt.Sprintf("r%d", i)
-						results = append(results, "&"+n)
-						a.Names = []*ast.Ident{ast.NewIdent(n)}
-					}
-				}
+				args := nameSlots(f.Params, "a", "")
+				results := nameSlots(f.Results, "r", "&")
 				var sig bytes.Buffer
 				format.Node(&sig, fs, f)
 				fmt.Fprintf(&b, "func (p %s) %s%s { p.invoke(%q,[]any{%s},[]any{%s});return }\n", recv, method, strings.TrimPrefix(sig.String(), "func"), name+"."+method, strings.Join(args, ","), strings.Join(results, ","))
@@ -76,4 +65,22 @@ func main() {
 	if err = os.WriteFile("client_gen.go", data, 0644); err != nil {
 		panic(err)
 	}
+}
+
+// One field can declare several positional values (e.g. lead, team string).
+// Give every value a distinct argument even when the source grouped names.
+func nameSlots(fields *ast.FieldList, prefix, ref string) []string {
+	var names []string
+	if fields == nil {
+		return names
+	}
+	for _, field := range fields.List {
+		field.Names = make([]*ast.Ident, max(1, len(field.Names)))
+		for i := range field.Names {
+			name := fmt.Sprintf("%s%d", prefix, len(names))
+			field.Names[i] = ast.NewIdent(name)
+			names = append(names, ref+name)
+		}
+	}
+	return names
 }

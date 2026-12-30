@@ -318,6 +318,10 @@ func (s *HubService) validateCompanionSkill(ctx context.Context, ref hub.Compani
 	return current, nil
 }
 func (s *HubService) OpenCompanion(ctx context.Context, owner, id string, approved bool) (hub.CompanionConversation, error) {
+	return s.openCompanion(ctx, owner, id, approved, nil)
+}
+
+func (s *HubService) openCompanion(ctx context.Context, owner, id string, approved bool, reviewed []hub.CompanionProfile) (hub.CompanionConversation, error) {
 	ctx, done, err := s.companionOperation(ctx)
 	if err != nil {
 		return hub.CompanionConversation{}, err
@@ -326,6 +330,9 @@ func (s *HubService) OpenCompanion(ctx context.Context, owner, id string, approv
 	p, err := s.Companions.readProfile(ctx, owner, id)
 	if err != nil {
 		return hub.CompanionConversation{}, err
+	}
+	if len(reviewed) > 0 && !companionApprovalMatches(p, reviewed) {
+		return hub.CompanionConversation{}, hub.ErrCompanionConflict
 	}
 	if err = s.validateCompanionRoute(p.Target, approved); err != nil {
 		return hub.CompanionConversation{}, err
@@ -467,7 +474,7 @@ func (s *HubService) SubmitCompanion(ctx context.Context, owner, id, prompt stri
 		return "", err
 	}
 	defer done()
-	c, err := s.OpenCompanion(ctx, owner, id, approved)
+	c, err := s.openCompanion(ctx, owner, id, approved, approvedProfiles)
 	if err != nil {
 		return "", err
 	}

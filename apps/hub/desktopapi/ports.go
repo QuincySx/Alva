@@ -447,6 +447,9 @@ type Operations interface {
 	StopShellJob(ctx context.Context, id string, branchID string, job string) error
 	StorageUsage(ctx context.Context) (product.StorageUsage, error)
 	SubmitArtifactFeedback(ctx context.Context, req product.ArtifactFeedbackSubmitRequest) (product.ArtifactFeedbackSubmitResult, error)
+	SplitChatTarget(ctx context.Context, lead, session string) (product.SplitChatTarget, error)
+	WorkerThread(ctx context.Context, lead, team, worker string, after, before uint64) (product.WorkerThread, error)
+	PostWorkerNote(ctx context.Context, lead, team, worker, body string) (hub.TeamMessage, error)
 	SubmitCompanion(ctx context.Context, owner string, id string, prompt string, approved bool, approvedProfiles ...hub.CompanionProfile) (string, error)
 	SubmitComposerFileDraft(ctx context.Context, id string, prompt string, selections []product.ComposerPreparation, legacy []product.DraftReferenceSelection, captured []product.ComposerFileSelection) (string, error)
 	SwitchTarget(ctx context.Context, id string, target hub.Target, reason string) (hub.Branch, error)

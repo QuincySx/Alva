@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -137,15 +138,78 @@ func (s *Store) TeamMessages(ctx context.Context, lead, team, toWorker string, a
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var m hub.TeamMessage
-			if err = rows.Scan(&m.Sequence, &m.ID, &m.TeamID, &m.FromWorkerID, &m.ToWorkerID, &m.Topic, &m.Body, &m.CreatedAt); err != nil {
-				return err
-			}
-			items = append(items, m)
-		}
-		return rows.Err()
+		items, err = scanTeamMessages(rows)
+		return err
 	})
 	return items, err
+}
+func scanTeamMessages(rows *sql.Rows) ([]hub.TeamMessage, error) {
+	defer rows.Close()
+	var items []hub.TeamMessage
+	for rows.Next() {
+		var m hub.TeamMessage
+		if err := rows.Scan(&m.Sequence, &m.ID, &m.TeamID, &m.FromWorkerID, &m.ToWorkerID, &m.Topic, &m.Body, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, m)
+	}
+	return items, rows.Err()
+}
+
+func (s *Store) TeamThread(ctx context.Context, lead, team, worker string, after, before uint64) (out hub.TeamThreadPage, err error) {
+	defer func() { err = normalizeStoreError(err) }()
+	if after != 0 && before != 0 {
+		return out, errors.New("use one direction for team messages")
+	}
+	const pageSize = 16
+	err = s.readTransaction(ctx, func(tx *sql.Tx) error {
+		detail, e := teamDetail(ctx, tx, lead, team)
+		if e != nil {
+			return e
+		}
+		out.Team = detail.Team
+		out.Names = make(map[string]string, len(detail.Workers))
+		for _, w := range detail.Workers {
+			out.Names[w.ID] = w.Name
+			if w.ID == worker {
+				out.Member = hub.TeamMember{ID: w.ID, SessionID: w.SessionID, Name: w.Name, Lifecycle: w.Lifecycle}
+			}
+		}
+		if out.Member.SessionID == "" {
+			return hub.ErrNotFound
+		}
+		if e = readTeamProgress(ctx, tx, &out.Member); e != nil {
+			return e
+		}
+		const selectThread = `SELECT seq,id,team,from_worker,to_worker,topic,body,created FROM hub_team_messages WHERE team=? AND (from_worker=? OR to_worker=? OR to_worker='')`
+		var rows *sql.Rows
+		switch {
+		case after != 0:
+			rows, e = tx.QueryContext(ctx, selectThread+" AND seq>? ORDER BY seq LIMIT ?", team, worker, worker, after, pageSize+1)
+		case before != 0:
+			rows, e = tx.QueryContext(ctx, selectThread+" AND seq<? ORDER BY seq DESC LIMIT ?", team, worker, worker, before, pageSize+1)
+		default:
+			rows, e = tx.QueryContext(ctx, selectThread+" ORDER BY seq DESC LIMIT ?", team, worker, worker, pageSize+1)
+		}
+		if e != nil {
+			return e
+		}
+		items, e := scanTeamMessages(rows)
+		if e != nil {
+			return e
+		}
+		if len(items) > pageSize {
+			out.MoreBefore, out.MoreAfter = after == 0, after != 0
+			items = items[:pageSize]
+		}
+		if after == 0 {
+			slices.Reverse(items)
+		}
+		out.Messages = items
+		return nil
+	})
+	if err != nil {
+		return hub.TeamThreadPage{}, err
+	}
+	return out, nil
 }

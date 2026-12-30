@@ -1392,6 +1392,18 @@ func (p remoteOperations) SubmitArtifactFeedback(a0 context.Context, a1 product.
 	p.invoke("Operations.SubmitArtifactFeedback", []any{a0, a1}, []any{&r0, &r1})
 	return
 }
+func (p remoteOperations) SplitChatTarget(a0 context.Context, a1, a2 string) (r0 product.SplitChatTarget, r1 error) {
+	p.invoke("Operations.SplitChatTarget", []any{a0, a1, a2}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) WorkerThread(a0 context.Context, a1, a2, a3 string, a4, a5 uint64) (r0 product.WorkerThread, r1 error) {
+	p.invoke("Operations.WorkerThread", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
+	return
+}
+func (p remoteOperations) PostWorkerNote(a0 context.Context, a1, a2, a3, a4 string) (r0 hub.TeamMessage, r1 error) {
+	p.invoke("Operations.PostWorkerNote", []any{a0, a1, a2, a3, a4}, []any{&r0, &r1})
+	return
+}
 func (p remoteOperations) SubmitCompanion(a0 context.Context, a1 string, a2 string, a3 string, a4 bool, a5 ...hub.CompanionProfile) (r0 string, r1 error) {
 	p.invoke("Operations.SubmitCompanion", []any{a0, a1, a2, a3, a4, a5}, []any{&r0, &r1})
 	return
