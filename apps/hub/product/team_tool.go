@@ -292,6 +292,9 @@ func (a teamArgs) validateTarget() error {
 		if strings.TrimSpace(a.TeamID) == "" || strings.TrimSpace(a.WorkerID) == "" {
 			return errors.New("team_id and worker_id are required: copy team.id and the intended workers[].id from digest or list")
 		}
+		if a.Action == "enqueue" && strings.TrimSpace(a.Scope) == "" {
+			return errors.New("enqueue requires a non-empty scope. Put the task in scope and recipient facts in inputs. Omit body.")
+		}
 		if (a.Action == "edit" || a.Action == "cancel") && strings.TrimSpace(a.TaskID) == "" {
 			return errors.New("task_id is required: select the queued task from tasks")
 		}

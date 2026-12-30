@@ -90,6 +90,8 @@ func TestBotSupervisorAssignmentBeforeConsent(t *testing.T) {
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"check","supervise":true,"review_count":1}`, ""},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship","supervisor_task_id":"task-m","checkpoint":"one"}`, ""},
 		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"ship"}`, ""},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","body":"ship"}`, "scope"},
+		{`{"action":"enqueue","worker_id":"w","team_id":"t","scope":"   "}`, "scope"},
 		{`{"action":"resume","team_id":"t"}`, "worker_id"},
 		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"task","checkpoint":"a","checkpoint":"b"}`, "duplicate JSON key"},
 		{`{"action":"enqueue","team_id":"t","worker_id":"w","scope":"task","claims":[{"path":".","write":true,"write":false}]}`, "duplicate JSON key"},
