@@ -1414,7 +1414,7 @@ func TestHostedHubAfterTempCleanupReal(t *testing.T) {
 }
 
 // TestProtocolRevisionMismatchBidirectionalAndInFlightProtection verifies that
-// old (-1) and new (-2) desktop/Hub builds never dispatch business RPCs across
+// old and current desktop/Hub builds never dispatch business RPCs across
 // mismatched wire revisions: idle owners with the matching launcher retire
 // cleanly, mismatched launchers return ErrIncompatible, and active shares/turns
 // refuse retirement until idle.
@@ -1430,21 +1430,21 @@ func TestProtocolRevisionMismatchBidirectionalAndInFlightProtection(t *testing.T
 		wantBusy    bool
 	}{
 		{
-			name:        "new desktop (-2) cleanly retires idle old Hub (-1) with same launcher",
+			name:        "current desktop cleanly retires idle old Hub (-1) with same launcher",
 			ownerBuild:  -1,
 			clientBuild: desktopapi.ProtocolRevision,
 			sameLaunch:  true,
 			wantRetired: true,
 		},
 		{
-			name:        "old desktop (-1) cleanly retires idle new Hub (-2) with same launcher",
+			name:        "old desktop (-1) cleanly retires idle current Hub with same launcher",
 			ownerBuild:  desktopapi.ProtocolRevision,
 			clientBuild: -1,
 			sameLaunch:  true,
 			wantRetired: true,
 		},
 		{
-			name:        "new desktop (-2) refuses to interrupt busy old Hub (-1) with active share",
+			name:        "current desktop refuses to interrupt busy old Hub (-1) with active share",
 			ownerBuild:  -1,
 			clientBuild: desktopapi.ProtocolRevision,
 			sameLaunch:  true,
@@ -1452,9 +1452,23 @@ func TestProtocolRevisionMismatchBidirectionalAndInFlightProtection(t *testing.T
 			wantBusy:    true,
 		},
 		{
-			name:        "old desktop (-1) refuses to interrupt busy new Hub (-2) with active share",
+			name:        "old desktop (-1) refuses to interrupt busy current Hub with active share",
 			ownerBuild:  desktopapi.ProtocolRevision,
 			clientBuild: -1,
+			sameLaunch:  true,
+			activeShare: true,
+			wantBusy:    true,
+		},
+		{
+			name:        "previous desktop cannot dispatch to a current Hub with media fields",
+			ownerBuild:  desktopapi.ProtocolRevision,
+			clientBuild: -4,
+			wantIncomp:  true,
+		},
+		{
+			name:        "current desktop refuses to interrupt an active pre-media Hub",
+			ownerBuild:  -4,
+			clientBuild: desktopapi.ProtocolRevision,
 			sameLaunch:  true,
 			activeShare: true,
 			wantBusy:    true,
