@@ -66,7 +66,7 @@ func (p *NativePage) openTeam() {
 	p.taskPage = hub.WorkerTaskPage{}
 	p.taskBack = nil
 	p.taskCursor = 0
-	p.editTaskID = ""
+	p.focusWorkerQueue(workerAddress{})
 	p.loadTeam()
 }
 func (p *NativePage) loadTeam() {
@@ -90,6 +90,12 @@ func (p *NativePage) loadTeam() {
 			if err != nil {
 				p.problem = err.Error()
 				return
+			}
+			if p.workerQueueForm.addr.team != "" && p.workerQueueForm.addr.team != d.Team.ID {
+				p.focusWorkerQueue(workerAddress{})
+				p.teamWorker = ""
+				p.taskPage = hub.WorkerTaskPage{}
+				p.taskBack, p.taskCursor = nil, 0
 			}
 			p.team = d
 			p.problem = ""
@@ -119,6 +125,8 @@ func (p *NativePage) loadWorkerTasks(worker string, after uint64) {
 				p.problem = err.Error()
 				return
 			}
+			p.problem = ""
+			p.focusWorkerQueue(workerAddress{lead, team, worker})
 			p.teamWorker = worker
 			p.taskPage = page
 			p.taskCursor = after
@@ -136,14 +144,19 @@ func (p *NativePage) teamAction(action, id string) {
 		}
 		p.endTeamReview = ""
 	}
-	name, draft, path, edit := p.workerName, p.workerDraft, p.workerPath, p.editTaskID
+	form := p.workerQueueForm
+	if action == "enqueue" && (worker == "" || p.pane != "team" || p.team.Team.LeadSessionID != lead || p.team.Team.Status != "active" || form.addr != (workerAddress{lead, team, worker}) || !form.current(p.taskPage)) {
+		p.problem = "任务或收件成员已变更，请刷新队列。"
+		return
+	}
+	name, draft, path, edit := p.workerName, form.workerDraft, form.workerPath, form.editTaskID
 	if path == "" {
 		path = "."
 	}
-	claims := []hub.ResourceClaim{{Path: path, Write: !p.workerReadOnly}}
-	if edit != "" && len(p.editClaims) > 1 {
-		claims = append([]hub.ResourceClaim(nil), p.editClaims...)
-		claims[0] = hub.ResourceClaim{Path: path, Write: !p.workerReadOnly}
+	claims := []hub.ResourceClaim{{Path: path, Write: !form.workerReadOnly}}
+	if edit != "" && len(form.editClaims) > 1 {
+		claims = append([]hub.ResourceClaim(nil), form.editClaims...)
+		claims[0] = hub.ResourceClaim{Path: path, Write: !form.workerReadOnly}
 	}
 	var target hub.Target
 	if p.workerTarget >= 0 && p.workerTarget < len(p.targets) {
@@ -180,7 +193,11 @@ func (p *NativePage) teamAction(action, id string) {
 		}
 		p.dispatch(func() {
 			p.paneBusy = false
-			if p.teamLead != lead || p.pane != "team" {
+			finished := action == "enqueue" || action == "cancel" && edit == id && id != ""
+			if err == nil && finished && form.addr == p.workerQueueForm.addr && edit == p.editTaskID && form.workerTaskInput == p.workerTaskInput {
+				p.workerQueueForm.finish()
+			}
+			if p.teamLead != lead || p.team.Team.ID != team || p.teamWorker != worker || p.pane != "team" {
 				return
 			}
 			if err != nil {
@@ -191,11 +208,12 @@ func (p *NativePage) teamAction(action, id string) {
 			if action == "add" {
 				p.teamAdding, p.workerName = false, ""
 			}
-			if action == "enqueue" {
-				p.workerDraft = ""
-				p.editTaskID = ""
+			switch action {
+			case "enqueue", "cancel", "resume", "stop":
+				p.loadWorkerTasks(worker, p.taskCursor)
+			default:
+				p.loadTeam()
 			}
-			p.loadTeam()
 			p.refreshSessions()
 		})
 	}()
@@ -389,7 +407,7 @@ func (p *NativePage) buildTeamRoster(c *ui.Context) {
 	ui.List(c.Key("team-workers"), &p.workerList, len(p.team.Workers)).Label("Team members").FillWidth().Gap(0).Height(float32(40 * min(4, len(p.team.Workers)))).Shrink(0).Rows(func(row ui.ListRow) {
 		w := p.team.Workers[row.Index]
 		selected := w.ID == p.teamWorker
-		b := ui.ButtonBase(row.Context.Key(w.ID)).Label(w.Name+" · "+string(w.Lifecycle)).FillWidth().Height(40).AlignItems(ui.Center).Padding(0, theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCtrl).Disabled(p.paneBusy).OnClick(func() { p.taskBack = nil; p.editTaskID = ""; p.loadWorkerTasks(w.ID, 0) })
+		b := ui.ButtonBase(row.Context.Key(w.ID)).Label(w.Name+" · "+string(w.Lifecycle)).FillWidth().Height(40).AlignItems(ui.Center).Padding(0, theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCtrl).Disabled(p.paneBusy).OnClick(func() { p.taskBack = nil; p.loadWorkerTasks(w.ID, 0) })
 		if selected {
 			b.Background(workspacePalette(c).selection)
 		} else if b.Hovered() {
@@ -459,11 +477,17 @@ func (p *NativePage) buildWorkerQueueEditor(c *ui.Context) {
 		if p.editTaskID != "" {
 			heading, label, save = "编辑任务", "Save queued edit", "保存修改"
 		}
-		kit.Text(c, heading, kit.TextProps{Role: kit.RoleSubtitle, Strong: true})
-		workspaceControlTextArea(c, "worker-task", &p.workerDraft).Label("Worker task / queued edit (16 KiB)").Height(88).FillWidth().Disabled(p.paneBusy)
-		if p.editTaskID != "" && len(p.editClaims) > 1 {
-			kit.Text(c, fmt.Sprintf("编辑第 1 项资源，共 %d 项", len(p.editClaims)), kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneSecondary})
+		current := p.workerQueueForm.current(p.taskPage)
+		ui.Row(c.Key("task-heading")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+			kit.Text(c, heading, kit.TextProps{Role: kit.RoleSubtitle, Strong: true}).Grow(1)
+			if p.editTaskID != "" {
+				workspaceControlButton(c, "cancel-edit", "取消编辑", "ghost", p.paneBusy).Label("Cancel queued edit").OnClick(func() { p.workerQueueForm.finish() })
+			}
+		})
+		if !current {
+			kit.Text(c, "任务已变更或不在本页，无法保存。", kit.TextProps{Role: kit.RoleCaption, Tone: kit.ToneDanger})
 		}
+		workspaceControlTextArea(c, "worker-task", &p.workerDraft).Label("Worker task / queued edit (16 KiB)").Height(88).FillWidth().Disabled(p.paneBusy)
 		ui.Row(c.Key("worker-resource-row")).FillWidth().Wrap().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 			workspaceControlInput(c, "worker-path", &p.workerPath).Label("Declared workspace-relative resource (blank = whole workspace)").Placeholder("相对路径，留空为整个工作区").MinWidth(150).Grow(1).Disabled(p.paneBusy)
 			kit.RadioGroup(c, "资源声明", true, func() {
@@ -471,7 +495,20 @@ func (p *NativePage) buildWorkerQueueEditor(c *ui.Context) {
 				kit.Radio(c, &p.workerReadOnly, true, "共享读取", kit.RadioProps{Key: "read", Disabled: p.paneBusy}).Label("Reader claim").Tooltip("只读与纯消息任务可共享读取，操作仍需按权限审批")
 			}).Gap(theme.Space3)
 		})
-		workspaceControlButton(c, "worker-enqueue", save, "primary", p.paneBusy || strings.TrimSpace(p.workerDraft) == "" || len(p.workerDraft) > 16<<10).Label(label).AlignSelf(ui.End).OnClick(func() { p.teamAction("enqueue", "") })
+		for i, claim := range p.editClaims {
+			if i == 0 {
+				continue
+			}
+			mode := "共享读取"
+			if claim.Write {
+				mode = "独占写入"
+			}
+			ui.Row(c.Key(fmt.Sprintf("resource-%d", i))).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+				kit.Text(c, claim.Path, kit.TextProps{Role: kit.RoleCaption, SingleLine: true, Tone: kit.ToneSecondary, Key: "path"}).MinWidth(0).Grow(1).Tooltip(claim.Path)
+				kit.Text(c, mode, kit.TextProps{Role: kit.RoleCaption, SingleLine: true, Key: "mode"}).Shrink(0)
+			})
+		}
+		workspaceControlButton(c, "worker-enqueue", save, "primary", p.paneBusy || !current || p.team.Team.Status != "active" || strings.TrimSpace(p.workerDraft) == "" || len(p.workerDraft) > 16<<10).Label(label).AlignSelf(ui.End).OnClick(func() { p.teamAction("enqueue", "") })
 	})
 }
 
@@ -515,14 +552,8 @@ func (p *NativePage) buildWorkerQueue(c *ui.Context) {
 				}
 				if task.Status == hub.TaskQueued {
 					ui.Row(c.Key("actions")).Gap(theme.Space2).Children(func() {
-						workspaceControlButton(c, "edit-"+task.ID, "编辑", "ghost", p.paneBusy).Label("Edit queued").OnClick(func() {
-							p.editTaskID = task.ID
-							p.editClaims = append([]hub.ResourceClaim(nil), task.Claims...)
-							p.workerDraft = task.Scope
-							if len(task.Claims) > 0 {
-								p.workerPath = task.Claims[0].Path
-								p.workerReadOnly = !task.Claims[0].Write
-							}
+						workspaceControlButton(c, "edit-"+task.ID, "编辑", "ghost", p.paneBusy || p.editTaskID != "").Label("Edit queued").OnClick(func() {
+							p.workerQueueForm.editQueued(task)
 						})
 						workspaceControlButton(c, "cancel-"+task.ID, "取消排队", "ghost", p.paneBusy).Label("Cancel queued").OnClick(func() { p.teamAction("cancel", task.ID) })
 					})

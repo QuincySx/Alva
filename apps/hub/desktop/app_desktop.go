@@ -184,16 +184,14 @@ type NativePage struct {
 	team                           hub.TeamDetail
 	teamLead, teamWorker           string
 	teamAdding                     bool
-	workerName, workerDraft        string
-	workerPath, editTaskID         string
-	workerReadOnly                 bool
+	workerName                     string
+	workerQueueDrafts              map[workerAddress]workerQueueForm
 	workerTarget                   int
 	taskPage                       hub.WorkerTaskPage
 	taskCursor                     uint64
 	taskBack                       []uint64
 	teamList                       ui.ListState
 	workerList                     ui.ListState
-	editClaims                     []hub.ResourceClaim
 	worktreeList                   ui.ListState
 	turnChanges                    workspaceTurnChangesState
 	git                            workspaceGitState
@@ -201,6 +199,7 @@ type NativePage struct {
 	data                           workspaceDataState
 	shellJobList                   ui.ListState
 	location                       workspaceLocationState
+	workerQueueForm
 }
 
 type sessionViewState struct {
