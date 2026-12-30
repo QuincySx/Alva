@@ -475,7 +475,7 @@ func beginAttempt(ctx context.Context, tx *sql.Tx, session hub.Session, branch h
 	turn.ActiveAttemptID = id
 	return attempt, writeTurn(ctx, tx, *turn)
 }
-func handoff(ctx context.Context, tx *sql.Tx, session hub.Session, branch hub.Branch, prompt string, attachmentCount int) (*hub.Handoff, error) {
+func handoff(ctx context.Context, tx *sql.Tx, session hub.Session, branch hub.Branch, prompt string, attachmentCount int, origin string) (*hub.Handoff, error) {
 	visible, visibleArgs, err := versionPredicate(ctx, tx, session, "ht.seq", true)
 	if err != nil {
 		return nil, err
@@ -526,9 +526,12 @@ func handoff(ctx context.Context, tx *sql.Tx, session hub.Session, branch hub.Br
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	team, err := teamSnapshot(ctx, tx, session.ID)
-	if err != nil {
-		return nil, err
+	var team *hub.TeamSnapshot
+	if origin != hub.TurnOriginBotReview {
+		team, err = teamSnapshot(ctx, tx, session.ID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	if len(entries) == 0 && team == nil {
 		return nil, nil
@@ -601,7 +604,10 @@ func beginComposerTurnAs(ctx context.Context, tx *sql.Tx, id string, input hub.C
 	if err := engine.ValidateInputSkills(input.Skills); err != nil {
 		return hub.Claim{}, err
 	}
-	if input.Origin != "" && input.Origin != hub.TurnOriginContinue {
+	if input.Origin == hub.TurnOriginBotReview && (input.UserText != "" || input.QueueID != "" || input.Line != nil || len(input.Files) > 0 || len(input.Skills) > 0 || route != nil) {
+		return hub.Claim{}, errors.New("a Bot review cannot include user input, queued work or an alternate route")
+	}
+	if input.Origin != "" && input.Origin != hub.TurnOriginContinue && input.Origin != hub.TurnOriginBotReview {
 		return hub.Claim{}, errors.New("unknown Turn origin")
 	}
 	if len(input.UserText) > 64<<10 || !utf8.ValidString(input.UserText) {
@@ -653,7 +659,7 @@ func beginComposerTurnAs(ctx context.Context, tx *sql.Tx, id string, input hub.C
 		if route != nil {
 			branch.Target = *route
 		}
-		h, err := handoff(ctx, tx, session, branch, prompt, len(input.Files)+len(input.Skills))
+		h, err := handoff(ctx, tx, session, branch, prompt, len(input.Files)+len(input.Skills), input.Origin)
 		if err != nil {
 			return err
 		}
@@ -840,7 +846,7 @@ func (s *Store) BeginFallback(ctx context.Context, previous string, target hub.T
 		if err != nil {
 			return err
 		}
-		h, err := handoff(ctx, tx, detail.Session, branch, turn.Prompt, len(turn.InputFiles)+len(turn.InputSkills))
+		h, err := handoff(ctx, tx, detail.Session, branch, turn.Prompt, len(turn.InputFiles)+len(turn.InputSkills), turn.Origin)
 		if err != nil {
 			return err
 		}

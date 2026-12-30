@@ -497,7 +497,14 @@ func (s *HubService) SubmitCompanion(ctx context.Context, owner, id, prompt stri
 	if err = ctx.Err(); err != nil {
 		return "", err
 	}
+	if isSplitReview(ctx) {
+		turn, _, err := s.Runtime.StartComposerOnBranch(context.Background(), c.SessionID, detail.Session.ActiveBranchID, hub.ComposerTurnInput{Origin: hub.TurnOriginBotReview, Prompt: prompt})
+		return turn, err
+	}
 	turn, _, err := s.Runtime.StartOnBranch(context.Background(), c.SessionID, detail.Session.ActiveBranchID, prompt)
+	if err == nil && s.Delegation != nil && !isAutoWakeContext(ctx) {
+		s.Delegation.ResetUserTurnBudget(c.SessionID)
+	}
 	return turn, err
 }
 

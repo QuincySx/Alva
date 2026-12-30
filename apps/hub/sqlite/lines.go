@@ -929,7 +929,7 @@ func (s *Store) DegradeFork(ctx context.Context, attemptID string) (handoffValue
 			if e != nil {
 				return e
 			}
-			if handoffValue, e = handoff(ctx, tx, session, branch, turn.Prompt, len(turn.InputFiles)+len(turn.InputSkills)); e != nil {
+			if handoffValue, e = handoff(ctx, tx, session, branch, turn.Prompt, len(turn.InputFiles)+len(turn.InputSkills), turn.Origin); e != nil {
 				return e
 			}
 		}

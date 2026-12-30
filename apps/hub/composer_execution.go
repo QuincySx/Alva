@@ -8,9 +8,12 @@ import (
 // TurnOriginContinue marks a Turn started by the product's Continue action.
 const TurnOriginContinue = "continue"
 
+// TurnOriginBotReview marks an opt-in, live Worker checkpoint. It carries
+// the relevant review identity, so another copy of the roster is redundant.
+const TurnOriginBotReview = "bot_review"
+
 type ComposerTurnInput struct {
-	// Origin is TurnOriginContinue or empty. A continue Turn carries no user
-	// text: the message stream shows a status block instead of a user message.
+	// Product-initiated turns carry an explicit origin and no user text.
 	Origin   string
 	Prompt   string
 	UserText string

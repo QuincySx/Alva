@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -26,6 +27,12 @@ const (
 )
 
 type autoWakeContextKey struct{}
+type splitReviewContextKey struct{}
+
+func isSplitReview(ctx context.Context) bool {
+	ok, _ := ctx.Value(splitReviewContextKey{}).(bool)
+	return ok
+}
 
 func withAutoWakeContext(ctx context.Context) context.Context {
 	return context.WithValue(ctx, autoWakeContextKey{}, true)
@@ -123,6 +130,8 @@ type leadWakeEntry struct {
 	policy     AutoWakePolicy
 	wakesUsed  int
 	pending    bool
+	checkOnly  bool
+	revision   uint64
 	suppressed bool
 	stopGen    uint64
 	scheduled  bool
@@ -258,7 +267,9 @@ func (d *DelegationSupervisor) NotifyWorkerUpdate(leadSessionID, workerID, reaso
 		d.mu.Unlock()
 		return
 	}
+	entry.checkOnly = (!entry.pending || entry.checkOnly) && strings.HasPrefix(reason, "check_in:")
 	entry.pending = true
+	entry.revision++
 	if reason != "" {
 		entry.lastReason = reason
 	} else if workerID != "" {
@@ -378,6 +389,7 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		d.mu.Unlock()
 		return
 	}
+	only, rev := entry.checkOnly, entry.revision
 	d.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(d.baseCtx, 15*time.Second)
@@ -406,8 +418,18 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		return
 	}
 
-	prompt, err := d.buildAutoWakePrompt(ctx, leadSessionID)
-	if err != nil || prompt == "" {
+	prompt, review, err := d.wakePrompt(ctx, leadSessionID, only)
+	if err != nil {
+		return
+	}
+	if prompt == "" {
+		// A lead may have answered a check itself before its scheduled wake.
+		// Drop only the event we observed, never a newer worker update.
+		d.mu.Lock()
+		if e := d.leads[leadSessionID]; e != nil && e.revision == rev {
+			e.pending = false
+		}
+		d.mu.Unlock()
 		return
 	}
 
@@ -423,11 +445,14 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string) {
 		return
 	}
 	entry.wakesUsed++
-	entry.pending = false
+	entry.pending = entry.revision != rev
 	claimedStopGen := entry.stopGen
 	d.mu.Unlock()
 
 	wakeCtx := withAutoWakeContext(ctx)
+	if review {
+		wakeCtx = context.WithValue(wakeCtx, splitReviewContextKey{}, true)
+	}
 	admitErr := d.admitLeadWakeTurn(wakeCtx, leadSessionID, claimedStopGen, prompt)
 	if admitErr == nil {
 		return
@@ -488,6 +513,10 @@ func (d *DelegationSupervisor) admitLeadWakeTurn(ctx context.Context, leadSessio
 	if stopped {
 		return context.Canceled
 	}
+	if isSplitReview(ctx) {
+		_, err := d.service.admitTurn(ctx, context.Background(), leadSessionID, prompt, nil, nil, nil, "", hub.TurnOriginBotReview)
+		return err
+	}
 	_, err := d.service.Turns.Send(ctx, leadSessionID, prompt, nil)
 	return err
 }
@@ -513,16 +542,34 @@ type autoWakeDigest struct {
 }
 
 func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSessionID string) (string, error) {
+	prompt, _, err := d.wakePrompt(ctx, leadSessionID, false)
+	return prompt, err
+}
+
+func (d *DelegationSupervisor) wakePrompt(ctx context.Context, leadSessionID string, checkOnly bool) (string, bool, error) {
 	if d.service == nil || d.service.Teams == nil || d.service.Teams.Store == nil {
-		return "", nil
+		return "", false, nil
 	}
 	team, err := d.service.leadChannel(ctx, leadSessionID)
 	if err != nil {
-		return "", err
+		return "", false, err
+	}
+	if team.Team.Status == "active" {
+		page, err := d.service.Teams.split.review(ctx, reviewTeam{leadSessionID, team.Team.ID}, 0)
+		if err != nil {
+			return "", false, err
+		}
+		if len(page.Checks) > 0 {
+			prompt, e := reviewWakePrompt(page)
+			return prompt, true, e
+		}
+	}
+	if checkOnly {
+		return "", false, nil
 	}
 	pendingList, err := d.service.channelPendingInteractions(ctx, team)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	pendingByWorker := make(map[string]WorkerPendingInteraction, len(pendingList))
 	for _, p := range pendingList {
@@ -568,10 +615,10 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 	for stage := 0; ; stage++ {
 		encoded, err := json.Marshal(digest)
 		if err != nil {
-			return "", err
+			return "", false, err
 		}
 		if len(header)+len(encoded) <= maxAutoWakePromptBytes {
-			return header + string(encoded), nil
+			return header + string(encoded), false, nil
 		}
 		for i := range digest.Workers {
 			w := &digest.Workers[i]
@@ -586,7 +633,7 @@ func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSess
 			case 3:
 				w.TaskID = ""
 			default:
-				return "", errors.New("team wake exceeds the metadata budget")
+				return "", false, errors.New("team wake exceeds the metadata budget")
 			}
 		}
 	}

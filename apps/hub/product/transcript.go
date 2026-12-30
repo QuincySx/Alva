@@ -513,6 +513,12 @@ func (p *projection) apply(entry hub.HistoryEntry) string {
 	if entry.AttemptID != "" && entry.Event.SessionID != "" && p.observeOrigin(entry.AttemptID, entry.SessionID, entry.Event.SessionID) {
 		changed = entry.AttemptID
 	}
+	if entry.Origin == hub.TurnOriginBotReview && entry.Input == "" {
+		p.beginAttempt(entry)
+		b := p.upsert(entry.TurnID+"/bot-review", entry, BlockKindStatus, BlockStatusCompleted)
+		b.Name, b.Text, b.final = "bot_review", "成员请求指导", true
+		return changed
+	}
 	if entry.Origin == hub.TurnOriginContinue && entry.Input == "" {
 		// The fixed continue instruction is not a user message: the stream
 		// shows a status block at the point the reply resumed.

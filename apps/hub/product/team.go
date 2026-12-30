@@ -30,6 +30,7 @@ type WorkerPumpStatus struct {
 	Error     string                `json:"error,omitempty"`
 }
 type TeamCoordinator struct {
+	split          botSplitChat
 	Store          hub.TeamStore
 	runtime        *hub.Runtime
 	verifyTaskAuth func(ctx context.Context, lead, team, worker string) (string, error)
@@ -393,6 +394,7 @@ func (t *TeamCoordinator) Close(ctx context.Context) error {
 		pumps = append(pumps, p)
 	}
 	t.mu.Unlock()
+	t.split.close()
 	for _, p := range pumps {
 		select {
 		case <-p.exited:
