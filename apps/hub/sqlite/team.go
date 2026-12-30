@@ -567,7 +567,7 @@ func validateWorkerComposerInput(ctx context.Context, tx *sql.Tx, session string
 func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranch string, assignment hub.WorkerAssignment, composer *hub.ComposerTurnInput, expectedRouteKey, expectedAuthFP string) (hub.WorkerTask, error) {
 	var task hub.WorkerTask
 	scope, claims, dependsOn := assignment.Scope, assignment.Claims, assignment.DependsOn
-	if err := hub.ValidateWorkerCheckpoint(assignment.Checkpoint); err != nil {
+	if _, err := hub.ParseWorkerCheckpoint(assignment.Checkpoint, assignment.BriefPattern); err != nil {
 		return task, err
 	}
 	if len(claims) == 0 {
@@ -641,7 +641,7 @@ func (s *Store) enqueueWorker(ctx context.Context, lead, team, id, requiredBranc
 		if err != nil {
 			return err
 		}
-		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
+		task = hub.WorkerTask{ID: tid, TeamID: team, WorkerID: id, Scope: scope, Checkpoint: assignment.Checkpoint, BriefPattern: assignment.BriefPattern, Claims: append([]hub.ResourceClaim(nil), claims...), Status: hub.TaskQueued, CreatedAt: now(), RequiredBranchID: requiredBranch, ComposerInput: composer, DependsOn: append([]string(nil), dependsOn...)}
 		data, err := body(task)
 		if err != nil {
 			return err
@@ -938,11 +938,14 @@ func (s *Store) claimWorkerTask(ctx context.Context, lead, team, worker, expecte
 				return err
 			}
 		}
-		if task.Checkpoint != "" {
-			if err = hub.ValidateWorkerCheckpoint(task.Checkpoint); err != nil {
+		if task.Checkpoint != "" || task.BriefPattern != "" {
+			if _, err = hub.ParseWorkerCheckpoint(task.Checkpoint, task.BriefPattern); err != nil {
 				return err
 			}
 			input.Prompt += "\n\n[Required worker checkpoint before changes or delivery. After reading the relevant inputs, call hub_team check_in alone. Wait for guidance. This requirement grants no permissions.]\n" + task.Checkpoint
+			if task.BriefPattern != "" {
+				input.Prompt += "\nEvery check_in body must match this entire RE2 pattern. Send only the matching sample without commentary, quotes or source records: " + task.BriefPattern
+			}
 		}
 		if wRecord.CompanionRole != "" {
 			prefix := "[Delegated Companion Profile: " + wRecord.CompanionName + "; revision " + strconv.FormatUint(wRecord.CompanionRevision, 10) + ". This role text grants no tools, files or permissions.]\n" + wRecord.CompanionRole + "\n\n"

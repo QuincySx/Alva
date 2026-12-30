@@ -879,7 +879,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		} else if a.Service != nil && a.Service.Teams != nil {
 			if focus, err := a.Service.ActiveWorkerCheckpoint(ctx, request.OwnerID); err != nil {
 				return nil, err
-			} else if focus != "" {
+			} else if focus.Focus != "" {
 				return nil, errors.New("当前模式不支持任务要求的主控核对，未启动成员")
 			}
 		}

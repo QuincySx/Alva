@@ -593,7 +593,7 @@ func (s *HubService) validateApprovedWorkerWorkspace(ctx context.Context, lead, 
 // EnqueueWorkerAssignment preserves the same route, billing and dependency
 // pins for an optional checkpoint. Unsupported stores never lose the review.
 func (s *HubService) EnqueueWorkerAssignment(ctx context.Context, lead, team, worker string, a hub.WorkerAssignment) (hub.WorkerTask, error) {
-	if a.Checkpoint == "" {
+	if a.Checkpoint == "" && a.BriefPattern == "" {
 		return s.EnqueueWorkerWithDepsAuthPin(ctx, lead, team, worker, a.Scope, a.Claims, a.DependsOn)
 	}
 	if s.Teams == nil {
@@ -603,7 +603,7 @@ func (s *HubService) EnqueueWorkerAssignment(ctx context.Context, lead, team, wo
 	if !ok {
 		return hub.WorkerTask{}, engine.ErrUnsupported
 	}
-	if err := hub.ValidateWorkerCheckpoint(a.Checkpoint); err != nil {
+	if _, err := hub.ParseWorkerCheckpoint(a.Checkpoint, a.BriefPattern); err != nil {
 		return hub.WorkerTask{}, err
 	}
 	route, fp, err := s.workerCurrentAuthPin(ctx, lead, team, worker)
@@ -614,14 +614,14 @@ func (s *HubService) EnqueueWorkerAssignment(ctx context.Context, lead, team, wo
 }
 
 // ActiveWorkerCheckpoint reads the current assignment once at assembly time.
-func (s *HubService) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (string, error) {
+func (s *HubService) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (hub.WorkerCheckpoint, error) {
 	if s == nil || s.Teams == nil {
-		return "", nil
+		return hub.WorkerCheckpoint{}, nil
 	}
 	if store, ok := s.Teams.Store.(hub.TeamCheckpointStore); ok {
 		return store.ActiveWorkerCheckpoint(ctx, sessionID)
 	}
-	return "", nil
+	return hub.WorkerCheckpoint{}, nil
 }
 
 // EnqueueWorkerWithDepsAuthPin enqueues a dependency-aware Worker task (DAG)

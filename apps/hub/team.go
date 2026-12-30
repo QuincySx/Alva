@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -84,17 +85,46 @@ type WorkerOutcome struct {
 // WorkerAssignment keeps the optional checkpoint with the task it governs.
 // It never grants additional tool, workspace or account permissions.
 type WorkerAssignment struct {
-	Scope      string
-	Claims     []ResourceClaim
-	DependsOn  []string
-	Checkpoint string
+	Scope        string
+	Claims       []ResourceClaim
+	DependsOn    []string
+	Checkpoint   string
+	BriefPattern string
 }
 
-func ValidateWorkerCheckpoint(s string) error {
-	if s != "" && (len(s) > 512 || strings.TrimSpace(s) == "" || !utf8.ValidString(s) || strings.ContainsRune(s, 0)) {
-		return errors.New("checkpoint requires 1..512 UTF-8 bytes")
+// WorkerCheckpoint is prepared for one running task, never supplied by the
+// worker sending the brief. A pattern restricts only check_in payloads.
+type WorkerCheckpoint struct {
+	Focus   string
+	pattern *regexp.Regexp
+}
+
+func (c WorkerCheckpoint) Accepts(body string) bool {
+	return c.pattern == nil || c.pattern.MatchString(body)
+}
+
+func ParseWorkerCheckpoint(focus, pattern string) (WorkerCheckpoint, error) {
+	var c WorkerCheckpoint
+	if focus != "" && (len(focus) > 512 || strings.TrimSpace(focus) == "" || !utf8.ValidString(focus) || strings.ContainsRune(focus, 0)) {
+		return c, errors.New("checkpoint requires 1..512 UTF-8 bytes")
 	}
-	return nil
+	if pattern != "" {
+		if focus == "" || len(pattern) > 256 || strings.TrimSpace(pattern) == "" || strings.ContainsAny(pattern, "\x00\r\n") {
+			return c, errors.New("brief_pattern requires checkpoint and a single line of up to 256 UTF-8 bytes")
+		}
+		// Validate the expression on its own before wrapping it. Neither
+		// alternation nor an unmatched parenthesis can bypass the anchors.
+		if _, err := regexp.Compile(pattern); err != nil {
+			return c, errors.New("invalid brief_pattern")
+		}
+		re, err := regexp.Compile(`\A(?:` + pattern + `)\z`)
+		if err != nil {
+			return c, errors.New("invalid brief_pattern")
+		}
+		c.pattern = re
+	}
+	c.Focus = focus
+	return c, nil
 }
 
 type WorkerTask struct {
@@ -104,6 +134,7 @@ type WorkerTask struct {
 	WorkerID         string             `json:"worker_id"`
 	Scope            string             `json:"scope"`
 	Checkpoint       string             `json:"checkpoint,omitempty"`
+	BriefPattern     string             `json:"brief_pattern,omitempty"`
 	Claims           []ResourceClaim    `json:"claims"`
 	Status           engine.Outcome     `json:"status"`
 	TurnID           string             `json:"turn_id"`
@@ -163,7 +194,7 @@ func ValidateTeamMessage(topic, body string) error {
 // worker may only read the requirement for its own running assignment.
 type TeamCheckpointStore interface {
 	EnqueueWorkerAssignment(ctx context.Context, lead, team, worker string, assignment WorkerAssignment, routeKey, authFingerprint string) (WorkerTask, error)
-	ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (string, error)
+	ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (WorkerCheckpoint, error)
 }
 
 // TeamDAGStore extends TeamStore with dependency-aware task enqueueing.

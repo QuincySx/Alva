@@ -41,6 +41,9 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		if ch.Self == hub.TeamLead || ch.Self == "" || !validBrief(a.Body) || a.CheckID != "" || a.Decision != "" || a.TimeoutMS != nil && *a.TimeoutMS <= 0 {
 			return zero, "", reviewProblem("only a running worker may check_in with a 1..512 byte brief and positive timeout")
 		}
+		if t.step != nil && !t.step.constraint.Accepts(a.Body) {
+			return zero, "", reviewProblem(mismatchBrief)
+		}
 		worker = ch.Self
 		ch, err = s.leadChannel(ctx, key.lead)
 		if err != nil {

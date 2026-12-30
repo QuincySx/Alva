@@ -39,7 +39,7 @@ func TestBotCheckpointStopsUnreviewedWriteBeforeApproval(t *testing.T) {
 		if strings.Contains(text, "[Split Chat:") {
 			n := leadCalls.Add(1)
 			found := ids.FindAllString(text, -1)
-			if len(found) == 0 || strings.Contains(text, "first.txt") {
+			if len(found) == 0 || strings.Contains(text, "first.txt") || strings.Contains(text, "K1360") {
 				t.Error("missing check or full worker data")
 				waitReply(w, "", "", "error")
 				return
@@ -68,18 +68,23 @@ func TestBotCheckpointStopsUnreviewedWriteBeforeApproval(t *testing.T) {
 			if !strings.Contains(text, "Not executed.") {
 				t.Error("worker did not receive a skipped result")
 			}
-			tool("hub_team", `{"action":"check_in","body":"SAMPLE-2"}`)
+			tool("hub_team", `{"action":"check_in","body":"K1360 SAMPLE-2"}`)
 		case 3:
+			if !strings.Contains(text, "Brief not sent.") {
+				t.Error("invalid sample not rejected")
+			}
+			tool("hub_team", `{"action":"check_in","body":"SAMPLE-2"}`)
+		case 4:
 			if !strings.Contains(text, "resubmit") {
 				t.Error("missing request for another sample")
 			}
 			tool("hub_team", `{"action":"check_in","body":"CORRECTED-7"}`)
-		case 4:
+		case 5:
 			if !strings.Contains(text, "proceed") {
 				t.Error("missing confirmation")
 			}
 			tool("write", `{"files":[{"path":"final.txt","content":"approved 7"}]}`)
-		case 5:
+		case 6:
 			waitReply(w, "", "", "saved")
 		default:
 			t.Error("unexpected worker call")
@@ -91,7 +96,7 @@ func TestBotCheckpointStopsUnreviewedWriteBeforeApproval(t *testing.T) {
 	if err := s.SetPermissionPolicy(ctx, w.SessionID, hub.PermissionAsk, false); err != nil {
 		t.Fatal(err)
 	}
-	job, err := s.EnqueueWorkerAssignment(ctx, lead, team, w.ID, hub.WorkerAssignment{Scope: "write final.txt", Checkpoint: "FIRST-SAMPLE"})
+	job, err := s.EnqueueWorkerAssignment(ctx, lead, team, w.ID, hub.WorkerAssignment{Scope: "write final.txt", Checkpoint: "FIRST-SAMPLE", BriefPattern: "SAMPLE-[0-9]|CORRECTED-[0-9]"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +120,7 @@ func TestBotCheckpointStopsUnreviewedWriteBeforeApproval(t *testing.T) {
 					approvals++
 				case "write":
 					if approvals != 4 || len(a.Effect.Resources) != 1 || filepath.Base(a.Effect.Resources[0].Resource) != "final.txt" {
-						t.Fatal("asked to execute an unreviewed action")
+						t.Fatalf("asked to execute an unreviewed action approvals=%d resources=%v", approvals, a.Effect.Resources)
 					}
 					writes++
 				default:
@@ -132,7 +137,7 @@ func TestBotCheckpointStopsUnreviewedWriteBeforeApproval(t *testing.T) {
 		t.Fatal("stale write took place", e)
 	}
 	content, e := os.ReadFile(filepath.Join(p.Workspace, "final.txt"))
-	if e != nil || string(content) != "approved 7" || writes != 1 || approvals != 4 || workerCalls.Load() != 5 || leadCalls.Load() != 2 {
+	if e != nil || string(content) != "approved 7" || writes != 1 || approvals != 4 || workerCalls.Load() != 6 || leadCalls.Load() != 2 {
 		t.Fatalf("writes=%d approvals=%d worker=%d lead=%d data=%q err=%v", writes, approvals, workerCalls.Load(), leadCalls.Load(), content, e)
 	}
 	page, err := s.Teams.WorkerTasks(ctx, lead, team, w.ID, 0, 2)

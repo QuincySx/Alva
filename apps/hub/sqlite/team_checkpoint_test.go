@@ -1,10 +1,11 @@
 package sqlite
 
 import (
-	"github.com/QuincySx/Alva/apps/hub"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/QuincySx/Alva/apps/hub"
 )
 
 func TestWorkerCheckpointPersistsUntilThisTaskEnds(t *testing.T) {
@@ -21,7 +22,7 @@ func TestWorkerCheckpointPersistsUntilThisTaskEnds(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	a := hub.WorkerAssignment{Scope: "make labels", Checkpoint: "check one anonymous label"}
+	a := hub.WorkerAssignment{Scope: "make labels", Checkpoint: "check one anonymous label", BriefPattern: "[A-Z]{2}[0-9]"}
 	if _, e = s.EnqueueWorkerAssignment(ctx, l.ID, team, sibling.ID, a, "", ""); e == nil {
 		t.Fatal("unsupported engine admitted")
 	}
@@ -40,13 +41,13 @@ func TestWorkerCheckpointPersistsUntilThisTaskEnds(t *testing.T) {
 	assert := func(sid, want string) {
 		t.Helper()
 		focus, err := s.ActiveWorkerCheckpoint(ctx, sid)
-		if err != nil || focus != want {
+		if err != nil || focus.Focus != want || !focus.Accepts("BN3") || focus.Accepts("K1360 BN3") != (want == "") {
 			t.Fatal(focus, want, err)
 		}
 	}
 	assert(w.SessionID, "")
 	c, e := s.ClaimWorkerTask(ctx, l.ID, team, w.ID)
-	if e != nil || c.Claim == nil || c.Task.ID != job.ID || !strings.Contains(c.Claim.Turn.Prompt, a.Checkpoint) {
+	if e != nil || c.Claim == nil || c.Task.ID != job.ID || !strings.Contains(c.Claim.Turn.Prompt, a.Checkpoint) || !strings.Contains(c.Claim.Turn.Prompt, a.BriefPattern) {
 		t.Fatal(c, e)
 	}
 	assert(w.SessionID, a.Checkpoint)

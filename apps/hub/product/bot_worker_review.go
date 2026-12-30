@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync"
 
+	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
@@ -18,8 +19,10 @@ type workerReview struct {
 	native                   string
 	mu                       sync.Mutex
 	checkpoint               bool
+	constraint               hub.WorkerCheckpoint
 	requireCheck             bool
 	blocked                  error
+	invalidSamples           int
 }
 
 func (*workerReview) Name() string { return "hub-worker-review" }
@@ -27,6 +30,7 @@ func (*workerReview) Name() string { return "hub-worker-review" }
 func (w *workerReview) resolved(reply workerGuidance) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.invalidSamples = 0
 	switch {
 	case reply.Status != "answered":
 		w.blocked = errors.New("主控未答复，已停止当前任务。请核对成员的问题后再安排后续工作")
@@ -94,17 +98,37 @@ func (w *workerReview) AfterModel(_ context.Context, _ abi.RuntimeContext, msg *
 	return nil
 }
 
+const mismatchBrief = "Brief not sent. Return only the sample matching the assigned brief_pattern in check_in body. Omit commentary and raw data."
+
+func (w *workerReview) invalidBrief(call wire.ToolCall) bool {
+	if call.Name != "hub_team" || w.constraint.Focus == "" {
+		return false
+	}
+	var a struct{ Action, Body string }
+	return json.Unmarshal(call.Arguments, &a) == nil && a.Action == "check_in" && !w.constraint.Accepts(a.Body)
+}
+
 // A mandatory checkpoint permits gathering evidence. Withhold mutations
 // before approval, then require a new proposal after the actual answer.
 // Nothing from the pre-review proposal is queued for later execution.
 func (w *workerReview) PrepareTool(_ context.Context, pc abi.ToolPreparationContext, call wire.ToolCall) (abi.ToolPreparation, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if !w.checkpoint || canGatherEvidence(pc.ActualTool, call) {
+	var reason string
+	switch {
+	case w.invalidBrief(call):
+		w.invalidSamples++
+		if w.invalidSamples >= 3 {
+			w.blocked = errors.New("连续三次简报格式不符，已停止任务。请核对样张要求")
+		}
+		reason = mismatchBrief
+	case w.checkpoint && !canGatherEvidence(pc.ActualTool, call):
+		reason = "Not executed. Submit the assigned checkpoint via hub_team check_in alone. After guidance, propose the corrected action separately."
+	default:
 		return abi.ToolPreparation{}, nil
 	}
 	w.requireCheck = true
-	return abi.ToolPreparation{Result: &wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: "Not executed. Submit the assigned checkpoint via hub_team check_in alone. After guidance, propose the corrected action separately."}}}}, nil
+	return abi.ToolPreparation{Result: &wire.ToolResult{CallID: call.ID, IsError: true, Content: []wire.ContentBlock{{Kind: wire.ContentText, Text: reason}}}}, nil
 }
 
 func canGatherEvidence(tool abi.Tool, call wire.ToolCall) bool {
@@ -124,6 +148,9 @@ func canGatherEvidence(tool abi.Tool, call wire.ToolCall) bool {
 func (w *workerReview) BeforeTool(_ context.Context, e abi.ToolExecutionContext, call wire.ToolCall) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.invalidBrief(call) {
+		return errors.New(mismatchBrief)
+	}
 	if w.checkpoint && !canGatherEvidence(e.ActualTool, call) {
 		return errors.New("必须先由主控核对，未执行修改")
 	}

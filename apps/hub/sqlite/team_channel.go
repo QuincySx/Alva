@@ -17,18 +17,18 @@ func (s *Store) WorkerTeamID(ctx context.Context, sessionID string) (string, err
 	return team, normalizeStoreError(err)
 }
 
-func (s *Store) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (string, error) {
-	var checkpoint string
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(json_extract(t.data,'$.checkpoint'),'')
+func (s *Store) ActiveWorkerCheckpoint(ctx context.Context, sessionID string) (hub.WorkerCheckpoint, error) {
+	var checkpoint, pattern string
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(json_extract(t.data,'$.checkpoint'),''), coalesce(json_extract(t.data,'$.brief_pattern'),'')
 		FROM hub_workers w JOIN hub_worker_tasks t ON t.worker=w.id AND t.team=w.team
-		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&checkpoint)
+		WHERE w.session=? AND t.status=? LIMIT 1`, sessionID, hub.Running).Scan(&checkpoint, &pattern)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
+		return hub.WorkerCheckpoint{}, nil
 	}
 	if err != nil {
-		return "", normalizeStoreError(err)
+		return hub.WorkerCheckpoint{}, normalizeStoreError(err)
 	}
-	return checkpoint, hub.ValidateWorkerCheckpoint(checkpoint)
+	return hub.ParseWorkerCheckpoint(checkpoint, pattern)
 }
 
 // TeamChannel reads one consistent, capped view. A member cannot supply a
