@@ -1,12 +1,15 @@
 package bootstrap
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/extension/interaction"
@@ -15,14 +18,16 @@ import (
 // Two unrelated decisions park at the same time as a third member finishes.
 // After each reopen the original answers and every other sibling must survive.
 func TestCompanionParallelWaitsReopenInSlotOrder(t *testing.T) {
-	t.Run("continue", func(t *testing.T) { parallelWaits(t, false) })
-	t.Run("abandon", func(t *testing.T) { parallelWaits(t, true) })
+	t.Run("continue", func(t *testing.T) { parallelWaits(t, false, false) })
+	t.Run("abandon", func(t *testing.T) { parallelWaits(t, true, false) })
+	t.Run("stop", func(t *testing.T) { parallelWaits(t, true, true) })
 }
 
-func parallelWaits(t *testing.T, abandon bool) {
+func parallelWaits(t *testing.T, abandon, stop bool) {
 	ctx := t.Context()
 	names := []string{"askOne", "askTwo", "finished", "judge"}
 	var calls [4]atomic.Int32
+	stopped := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var raw json.RawMessage
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&raw); err != nil {
@@ -40,6 +45,15 @@ func parallelWaits(t *testing.T, abandon bool) {
 			}
 			if i < 2 && n == 1 {
 				waitReply(w, "ask_human", `{"header":"Review","question":"Approve `+name+`?"}`, "")
+				return
+			}
+			if stop && i == 2 && n == 1 {
+				select {
+				case <-r.Context().Done():
+				case <-time.After(30 * time.Second):
+					t.Error("worker request not cancelled")
+				}
+				close(stopped)
 				return
 			}
 			if i == 3 {
@@ -101,11 +115,60 @@ func parallelWaits(t *testing.T, abandon bool) {
 			t.Fatal(err)
 		}
 	}
-	r, err := app.Service.RunCompanionGroup(ctx, owner, g.ID, g.Revision, "核对批次标准再投票", nil, true)
-	if err != nil || r.Status != "waiting" || len(r.Parallel) != 2 || len(r.KnowledgeDeliveries) != 3 {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var r hub.CompanionRound
+	if stop {
+		done := make(chan struct{})
+		var ended hub.CompanionRound
+		var runErr error
+		go func() {
+			defer close(done)
+			ended, runErr = app.Service.RunCompanionGroup(runCtx, owner, g.ID, g.Revision, "核对批次标准再投票", nil, true)
+		}()
+		deadline := time.Now().Add(20 * time.Second)
+		for {
+			if time.Now().After(deadline) {
+				cancel()
+				<-done
+				t.Fatal("no simultaneous checkpoints", runErr)
+			}
+			rounds, e := app.Service.Companions.Rounds(ctx, owner, g.ID, g.ScopeRevision, 1)
+			if e == nil && calls[2].Load() == 1 && len(rounds) == 1 && len(rounds[0].Parallel) == 3 {
+				r = rounds[0]
+				if !app.Runtime.SessionActive(r.Members[0].SessionID) && !app.Runtime.SessionActive(r.Members[1].SessionID) {
+					break
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		err = app.Service.StopCompanionGroup(ctx, owner, g.ID, r.ID, r.Revision, r.OperationID)
+		if err != nil {
+			cancel()
+		}
+		<-done
+		select {
+		case <-stopped:
+		case <-time.After(5 * time.Second):
+			t.Fatal("missing cancellation", err)
+		}
+		if err != nil || !errors.Is(runErr, context.Canceled) || app.Runtime.SessionActive(r.Members[2].SessionID) {
+			t.Fatal("did not join execution", err, runErr)
+		}
+		r = ended
+		if r.Status != "interrupted" || len(r.Parallel) != 3 || r.EndedAt != 0 {
+			t.Fatalf("stop buried two live checkpoints: status=%s receipts=%d", r.Status, len(r.Parallel))
+		}
+	} else {
+		r, err = app.Service.RunCompanionGroup(runCtx, owner, g.ID, g.Revision, "核对批次标准再投票", nil, true)
+	}
+	if err != nil || !stop && (r.Status != "waiting" || len(r.Parallel) != 2) || len(r.KnowledgeDeliveries) != 3 {
 		t.Fatalf("first wait %s at %d pending=%d deliveries=%d err=%v", r.Status, r.NextMember, len(r.Parallel), len(r.KnowledgeDeliveries), err)
 	}
 	turns := []string{r.ActiveTurnID, r.Parallel[0].TurnID, r.Parallel[1].TurnID}
+	if stop {
+		turns = []string{r.Parallel[0].TurnID, r.Parallel[1].TurnID, r.Parallel[2].TurnID}
+	}
 	if abandon {
 		open()
 		for i := range 2 {

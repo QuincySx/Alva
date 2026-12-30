@@ -110,10 +110,48 @@ func (s *HubService) commitCompanionTerminal(ctx context.Context, r hub.Companio
 	}
 	return out, nil
 }
+func companionPendingSlots(r hub.CompanionRound) []int {
+	// An earlier slot can be abandoned while another independently parked
+	// sibling is still awaiting a decision. Do not orphan that checkpoint.
+	pending := make([]int, 0, len(r.Parallel)+1)
+	if r.NextMember < len(r.Members) && r.Stage != "ready" {
+		pending = append(pending, r.NextMember)
+	}
+	for _, a := range r.Parallel {
+		pending = append(pending, a.Slot)
+	}
+	return pending
+}
+
+func (s *HubService) checkCompanionCheckpoints(ctx context.Context, r hub.CompanionRound) error {
+	for _, slot := range companionPendingSlots(r) {
+		c := r.Members[slot]
+		view, err := s.Waits(ctx, c.SessionID)
+		if err != nil {
+			return err
+		}
+		if view.Snapshot.State.Status != durable.Idle || view.Status == engine.Waiting {
+			return fmt.Errorf("review and abandon the original member checkpoint for %s in Waiting tasks before terminating this group round", c.Profile.Name)
+		}
+	}
+	return nil
+}
+
 func (s *HubService) finishCompanionRound(ctx context.Context, r hub.CompanionRound, status string, cause error) (hub.CompanionRound, error) {
 	problem := ""
 	if cause != nil {
 		problem = boundedProblem(cause)
+	}
+	// Stop joins active executions, but a sibling may already be parked.
+	// Keep the round discoverable until its original checkpoints are resolved
+	// or explicitly abandoned. A failed read cannot certify a clean stop.
+	if status == "cancelled" {
+		cleanup := context.WithoutCancel(ctx)
+		if err := s.checkCompanionCheckpoints(cleanup, r); err != nil {
+			r.Status, r.Error = "interrupted", boundedProblem(err)
+			saved, saveErr := s.saveCompanionProgress(cleanup, r)
+			return saved, errors.Join(cause, err, saveErr)
+		}
 	}
 	out, err := s.commitCompanionTerminal(ctx, r, status, problem)
 	if err == nil && s.BotTriggers != nil && (status == "completed" || status == "failed") && ctx.Err() == nil {
@@ -619,24 +657,8 @@ func (s *HubService) TerminateCompanionGroup(ctx context.Context, owner, id stri
 			return r, errors.New("stop and join the actual member execution before terminating the round")
 		}
 	}
-	// An earlier slot can be abandoned while another independently parked
-	// sibling is still awaiting a decision. Do not orphan that checkpoint.
-	pending := make([]int, 0, len(r.Parallel)+1)
-	if r.NextMember < len(r.Members) && r.Stage != "ready" {
-		pending = append(pending, r.NextMember)
-	}
-	for _, a := range r.Parallel {
-		pending = append(pending, a.Slot)
-	}
-	for _, slot := range pending {
-		c := r.Members[slot]
-		view, err := s.Waits(ctx, c.SessionID)
-		if err != nil {
-			return r, err
-		}
-		if view.Snapshot.State.Status != durable.Idle || view.Status == engine.Waiting {
-			return r, fmt.Errorf("review and abandon the original member checkpoint for %s in Waiting tasks before terminating this group round", c.Profile.Name)
-		}
+	if err := s.checkCompanionCheckpoints(ctx, r); err != nil {
+		return r, err
 	}
 	status := "cancelled"
 	if r.NextMember == len(r.Members) {
