@@ -166,6 +166,7 @@ func newChatDecoder(limits Limits) eventConsumer {
 		return *slot
 	}
 	finished := false
+	visibleText := false
 	usageSeen := false
 	finishReason := ""
 	responseID := ""
@@ -183,6 +184,12 @@ func newChatDecoder(limits Limits) eventConsumer {
 				return ErrPartialOutputLimit
 			}
 			return ErrEmptyOutputLimit
+		}
+		// Some Chat endpoints end after reasoning with a normal stop.
+		// There is no answer to publish, and stop is not a length-limit
+		// or transient failure authorizing an automatic retry.
+		if finishReason == "stop" && reasoningSlot >= 0 && !visibleText && refusalSlot < 0 && len(calls) == 0 {
+			return errors.New("model finished reasoning without a visible reply")
 		}
 		if finishReason == "tool_calls" && len(calls) == 0 {
 			return errors.New("model finished with tool_calls but supplied no tool call")
@@ -294,6 +301,7 @@ func newChatDecoder(limits Limits) eventConsumer {
 				if finished {
 					return false, errors.New("model content followed its finish reason")
 				}
+				visibleText = visibleText || strings.TrimSpace(choice.Delta.Content) != ""
 				if err := emit(wire.StreamChunk{Kind: wire.ChunkText, Text: choice.Delta.Content, ContentIndex: contentIndex(reserve(&textSlot))}); err != nil {
 					return false, err
 				}

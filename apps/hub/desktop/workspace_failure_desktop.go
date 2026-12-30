@@ -14,6 +14,8 @@ import (
 // "execution"). Never classify a provider body or hide a joined cleanup error.
 func workspaceErrorText(text string) string {
 	switch text {
+	case "model finished reasoning without a visible reply":
+		return "模型结束了推理，但没有返回可显示的答复。"
 	case "credential: model endpoint returned HTTP 401":
 		return "身份验证失败（401）。请检查或更新模型连接的密钥。"
 	case "credential: model endpoint returned HTTP 403":

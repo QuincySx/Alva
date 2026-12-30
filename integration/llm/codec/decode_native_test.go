@@ -424,3 +424,31 @@ func TestTransientChatStreamErrorsClassifySafelyWithoutLeakingMessage(t *testing
 		})
 	}
 }
+
+func TestChatStopWithoutVisibleAnswer(t *testing.T) {
+	const thought = `{"choices":[{"index":0,"delta":{"reasoning_content":"unpublished"}}]}`
+	const end = `{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`
+	for _, content := range []string{"", " ", "\n"} {
+		d, err := NewDecoder(OpenAIChat, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var finished bool
+		emit := func(c wire.StreamChunk) error { finished = finished || c.Kind == wire.ChunkFinish; return nil }
+		for _, event := range []string{thought, fmt.Sprintf(`{"choices":[{"index":0,"delta":{"content":%q}}]}`, content), end} {
+			if err = d.Push(t.Context(), decoderEvent(event), emit); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err = d.Push(t.Context(), decoderEvent("[DONE]"), emit)
+		if err == nil || errors.Is(err, ErrEmptyOutputLimit) || errors.Is(err, ErrTransientStream) || finished || d.Terminal() {
+			t.Fatal("a reasoning-only stop must not publish a successful answer or authorize a retry", err)
+		}
+	}
+	for _, payload := range []string{`{"content":"visible"}`, `{"refusal":"declined"}`} {
+		message := decodeFixture(t, OpenAIChat, thought, `{"choices":[{"index":0,"delta":`+payload+`}]}`, end, "[DONE]")
+		if len(message.Content) < 2 {
+			t.Fatal("answer or refusal lost")
+		}
+	}
+}
