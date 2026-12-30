@@ -10,6 +10,15 @@ import (
 	"github.com/QuincySx/Alva/sdk/llm/wire"
 )
 
+func (t *TeamTool) closedReview() error {
+	// A dedicated wake cannot retarget a late approval to a different
+	// worker or turn. A general lead can still inspect its other work.
+	if t.reply != nil {
+		return errStaleReview
+	}
+	return reviewProblem(errStaleReview.Error())
+}
+
 // No caller-supplied task or recipient may redirect guidance. Resolve both
 // sides again after an approval, which can outlast the Worker or its task.
 func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, string, error) {
@@ -38,7 +47,7 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 			return zero, "", err
 		}
 		if ch.Team.ID != key.team || ch.Team.Status != "active" {
-			return zero, "", reviewProblem(errStaleReview.Error())
+			return zero, "", t.closedReview()
 		}
 	} else {
 		if ch.Self != hub.TeamLead || t.ProductID != key.lead {
@@ -58,7 +67,7 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		var ok bool
 		expected, ok = s.Teams.split.owner(key, a.CheckID)
 		if !ok {
-			return zero, "", reviewProblem(errStaleReview.Error())
+			return zero, "", t.closedReview()
 		}
 		worker = expected.worker
 	}
@@ -74,7 +83,7 @@ func (t *TeamTool) reviewTarget(ctx context.Context, a teamArgs) (reviewOwner, s
 		}
 		return o, m.Name, nil
 	}
-	return zero, "", reviewProblem(errStaleReview.Error())
+	return zero, "", t.closedReview()
 }
 
 func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext, call wire.ToolCall, a teamArgs) (any, error) {
@@ -101,7 +110,7 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 		return nil, err
 	}
 	if target != before {
-		return nil, reviewProblem(errStaleReview.Error())
+		return nil, t.closedReview()
 	}
 	if a.Action == "check_in" {
 		return s.Teams.split.checkIn(ctx, target, name, a.Body, wait, func() {
@@ -112,6 +121,9 @@ func (t *TeamTool) executeReview(ctx context.Context, e abi.ToolExecutionContext
 	}
 	if err = s.Teams.split.guide(ctx, target, a.CheckID, a.Decision, strings.TrimSpace(a.Body)); err != nil {
 		return nil, err
+	}
+	if t.reply != nil {
+		t.reply.accepted(target.reviewTeam, e, a)
 	}
 	return map[string]string{"status": "answered", "check_id": a.CheckID}, nil
 }
