@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -129,10 +130,14 @@ type AutoWakeState struct {
 }
 
 type leadWakeEntry struct {
-	policy     AutoWakePolicy
-	wakesUsed  int
-	checks     uint64
-	results    uint64
+	policy    AutoWakePolicy
+	wakesUsed int
+	checks    uint64
+	results   uint64
+	// One current turn per member (at most 16). Only a full digest
+	// consumes exits. Split Chat guidance never reports other results.
+	exits      map[string]string
+	reported   map[string]string
 	revision   uint64
 	suppressed bool
 	stopGen    uint64
@@ -143,7 +148,7 @@ type leadWakeEntry struct {
 // A live question must not consume an unrelated outcome. Keep one
 // generation per kind, not an unbounded queue of worker notifications.
 func (e *leadWakeEntry) pending() bool {
-	return e.checks != 0 || e.results != 0
+	return e.checks != 0 || e.results != 0 || len(e.exits) != 0
 }
 
 func (e *leadWakeEntry) eligible() bool {
@@ -202,12 +207,12 @@ func (d *DelegationSupervisor) ConfigureAutoWake(leadSessionID string, policy Au
 		d.leads[leadSessionID] = entry
 	}
 	if policy.ChecksOnly {
-		entry.results = 0
+		entry.results, entry.exits = 0, nil
 	}
 	entry.policy = policy
 	if !policy.Enabled {
 		entry.stopGen++
-		entry.checks, entry.results = 0, 0
+		entry.checks, entry.results, entry.exits = 0, 0, nil
 	}
 }
 
@@ -249,7 +254,7 @@ func (d *DelegationSupervisor) ResetUserTurnBudget(leadSessionID string) {
 	entry.suppressed = false
 	// Discard old result summaries. A still open question remains bound to
 	// its worker and is rechecked after this user turn.
-	entry.results = 0
+	entry.results, entry.exits = 0, nil
 	entry.stopGen++
 }
 
@@ -268,11 +273,15 @@ func (d *DelegationSupervisor) NoteLeadStopped(leadSessionID string) {
 	}
 	entry.stopGen++
 	entry.suppressed = true
-	entry.checks, entry.results = 0, 0
+	entry.checks, entry.results, entry.exits = 0, 0, nil
 }
 
 // NotifyWorkerUpdate coalesces worker questions separately from status changes.
 func (d *DelegationSupervisor) NotifyWorkerUpdate(leadSessionID, workerID, reason string) {
+	d.notifyWorker(leadSessionID, workerID, reason, "")
+}
+
+func (d *DelegationSupervisor) notifyWorker(leadSessionID, workerID, reason, turnID string) {
 	if d == nil || leadSessionID == "" {
 		return
 	}
@@ -283,13 +292,18 @@ func (d *DelegationSupervisor) NotifyWorkerUpdate(leadSessionID, workerID, reaso
 	}
 	entry := d.leads[leadSessionID]
 	check := strings.HasPrefix(reason, "check_in:")
-	if !entry.eligible() || (!check && entry.policy.ChecksOnly) {
+	if !entry.eligible() || (!check && entry.policy.ChecksOnly) || (turnID != "" && entry.reported[workerID] == turnID) {
 		d.mu.Unlock()
 		return
 	}
 	entry.revision++
 	if check {
 		entry.checks = entry.revision
+	} else if turnID != "" {
+		if entry.exits == nil {
+			entry.exits = make(map[string]string)
+		}
+		entry.exits[workerID] = turnID
 	} else {
 		entry.results = entry.revision
 	}
@@ -372,7 +386,7 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 	if channels, ok := d.service.Teams.Store.(hub.TeamChannelStore); ok {
 		team, err := channels.TeamChannel(ctx, exit.SessionID)
 		if err == nil && team.Team.Status == "active" && team.Self != "" && team.Self != hub.TeamLead {
-			d.NotifyWorkerUpdate(team.Team.LeadSessionID, team.Self, "worker_exit:"+team.Self)
+			d.notifyWorker(team.Team.LeadSessionID, team.Self, "worker_exit:"+team.Self, exit.TurnID)
 		}
 		return
 	}
@@ -383,7 +397,7 @@ func (d *DelegationSupervisor) HandleSessionExit(exit hub.ExecutionExit) {
 		}
 		for _, w := range team.Workers {
 			if w.SessionID == exit.SessionID {
-				d.NotifyWorkerUpdate(lid, w.ID, "worker_exit:"+w.ID)
+				d.notifyWorker(lid, w.ID, "worker_exit:"+w.ID, exit.TurnID)
 				return
 			}
 		}
@@ -405,9 +419,11 @@ func (d *DelegationSupervisor) runCoalescedWake(leadSessionID string) {
 		rev := entry.revision
 		work := !d.closed && entry.eligible() && entry.pending()
 		checks, results, gen := entry.checks, entry.results, entry.stopGen
+		exits := make(map[string]string, len(entry.exits))
+		maps.Copy(exits, entry.exits)
 		d.mu.Unlock()
 		if work {
-			d.tryWakeLead(leadSessionID, checks, results, gen)
+			d.tryWakeLead(leadSessionID, checks, results, gen, exits)
 		}
 		d.mu.Lock()
 		// Relinquish the scheduled flag in the same critical section as
@@ -422,7 +438,7 @@ func (d *DelegationSupervisor) runCoalescedWake(leadSessionID string) {
 	}
 }
 
-func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results, generation uint64) {
+func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results, generation uint64, exits map[string]string) {
 	ctx, cancel := context.WithTimeout(d.baseCtx, 15*time.Second)
 	defer cancel()
 
@@ -449,7 +465,8 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results
 		return
 	}
 
-	prompt, review, err := d.wakePrompt(ctx, leadSessionID, results == 0)
+	reported := make(map[string]string)
+	prompt, review, err := d.wakePrompt(ctx, leadSessionID, results == 0 && len(exits) == 0, reported)
 	if err != nil {
 		return
 	}
@@ -479,8 +496,16 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results
 	if entry.checks == checks {
 		entry.checks = 0
 	}
-	if !review && entry.results == results {
-		entry.results = 0
+	if !review {
+		if entry.results == results {
+			entry.results = 0
+		}
+		for id, turn := range entry.exits {
+			if exits[id] == turn || reported[id] == turn {
+				delete(entry.exits, id)
+				exits[id] = turn
+			}
+		}
 	}
 	claimedStopGen := entry.stopGen
 	d.mu.Unlock()
@@ -490,13 +515,23 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results
 		wakeCtx = context.WithValue(wakeCtx, splitReviewContextKey{}, true)
 	}
 	admitErr := d.admitLeadWakeTurn(wakeCtx, leadSessionID, claimedStopGen, prompt)
-	if admitErr == nil {
-		return
-	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	entry = d.leads[leadSessionID]
 	if entry == nil || entry.stopGen != claimedStopGen {
+		return
+	}
+	if admitErr == nil {
+		if !review {
+			// Also consume matching exit notifications that arrived during
+			// admission. A waiting turn can resume and must remain eligible.
+			entry.reported = reported
+			for id, turn := range reported {
+				if entry.exits[id] == turn {
+					delete(entry.exits, id)
+				}
+			}
+		}
 		return
 	}
 	if entry.wakesUsed > 0 && (errors.Is(admitErr, hub.ErrSessionBusy) || errors.Is(admitErr, hub.ErrSessionNotRunning) || errors.Is(admitErr, context.Canceled)) {
@@ -506,10 +541,14 @@ func (d *DelegationSupervisor) tryWakeLead(leadSessionID string, checks, results
 		entry.checks = max(entry.checks, checks)
 		if !entry.policy.ChecksOnly {
 			entry.results = max(entry.results, results)
+			if !review {
+				maps.Copy(exits, entry.exits)
+				entry.exits = exits
+			}
 		}
 	} else if errors.Is(admitErr, hub.ErrCompanionDisabled) {
 		entry.suppressed = true
-		entry.checks, entry.results = 0, 0
+		entry.checks, entry.results, entry.exits = 0, 0, nil
 	}
 }
 
@@ -574,11 +613,11 @@ type autoWakeDigest struct {
 }
 
 func (d *DelegationSupervisor) buildAutoWakePrompt(ctx context.Context, leadSessionID string) (string, error) {
-	prompt, _, err := d.wakePrompt(ctx, leadSessionID, false)
+	prompt, _, err := d.wakePrompt(ctx, leadSessionID, false, nil)
 	return prompt, err
 }
 
-func (d *DelegationSupervisor) wakePrompt(ctx context.Context, leadSessionID string, checkOnly bool) (string, bool, error) {
+func (d *DelegationSupervisor) wakePrompt(ctx context.Context, leadSessionID string, checkOnly bool, reported map[string]string) (string, bool, error) {
 	if d.service == nil || d.service.Teams == nil || d.service.Teams.Store == nil {
 		return "", false, nil
 	}
@@ -627,6 +666,12 @@ func (d *DelegationSupervisor) wakePrompt(ctx context.Context, leadSessionID str
 			item.WorkspaceBase = filepath.Base(w.Workspace)
 		}
 		item.TaskID, item.TaskStatus = w.TaskID, w.TaskStatus
+		if reported != nil && w.TurnID != "" {
+			switch w.TaskStatus {
+			case engine.Succeeded, engine.Failed, engine.Cancelled, engine.Interrupted:
+				reported[w.ID] = w.TurnID
+			}
+		}
 		item.Waiting = w.TaskStatus == engine.Waiting
 		item.SummarySnippet = shortText(w.Summary, 120)
 		if p, ok := pendingByWorker[w.ID]; ok {

@@ -135,3 +135,25 @@ func TestBotChecksOnlyCoalescesWithoutSettlementCharges(t *testing.T) {
 	d.NotifyWorkerUpdate(lead, f.a.ID, "worker_exit:"+f.a.ID)
 	assertBotDigest(t, f, 2)
 }
+
+func TestBotSplitChatDoesNotWakeTwiceForReportedTurn(t *testing.T) {
+	f := newChannelFixture(t)
+	f.actor(t, f.a)
+	latest, err := f.s.Store.LatestTurn(t.Context(), f.a.SessionID)
+	if err != nil || latest.ID == "" {
+		t.Fatal(err, latest)
+	}
+	d := f.s.Delegation
+	d.ConfigureAutoWake(f.lead.ID, AutoWakePolicy{Enabled: true, MaxWakes: 3})
+	d.NotifyWorkerUpdate(f.lead.ID, f.b.ID, "worker_exit:"+f.b.ID)
+	assertBotDigest(t, f, 1)
+	// The roster for B's wake already included A's completed turn. A delayed
+	// callback after admission should not spend another wake or obstruct a user.
+	d.HandleSessionExit(hub.ExecutionExit{SessionID: f.a.SessionID, TurnID: latest.ID})
+	if st := d.State(f.lead.ID); st.Pending || st.WakesUsed != 1 {
+		t.Fatal("duplicate notification", st)
+	}
+	// A subsequent, independently requested digest must still be delivered.
+	d.NotifyWorkerUpdate(f.lead.ID, f.a.ID, "explicit update")
+	assertBotDigest(t, f, 2)
+}
