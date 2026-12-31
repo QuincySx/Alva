@@ -587,4 +587,39 @@ func TestCreatorNegativeSecurityAndValidationCases(t *testing.T) {
 			t.Fatalf("expected ErrInvalidPluginManifest when stage:miniapp missing, got %v", err)
 		}
 	})
+
+	// 5. Reverse nesting (srcDir nested inside existing outDir) must be rejected
+	// without deleting srcDir or sibling files inside outDir.
+	t.Run("reverse_nesting_src_inside_out_rejected_without_data_loss", func(t *testing.T) {
+		parentOut := filepath.Join(t.TempDir(), "plugin")
+		draft := filepath.Join(parentOut, "draft")
+		siblingFile := filepath.Join(parentOut, "keep.txt")
+		if err := os.MkdirAll(filepath.Join(draft, "ui"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(siblingFile, []byte("precious-sibling"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		srcSample := sampleMiniappDir(t, "software-factory")
+		for _, rel := range []string{"alva-plugin.json", filepath.Join("ui", "index.html")} {
+			raw, err := os.ReadFile(filepath.Join(srcSample, rel))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(draft, rel), raw, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		_, err := product.PackageMiniappBundle(ctx, draft, parentOut)
+		if !errors.Is(err, hub.ErrInvalidPluginManifest) {
+			t.Fatalf("expected ErrInvalidPluginManifest for srcDir inside outDir, got %v", err)
+		}
+		if got, err := os.ReadFile(siblingFile); err != nil || string(got) != "precious-sibling" {
+			t.Fatalf("sibling file must survive rejected packaging: err=%v got=%q", err, string(got))
+		}
+		if _, err := os.Stat(filepath.Join(draft, "alva-plugin.json")); err != nil {
+			t.Fatalf("srcDir draft manifest must survive rejected packaging: %v", err)
+		}
+	})
 }

@@ -14,7 +14,7 @@
     ".alva/apps/motion-studio"
   ],
   "files": {
-    "ui/index.html": "4a42c8c58c5ecd1c8c15b41bbc2c340e66aea6dbc8e4ff6fa114b6fe1f9b478f"
+    "ui/index.html": "867b1a7fa70f8f1c507b5c97c9c0db287613f85bcf1e5c6e36dbc3ce6eb8d58b"
   },
   "miniapp": {
     "entry": "ui/index.html",

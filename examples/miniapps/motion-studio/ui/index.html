@@ -637,8 +637,14 @@
 
           const meta = document.createElement("div");
           meta.className = "track-meta";
-          meta.innerHTML = `<span class="track-name"><span class="swatch" style="background:${track.color || "#5b8cff"}"></span></span>`;
-          meta.querySelector(".track-name").appendChild(document.createTextNode(track.name));
+          const trackName = document.createElement("span");
+          trackName.className = "track-name";
+          const swatch = document.createElement("span");
+          swatch.className = "swatch";
+          swatch.style.background = track.color || "#5b8cff";
+          trackName.appendChild(swatch);
+          trackName.appendChild(document.createTextNode(String(track.name || "")));
+          meta.appendChild(trackName);
           const visBtn = document.createElement("button");
           visBtn.style.padding = "2px 6px";
           visBtn.style.fontSize = "10px";

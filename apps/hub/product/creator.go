@@ -111,15 +111,16 @@ func PackageMiniappBundle(ctx context.Context, srcDir, outDir string) (hub.Plugi
 		return hub.PluginManifest{}, fmt.Errorf("%w: source path must be a non-symlink directory", hub.ErrInvalidPluginManifest)
 	}
 
-	// Prevent self-overwrite or recursive nesting between srcDir and outDir.
-	resolvedSrc := absSrc
-	if r, rErr := filepath.EvalSymlinks(absSrc); rErr == nil {
-		resolvedSrc = filepath.Clean(r)
-	}
-	if absOut == absSrc || absOut == resolvedSrc ||
-		strings.HasPrefix(absOut, absSrc+string(os.PathSeparator)) ||
-		strings.HasPrefix(absOut, resolvedSrc+string(os.PathSeparator)) {
-		return hub.PluginManifest{}, fmt.Errorf("%w: output directory must be outside source directory", hub.ErrInvalidPluginManifest)
+	// Prevent self-overwrite or recursive nesting in either direction between
+	// srcDir and outDir (both raw and symlink-resolved paths) so atomic directory
+	// replacement can never delete srcDir or sibling files inside outDir.
+	resolvedSrc := resolvePathWithAncestors(absSrc)
+	resolvedOut := resolvePathWithAncestors(absOut)
+	if pathsOverlapOrNest(absSrc, absOut) ||
+		pathsOverlapOrNest(resolvedSrc, resolvedOut) ||
+		pathsOverlapOrNest(absSrc, resolvedOut) ||
+		pathsOverlapOrNest(resolvedSrc, absOut) {
+		return hub.PluginManifest{}, fmt.Errorf("%w: source and output directories must not overlap or nest", hub.ErrInvalidPluginManifest)
 	}
 
 	if outInfo, statErr := os.Lstat(absOut); statErr == nil {
@@ -391,6 +392,48 @@ func copyAndHashRegularBetweenRoots(
 		return "", fmt.Errorf("%w: file size changed during packaging (%s)", hub.ErrInvalidPluginManifest, rel)
 	}
 	return hex.EncodeToString(hasher.Sum(nil)), nil
+}
+
+func resolvePathWithAncestors(p string) string {
+	cleaned := filepath.Clean(p)
+	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
+		return filepath.Clean(resolved)
+	}
+	cur := cleaned
+	var tail []string
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return cleaned
+		}
+		tail = append(tail, filepath.Base(cur))
+		cur = parent
+		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
+			parts := make([]string, 0, len(tail)+1)
+			parts = append(parts, resolved)
+			for i := len(tail) - 1; i >= 0; i-- {
+				parts = append(parts, tail[i])
+			}
+			return filepath.Clean(filepath.Join(parts...))
+		}
+	}
+}
+
+func pathWithinOrEqual(child, parent string) bool {
+	child = filepath.Clean(child)
+	parent = filepath.Clean(parent)
+	if child == parent {
+		return true
+	}
+	sep := string(os.PathSeparator)
+	if strings.HasSuffix(parent, sep) {
+		return strings.HasPrefix(child, parent)
+	}
+	return strings.HasPrefix(child, parent+sep)
+}
+
+func pathsOverlapOrNest(a, b string) bool {
+	return pathWithinOrEqual(a, b) || pathWithinOrEqual(b, a)
 }
 
 func replaceDirectoryAtomic(stageDir, outDir string) error {
