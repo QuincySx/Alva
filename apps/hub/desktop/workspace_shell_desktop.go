@@ -159,6 +159,7 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 		workspaceNavigationSurface(c, "session-navigation", "Session navigation").FillWidth().Children(func() {
 			ui.Column(c.Key("workspace-navigation")).Label("Navigation").Fill().Padding(theme.SpaceSidebarY, theme.SpaceSidebarX).Gap(2).Children(func() {
 				p.buildWorkspaceModeBar(c)
+				p.buildWorkspaceMiniappSidebarGroup(c)
 				active := p.activeMode()
 				switch active.UI.Sidebar {
 				case hub.ModeSidebarSimple:
@@ -410,6 +411,8 @@ func (p *NativePage) workspaceTitle() string {
 		return "选择任务"
 	case "board":
 		return "工作区板"
+	case miniappStagePane:
+		return p.miniappTitle()
 	}
 	if p.selected == "" {
 		return "新任务"
@@ -481,7 +484,7 @@ func (p *NativePage) buildWorkspaceHeader(c *ui.Context, terminalLeft, split boo
 			if workspaceRouteMeta(p.pane).ShowConvActions {
 				p.conversationActionsButton(c)
 			}
-			if reserveRight && p.pane != runtimeStatusPane {
+			if reserveRight && p.pane != runtimeStatusPane && p.pane != miniappStagePane {
 				ui.Box(c).Size(workspaceIconControlSize, workspaceIconControlSize).Shrink(0)
 			}
 			return
@@ -590,8 +593,8 @@ func (p *NativePage) buildWorkspacePaneControls(c *ui.Context) {
 		Absolute().Left(left).Top(workspaceTopInset(c) + (workspaceHeaderHeight-workspaceIconControlSize)/2).
 		Transition(ui.ElementTransition{Duration: workspacePaneMotionDuration, Position: true}).
 		Tooltip(hint).OnClick(p.toggleWorkspaceSidebar)
-	if p.pane == runtimeStatusPane {
-		return // 运行状态 replaces the main area and offers no resource pane.
+	if p.pane == runtimeStatusPane || p.pane == miniappStagePane {
+		return // 运行状态 and miniapp stage replace the main area and own their own right chrome.
 	}
 	p.buildWorkspaceResourceToggle(c, workspaceTopInset(c), workspaceWindowInset)
 }

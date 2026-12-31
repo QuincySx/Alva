@@ -55,6 +55,21 @@ type pluginHTMLPreview struct {
 	stats     htmlLiveStats
 }
 
+// deactivatePluginHTMLForPage deactivates any active right-panel HTML preview
+// owned by p and returns a channel closed once its WebView has closed.
+func deactivatePluginHTMLForPage(p *NativePage) <-chan struct{} {
+	if p == nil {
+		return nil
+	}
+	pluginHTMLWindowOwners.mu.Lock()
+	owner := pluginHTMLWindowOwners.active[p]
+	pluginHTMLWindowOwners.mu.Unlock()
+	if owner == nil {
+		return nil
+	}
+	return owner.deactivateWithDone(true)
+}
+
 func newPluginHTMLPreview(p *NativePage, open htmlPreviewOpener) *pluginHTMLPreview {
 	h := &pluginHTMLPreview{
 		pageHost:   p,
@@ -63,11 +78,6 @@ func newPluginHTMLPreview(p *NativePage, open htmlPreviewOpener) *pluginHTMLPrev
 	}
 	if p != nil {
 		h.dispatch = p.dispatch
-		h.onActivate = func() {
-			if p.html != nil {
-				p.html.stop()
-			}
-		}
 	}
 	return h
 }
@@ -169,10 +179,12 @@ func (h *pluginHTMLPreview) startDocument(doc, hash string) {
 		h.activeHash = hash
 		return
 	}
-	// Serialize window-level WebView handoff: if another right-panel HTML preview
-	// on the same NativePage is active, deactivate it and wait for its close
-	// strictly before opening the new WebView (guaranteeing maxAlive <= 1).
+	// Serialize window-level WebView handoff: deactivate any other right-panel
+	// HTML preview, middle-pane HTML block, and main-stage miniapp WebView and
+	// wait for their close strictly before opening the new WebView (maxAlive <= 1).
 	var otherCloseDone <-chan struct{}
+	var middleCloseDone <-chan struct{}
+	var miniappCloseDone <-chan struct{}
 	if h.pageHost != nil {
 		pluginHTMLWindowOwners.mu.Lock()
 		prevOwner := pluginHTMLWindowOwners.active[h.pageHost]
@@ -181,6 +193,10 @@ func (h *pluginHTMLPreview) startDocument(doc, hash string) {
 		if prevOwner != nil && prevOwner != h {
 			otherCloseDone = prevOwner.deactivateWithDone(true)
 		}
+		if h.pageHost.html != nil {
+			middleCloseDone = h.pageHost.html.stopWithDone()
+		}
+		miniappCloseDone = h.pageHost.deactivateMiniappWebViewWithDone()
 	}
 
 	// Detach any prior live right-panel page so the worker goroutine closes it
@@ -220,23 +236,12 @@ func (h *pluginHTMLPreview) startDocument(doc, hash string) {
 				close(startedDone)
 			}
 		}()
-		if otherCloseDone != nil {
-			select {
-			case <-otherCloseDone:
-			case <-ctx.Done():
-				return
+		for _, barrier := range []<-chan struct{}{otherCloseDone, middleCloseDone, miniappCloseDone, prevCloseDone, prevStartDone} {
+			if barrier == nil {
+				continue
 			}
-		}
-		if prevCloseDone != nil {
 			select {
-			case <-prevCloseDone:
-			case <-ctx.Done():
-				return
-			}
-		}
-		if prevStartDone != nil {
-			select {
-			case <-prevStartDone:
+			case <-barrier:
 			case <-ctx.Done():
 				return
 			}

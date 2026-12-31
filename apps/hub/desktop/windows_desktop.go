@@ -223,6 +223,7 @@ func (m *nativeWindows) open(sessionID string) error {
 		p.draftPreviews.clear()
 		p.referenceOwner.close()
 		p.closeWorkspaceResources()
+		p.closeMiniapp()
 		p.resources.fileMedia.close()
 		p.webReader.reads.Wait()
 		target := m.forgetPage(p)

@@ -96,6 +96,7 @@ type htmlPreviewRequest struct {
 	document string
 	ctx      context.Context
 	read     func(context.Context) (product.HTMLBlock, error)
+	waitDone <-chan struct{}
 }
 
 // transcriptHTML belongs to one window. Everything but the worker's own
@@ -138,18 +139,21 @@ type transcriptHTML struct {
 
 	// Worker: one goroutine at most, taking the latest request. alive and
 	// maxAlive count the worker's own pages, the ground truth for "one".
-	alive    atomic.Int64
-	maxAlive atomic.Int64
-	mu       sync.Mutex
-	pending  *htmlPreviewRequest
-	wake     chan struct{}
-	running  bool
-	shutdown bool
-	done     chan struct{}
+	beforeOpen  func() <-chan struct{}
+	alive       atomic.Int64
+	maxAlive    atomic.Int64
+	mu          sync.Mutex
+	pending     *htmlPreviewRequest
+	stopWaiters []chan struct{}
+	wake        chan struct{}
+	running     bool
+	shutdown    bool
+	shutdownCh  chan struct{}
+	done        chan struct{}
 }
 
 func newTranscriptHTML(dispatch func(func())) *transcriptHTML {
-	return &transcriptHTML{dispatch: dispatch, parsed: make(map[string]*htmlParsed), views: make(map[htmlBlockKey]*htmlBlockView), snapshots: make(map[htmlBlockKey]*htmlSnapshot), wake: make(chan struct{}, 1)}
+	return &transcriptHTML{dispatch: dispatch, parsed: make(map[string]*htmlParsed), views: make(map[htmlBlockKey]*htmlBlockView), snapshots: make(map[htmlBlockKey]*htmlSnapshot), wake: make(chan struct{}, 1), shutdownCh: make(chan struct{})}
 }
 
 // scope binds the HTML hook to one message for the duration of build.
@@ -179,6 +183,9 @@ func (p *NativePage) isLatestVisualReply(key htmlBlockKey) bool {
 	return p.visualReplyStatus(key, product.BlockStatusCompleted)
 }
 func (p *NativePage) visualReplyStatus(key htmlBlockKey, status product.BlockStatus) bool {
+	if p.pane == miniappStagePane {
+		return false
+	}
 	binding := p.transcriptBinding()
 	if p.transcript.MoreAfter() || binding.session != key.session || binding.branch != key.branch || key.child != "" {
 		return false
@@ -495,6 +502,9 @@ func (t *transcriptHTML) startPreview(key htmlBlockKey, req htmlPreviewRequest) 
 	t.liveKey, t.state, t.problem, t.page = key, htmlStarting, "", nil
 	t.visual = nil
 	t.height = t.startingHeight(key)
+	if t.beforeOpen != nil {
+		req.waitDone = t.beforeOpen()
+	}
 	req.epoch, req.key = t.epoch, key
 	t.request(req)
 }
@@ -508,15 +518,50 @@ func (t *transcriptHTML) cancelFileRead() {
 
 // stop leaves no live preview; the last one keeps its snapshot.
 func (t *transcriptHTML) stop() {
+	_ = t.stopWithDone()
+}
+
+// stopWithDone stops any live preview and returns a channel closed once the
+// worker has retired and closed its current WebView (or nil if no worker runs).
+func (t *transcriptHTML) stopWithDone() <-chan struct{} {
+	if t == nil {
+		return nil
+	}
 	t.cancelFileRead()
 	t.stream = nil
 	if t.state == htmlIdle {
-		return
+		t.mu.Lock()
+		running := t.running && !t.shutdown
+		if !running {
+			t.mu.Unlock()
+			return nil
+		}
+		done := make(chan struct{})
+		t.stopWaiters = append(t.stopWaiters, done)
+		t.mu.Unlock()
+		select {
+		case t.wake <- struct{}{}:
+		default:
+		}
+		return done
 	}
 	t.offer = ""
 	t.epoch++
 	t.state, t.page, t.problem, t.visual = htmlIdle, nil, "", nil
-	t.request(htmlPreviewRequest{epoch: t.epoch})
+	t.mu.Lock()
+	if t.shutdown || !t.running {
+		t.mu.Unlock()
+		return nil
+	}
+	done := make(chan struct{})
+	t.stopWaiters = append(t.stopWaiters, done)
+	t.pending = &htmlPreviewRequest{epoch: t.epoch}
+	t.mu.Unlock()
+	select {
+	case t.wake <- struct{}{}:
+	default:
+	}
+	return done
 }
 
 // close ends the worker with the window. It does not wait: closing the page
@@ -529,8 +574,21 @@ func (t *transcriptHTML) close() {
 	t.cancelFileRead()
 	t.stream = nil
 	t.mu.Lock()
+	alreadyShutdown := t.shutdown
 	t.shutdown = true
+	waiters := t.stopWaiters
+	if !t.running {
+		t.stopWaiters = nil
+	}
 	t.mu.Unlock()
+	if !alreadyShutdown && t.shutdownCh != nil {
+		close(t.shutdownCh)
+	}
+	if !t.running {
+		for _, ch := range waiters {
+			close(ch)
+		}
+	}
 	select {
 	case t.wake <- struct{}{}:
 	default:
@@ -603,20 +661,50 @@ func (t *transcriptHTML) work(open htmlPreviewOpener, done chan struct{}) {
 		t.alive.Add(-1)
 		t.send(func() { t.retired(old.key, bitmap, height, size, closed) })
 	}
+	closeWaiters := func(waiters []chan struct{}) {
+		for _, ch := range waiters {
+			close(ch)
+		}
+	}
 	for {
 		<-t.wake
 		t.mu.Lock()
 		req, shutdown := t.pending, t.shutdown
 		t.pending = nil
+		waiters := t.stopWaiters
+		t.stopWaiters = nil
 		t.mu.Unlock()
 		if shutdown {
 			retire(false)
+			closeWaiters(waiters)
+			t.mu.Lock()
+			extra := t.stopWaiters
+			t.stopWaiters = nil
+			t.mu.Unlock()
+			closeWaiters(extra)
 			return
 		}
-		if req == nil {
+		if req == nil && len(waiters) == 0 {
 			continue
 		}
 		retire(true)
+		closeWaiters(waiters)
+		if req == nil {
+			continue
+		}
+		if req.waitDone != nil {
+			select {
+			case <-req.waitDone:
+			case <-t.shutdownCh:
+				continue
+			}
+			t.mu.Lock()
+			superseded := t.shutdown || t.pending != nil || len(t.stopWaiters) > 0
+			t.mu.Unlock()
+			if superseded {
+				continue
+			}
+		}
 		if req.read != nil {
 			value, err := req.read(req.ctx)
 			if req.ctx.Err() != nil {

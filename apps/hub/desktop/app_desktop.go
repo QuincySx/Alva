@@ -125,6 +125,7 @@ type NativePage struct {
 	addons                         workspaceAddonsState
 	translate                      workspaceTranslateState
 	modes                          workspaceModesState
+	miniapp                        workspaceMiniappStageState
 	sessions                       []hub.Session
 	sessionQuery                   string
 	sessionLoadedQuery             string
@@ -469,6 +470,9 @@ func (p *NativePage) setPane(name string) {
 		p.stopPlayback()
 		p.media = MediaPane{}
 	}
+	if previousPane == miniappStagePane && name != miniappStagePane {
+		p.closeMiniappSession()
+	}
 	switch name {
 	case "companions", "bot":
 		p.activateWorkspaceMode(hub.ModeIDTeam)
@@ -532,6 +536,9 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	}
 	p.termDeck.guiOpen, p.termDeck.termOpen = false, false
 	p.leaveTerminalWorkspace()
+	if p.pane == miniappStagePane {
+		p.closeMiniappSession()
+	}
 	p.flushWorkspaceDraft()
 	p.pendingFirstSend = ""
 	p.pendingFirstPrompt = ""
@@ -1256,6 +1263,7 @@ func (p *NativePage) Build(c *ui.Context) {
 		}
 	}()
 	p.observeUIPlugins()
+	p.observeMiniappPlugins()
 	for _, v := range p.middlePluginRegistry.plugins {
 		if v.Follow != nil && !p.disabled[v.ID] {
 			v.Follow(p.selected)
@@ -1272,6 +1280,8 @@ func (p *NativePage) Build(c *ui.Context) {
 		}
 	}
 	p.applyPreferences(c)
+	p.syncMiniappTheme(c.Theme().Dark)
+	p.flushMiniappToasts(c)
 	p.buildWorkspaceBody(c)
 }
 
@@ -1366,6 +1376,10 @@ func (p *NativePage) buildWorkspaceMainContent(c *ui.Context) {
 	}
 	if p.pane == runtimeStatusPane {
 		p.buildRuntimeStatus(c)
+		return
+	}
+	if p.pane == miniappStagePane {
+		p.buildWorkspaceMiniappStage(c)
 		return
 	}
 	if p.pane == "bot" {

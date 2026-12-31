@@ -97,6 +97,14 @@ func workspaceRouteMeta(pane string) workspaceRouteInfo {
 			BackText:  "返回工作台",
 			BackLabel: "返回工作台",
 		}
+	case miniappStagePane:
+		return workspaceRouteInfo{
+			Title:     "应用",
+			Icon:      "puzzle",
+			Scope:     routeScopeWorkspace,
+			BackText:  "返回工作台",
+			BackLabel: "Back to workspace",
+		}
 	case "workspace-scope":
 		return workspaceRouteInfo{
 			Title:        "选择任务",

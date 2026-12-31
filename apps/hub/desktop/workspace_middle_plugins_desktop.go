@@ -187,6 +187,9 @@ func (p *NativePage) bindMiddlePlugins() {
 	p.charts = charts.New()
 	p.tables = tables.New()
 	p.html = newTranscriptHTML(p.dispatch)
+	p.html.beforeOpen = func() <-chan struct{} {
+		return joinHTMLBarriers(deactivatePluginHTMLForPage(p), p.deactivateMiniappWebViewWithDone())
+	}
 	p.html.readFile = p.api().ReadWorkspaceHTML
 	p.html.latestReply = p.isLatestVisualReply
 	p.html.streamingReply = func(k htmlBlockKey) bool { return p.visualReplyStatus(k, product.BlockStatusRunning) }
