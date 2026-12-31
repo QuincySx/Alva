@@ -22,6 +22,9 @@ type Config struct {
 	// in the inherited fd sequence. Read-only open mode does NOT make the tree
 	// read-only or sandbox native code; callers own cwd/escalation authority.
 	DirectoryFiles []*os.File
+	// Sandbox configures an optional OS-level process sandbox (for example,
+	// macOS Seatbelt). Nil preserves existing unsandboxed execution.
+	Sandbox *SandboxPolicy
 }
 
 type closedInput struct{}

@@ -74,7 +74,7 @@ func (l *Lease) OnRunEnd(ctx context.Context, r abi.RuntimeContext, err error) e
 }
 
 func sameRecipe(p *Plugin, c Config) bool {
-	return p.config.Repository == c.Repository && p.config.Owner == c.Owner && p.config.SessionID == c.SessionID && p.config.Cwd == c.Cwd && p.config.Executable == c.Executable && p.config.ApprovedHostAccess == c.ApprovedHostAccess && p.config.Locks == c.Locks && maps.Equal(p.config.Env, c.Env)
+	return p.config.Repository == c.Repository && p.config.Owner == c.Owner && p.config.SessionID == c.SessionID && p.config.Cwd == c.Cwd && p.config.Executable == c.Executable && p.config.ApprovedHostAccess == c.ApprovedHostAccess && p.config.Locks == c.Locks && maps.Equal(p.config.Env, c.Env) && p.config.Sandbox.Equal(resolveSandboxPolicy(c))
 }
 
 // Bind freezes executable/env/cwd/authority for the lifetime of live jobs. Guard

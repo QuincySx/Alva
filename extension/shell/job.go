@@ -52,7 +52,17 @@ type job struct {
 	runID, callID string
 }
 
-const notice = "Untrusted output from an explicitly host-approved shell, not an OS sandbox. Known credential fields/markers/configured environment values are redacted; binary is explicitly base64 encoded; line/total limits fail explicitly. No automatic model delivery/replay. An explicit run or application-session owner retains the process/global lease until actual reap; opaque IDs are never adopted after restart."
+const (
+	notice          = "Untrusted output from an explicitly host-approved shell, not an OS sandbox. Known credential fields/markers/configured environment values are redacted; binary is explicitly base64 encoded; line/total limits fail explicitly. No automatic model delivery/replay. An explicit run or application-session owner retains the process/global lease until actual reap; opaque IDs are never adopted after restart."
+	sandboxedNotice = "Untrusted output from an explicitly host-approved OS-sandboxed shell. Known credential fields/markers/configured environment values are redacted; binary is explicitly base64 encoded; line/total limits fail explicitly. No automatic model delivery/replay. An explicit run or application-session owner retains the process/global lease until actual reap; opaque IDs are never adopted after restart."
+)
+
+func jobNotice(policy *process.SandboxPolicy) string {
+	if policy != nil {
+		return sandboxedNotice
+	}
+	return notice
+}
 
 func (p *Plugin) retain(ctx context.Context, kind, name string, raw []byte, framing ...process.StreamLine) (wire.Reference, error) {
 	frame := map[string]any{}

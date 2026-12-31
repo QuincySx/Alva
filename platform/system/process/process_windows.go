@@ -45,6 +45,9 @@ func windowsConfiguration(config Config) (string, []string, error) {
 	if len(config.ReadFiles)+len(config.DirectoryFiles) > 0 {
 		return "", nil, errors.New("Unix fd3 inheritance is unsupported on Windows; no ambient handles are inherited")
 	}
+	if _, _, err := wrapSandbox(config.Sandbox, config.Command, config.Args); err != nil {
+		return "", nil, err
+	}
 	path := config.Command
 	if !filepath.IsAbs(path) {
 		if strings.ContainsAny(path, `/\:`) || SafePath == "" {

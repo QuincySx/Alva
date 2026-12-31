@@ -42,6 +42,20 @@ func (t *shellTool) DescribeEffect(wire.ToolCall) abi.Effect {
 	if t.name == "read_shell_output" {
 		kind = abi.EffectRead
 	}
+	if policy := t.plugin.config.Sandbox; policy != nil {
+		network := "network blocked"
+		if policy.AllowNetwork {
+			network = "network enabled"
+		}
+		fallback := ""
+		if policy.FallbackIfUnavailable {
+			fallback = "; fallback allowed if OS sandbox unavailable"
+		}
+		return abi.Effect{
+			Kind:        kind,
+			Description: "Execute or manage explicitly owned shell under OS sandbox confinement (writes restricted to workspace/writable/temp paths, configured sensitive reads denied, " + network + fallback + ")",
+		}
+	}
 	return abi.Effect{Kind: kind, Description: "Execute or manage explicitly owned host shell; command/stdin may affect host files/network; no OS sandbox"}
 }
 func (t *shellTool) ParametersSchema() json.RawMessage {
@@ -310,7 +324,7 @@ func (t *shellTool) launch(ctx context.Context, e abi.ToolExecutionContext, call
 		}
 	}
 	jobCtx, cancel := context.WithTimeout(life, time.Duration(a.TimeoutMS)*time.Millisecond)
-	proc, err := process.Start(process.Config{Command: p.config.Executable, Args: []string{"-c", a.Command}, Cwd: p.config.Cwd, Env: p.config.Env})
+	proc, err := process.Start(process.Config{Command: p.config.Executable, Args: []string{"-c", a.Command}, Cwd: p.config.Cwd, Env: p.config.Env, Sandbox: p.config.Sandbox})
 	if err != nil {
 		cancel()
 		cleanup, end := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -324,7 +338,7 @@ func (t *shellTool) launch(ctx context.Context, e abi.ToolExecutionContext, call
 			releaseWorkspace()
 		}
 	}
-	j := &job{task: task, process: proc, cancel: cancel, done: make(chan struct{}), leaseDone: make(chan struct{}), release: releaseOwned, runID: e.RunID, callID: call.ID, background: a.Background, status: Status{Task: task, SourceNotice: notice}}
+	j := &job{task: task, process: proc, cancel: cancel, done: make(chan struct{}), leaseDone: make(chan struct{}), release: releaseOwned, runID: e.RunID, callID: call.ID, background: a.Background, status: Status{Task: task, SourceNotice: jobNotice(p.config.Sandbox)}}
 	p.mu.Lock()
 	p.jobs[task.ID] = j
 	p.started++

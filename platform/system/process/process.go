@@ -78,7 +78,11 @@ func Start(config Config) (*Process, error) {
 	if total > 128<<10 {
 		return nil, errors.New("explicit environment exceeds limit")
 	}
-	cmd := exec.Command(path, append([]string(nil), config.Args...)...)
+	execPath, execArgs, err := wrapSandbox(config.Sandbox, path, append([]string(nil), config.Args...))
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(execPath, execArgs...)
 	fileCount := len(config.ReadFiles) + len(config.DirectoryFiles)
 	if config.StdinFile != nil {
 		fileCount++

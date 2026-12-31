@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/platform/storage"
+	"github.com/QuincySx/Alva/platform/system/process"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -39,6 +40,12 @@ type Config struct {
 	// Optional trusted host lease extension. Hub supplies the actual admitted
 	// product workspace lease, independent of the SDK's tool lock.
 	RetainWorkspace func() (func(), error)
+	// Optional OS-level process sandbox policy applied to owned shell jobs.
+	// Nil preserves existing unsandboxed host shell behavior.
+	Sandbox *process.SandboxPolicy
+	// Optional per-workspace OS sandbox policy builder. Used when Sandbox is nil
+	// and resolved once against Config.Cwd during plugin creation/binding.
+	SandboxForCwd func(cwd string) *process.SandboxPolicy
 }
 type Plugin struct {
 	config         Config
@@ -78,6 +85,13 @@ func New(ctx context.Context, c Config) (*Plugin, error) {
 		env[k] = v
 	}
 	c.Env = env
+	c.Sandbox = resolveSandboxPolicy(c)
+	c.SandboxForCwd = nil
+	if c.Sandbox != nil {
+		if err := c.Sandbox.Validate(); err != nil {
+			return nil, err
+		}
+	}
 	log, err := c.Repository.OpenSession(ctx, c.Owner, c.SessionID)
 	if err != nil {
 		return nil, err
@@ -120,7 +134,29 @@ func (p *Plugin) register(r *core.Registrar, lifecycle abi.Middleware) error {
 		ids, _ := json.Marshal(p.recoveredUnknown)
 		recovery = " Previous application-owned jobs have UNKNOWN outcomes and were NOT adopted or restarted: " + string(ids) + ". These historical IDs are not live process handles; inspect native_history if needed."
 	}
-	return r.SystemPrompt("Host shell is explicitly enabled and NOT an OS sandbox. execute_shell runs the approved executable with an isolated explicit environment; command text may access the host/network and needs approval. Foreground waits for real cleanup. " + lifetime + " Every job retains a shared global execution lease until real group reap, including between turns; other host tools may wait until it exits or is explicitly stopped. Use read_shell_output for bounded full-output references, write_shell_stdin for explicit input/EOF, and kill_shell for termination. Opaque job IDs belong only to this native session, never arbitrary PIDs. All input/output is known-credential-redacted and reference-only; no automatic retries or arbitrary secret detection." + recovery)
+	sandboxLead := "Host shell is explicitly enabled and NOT an OS sandbox. execute_shell runs the approved executable with an isolated explicit environment; command text may access the host/network and needs approval."
+	if p.config.Sandbox != nil {
+		network := "network blocked"
+		if p.config.Sandbox.AllowNetwork {
+			network = "network enabled"
+		}
+		fallback := ""
+		if p.config.Sandbox.FallbackIfUnavailable {
+			fallback = "; fallback permitted if OS sandbox unavailable"
+		}
+		sandboxLead = "Host shell is explicitly enabled with OS sandbox confinement (writes limited to configured workspace/writable/temp paths, sensitive read paths denied, " + network + fallback + "). execute_shell runs the approved executable with an isolated explicit environment and needs approval."
+	}
+	return r.SystemPrompt(sandboxLead + " Foreground waits for real cleanup. " + lifetime + " Every job retains a shared global execution lease until real group reap, including between turns; other host tools may wait until it exits or is explicitly stopped. Use read_shell_output for bounded full-output references, write_shell_stdin for explicit input/EOF, and kill_shell for termination. Opaque job IDs belong only to this native session, never arbitrary PIDs. All input/output is known-credential-redacted and reference-only; no automatic retries or arbitrary secret detection." + recovery)
+}
+
+func resolveSandboxPolicy(c Config) *process.SandboxPolicy {
+	if c.Sandbox != nil {
+		return c.Sandbox.Clone()
+	}
+	if c.SandboxForCwd != nil {
+		return c.SandboxForCwd(c.Cwd).Clone()
+	}
+	return nil
 }
 
 func (p *Plugin) Finalize(_ context.Context, late core.LateContext) ([]abi.Tool, error) {
