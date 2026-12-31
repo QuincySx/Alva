@@ -413,3 +413,83 @@ func TestSettingsFilterInterfacePluginsDoesNotChangeSwitches(t *testing.T) {
 		t.Fatal("filter changed plugin settings or did not restore the list")
 	}
 }
+
+func TestNativeShellSandboxSettingsToggleSaveReloadAndReset(t *testing.T) {
+	origSupported := shellSandboxSupported
+	shellSandboxSupported = func() bool { return true }
+	t.Cleanup(func() { shellSandboxSupported = origSupported })
+
+	service, p, tester, _ := settingsPageFixture(t, "shell sandbox")
+	settingsClick(t, tester, p, "Open 工具")
+
+	// Initially off: allow-network switch is hidden.
+	if tester.HasText("允许沙箱联网") {
+		t.Fatal("sandbox allow-network switch visible before OS sandbox is enabled")
+	}
+	if shell := effective(t, service, p).Tools.Shell; shell.Sandbox.Enabled || shell.Sandbox.AllowNetwork {
+		t.Fatalf("shell sandbox unexpectedly enabled by default: %+v", shell.Sandbox)
+	}
+
+	// Toggle OS sandbox on -> allow-network appears -> toggle allow-network on -> save.
+	if err := tester.Click("Toggle tools.shell.sandbox.enabled"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if !tester.HasText("允许沙箱联网") {
+		t.Fatal("sandbox allow-network switch did not appear after enabling OS sandbox")
+	}
+	if err := tester.Click("Toggle tools.shell.sandbox.allow_network"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	settingsClick(t, tester, p, "Save tools")
+	if p.settingsForm.problem != "" || len(p.settingsForm.errors) != 0 {
+		t.Fatalf("saving shell sandbox failed: problem=%q errors=%v", p.settingsForm.problem, p.settingsForm.errors)
+	}
+
+	// Default shell remains enabled without requiring custom-executable approval.
+	if shell := effective(t, service, p).Tools.Shell; !shell.Enabled || !shell.HostAccessApproved || !shell.Sandbox.Enabled || !shell.Sandbox.AllowNetwork {
+		t.Fatalf("saved shell sandbox did not take effect on default shell: %+v", shell)
+	}
+	if state, _ := p.settingsForm.view.Item(hub.CapabilityShell, ""); state.Host || state.NeedsApproval {
+		t.Fatalf("enabling OS sandbox falsely required custom workspace approval: %+v", state)
+	}
+
+	// Unsaved draft toggle is discarded on reload and persisted values remain.
+	if err := tester.Click("Toggle tools.shell.sandbox.enabled"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if tester.HasText("允许沙箱联网") {
+		t.Fatal("turning off OS sandbox draft did not hide allow-network switch")
+	}
+	settingsClick(t, tester, p, "Reload tools")
+	if !*p.settingsForm.editor.flag("shell.sandbox.enabled") || !*p.settingsForm.editor.flag("shell.sandbox.allow_network") || !tester.HasText("允许沙箱联网") {
+		t.Fatal("reload did not restore persisted shell sandbox settings")
+	}
+
+	// Reset restores defaults.
+	settingsClick(t, tester, p, "Reset tools to defaults")
+	if p.settingsForm.confirm == nil {
+		t.Fatal("reset tools did not ask for confirmation")
+	}
+	settingsClick(t, tester, p, "Confirm reset-tools")
+	if shell := effective(t, service, p).Tools.Shell; shell.Sandbox.Enabled || shell.Sandbox.AllowNetwork || !shell.Enabled {
+		t.Fatalf("reset tools did not restore default shell sandbox state: %+v", shell)
+	}
+	if *p.settingsForm.editor.flag("shell.sandbox.enabled") || tester.HasText("允许沙箱联网") {
+		t.Fatal("reset tools did not clear sandbox editor state")
+	}
+
+	// Unsupported OS shows short badge and prevents toggling on.
+	shellSandboxSupported = func() bool { return false }
+	tester.Frame()
+	if !tester.HasText("当前系统暂不支持") {
+		t.Fatal("unsupported OS badge missing when sandbox is unavailable")
+	}
+	_ = tester.Click("Toggle tools.shell.sandbox.enabled")
+	tester.Frame()
+	if *p.settingsForm.editor.flag("shell.sandbox.enabled") {
+		t.Fatal("disabled OS sandbox switch toggled on when unsupported")
+	}
+}

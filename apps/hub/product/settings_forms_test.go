@@ -356,3 +356,84 @@ func TestApproveExactRefusesAConfigurationChangedAfterConfirmation(t *testing.T)
 		t.Fatal("exact approval did not apply")
 	}
 }
+
+func TestSettingsToolsShellSandboxPersistsAndResetsInAppAndSessionScopes(t *testing.T) {
+	t.Parallel()
+	s, _ := fixture(t)
+	ctx := context.Background()
+	session := settingsSession(t, s, "sandbox")
+
+	// App scope: save sandbox settings on default shell without losing enablement.
+	view, err := s.Settings.Load(ctx, appScope(session.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	desired := view.Capabilities
+	desired.Tools.Shell.Sandbox = hub.ShellSandboxSettings{Enabled: true, AllowNetwork: true}
+	saved, err := s.Settings.Save(ctx, appScope(session.ID), SectionTools, view.Fingerprints[SectionTools], desired)
+	if err != nil {
+		t.Fatalf("save app shell sandbox: %v", err)
+	}
+	if !saved.Capabilities.Tools.Shell.Sandbox.Enabled || !saved.Capabilities.Tools.Shell.Sandbox.AllowNetwork {
+		t.Fatalf("saved app view lost Shell.Sandbox: %+v", saved.Capabilities.Tools.Shell)
+	}
+	if item, _ := saved.Item(hub.CapabilityShell, ""); item.Host || !item.Enabled || item.NeedsApproval {
+		t.Fatalf("enabling sandbox falsely turned default shell into custom host item: %+v", item)
+	}
+	eff, err := s.EffectiveSettings(ctx, session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !eff.Tools.Shell.Enabled || !eff.Tools.Shell.HostAccessApproved || !eff.Tools.Shell.Sandbox.Enabled || !eff.Tools.Shell.Sandbox.AllowNetwork {
+		t.Fatalf("effective settings lost sandbox or default shell enablement: %+v", eff.Tools.Shell)
+	}
+
+	// Invalid AllowNetwork without Enabled is rejected cleanly.
+	bad := saved.Capabilities
+	bad.Tools.Shell.Sandbox = hub.ShellSandboxSettings{Enabled: false, AllowNetwork: true}
+	if _, err = s.Settings.Save(ctx, appScope(session.ID), SectionTools, saved.Fingerprints[SectionTools], bad); err == nil {
+		t.Fatal("AllowNetwork=true with Enabled=false was accepted")
+	}
+
+	// Session override inherits effective sandbox, saves its own update, and resets cleanly.
+	overrideView, err := s.Settings.SetOverride(ctx, session.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !overrideView.Capabilities.Tools.Shell.Sandbox.Enabled || !overrideView.Capabilities.Tools.Shell.Sandbox.AllowNetwork {
+		t.Fatalf("session override did not inherit Shell.Sandbox: %+v", overrideView.Capabilities.Tools.Shell)
+	}
+	overrideScope := SettingsScope{SessionID: session.ID}
+	overrideDesired := overrideView.Capabilities
+	overrideDesired.Tools.Shell.Sandbox = hub.ShellSandboxSettings{Enabled: true, AllowNetwork: false}
+	overrideSaved, err := s.Settings.Save(ctx, overrideScope, SectionTools, overrideView.Fingerprints[SectionTools], overrideDesired)
+	if err != nil {
+		t.Fatalf("save session override shell sandbox: %v", err)
+	}
+	if !overrideSaved.Capabilities.Tools.Shell.Sandbox.Enabled || overrideSaved.Capabilities.Tools.Shell.Sandbox.AllowNetwork {
+		t.Fatalf("session override save did not persist Shell.Sandbox: %+v", overrideSaved.Capabilities.Tools.Shell)
+	}
+	eff, err = s.EffectiveSettings(ctx, session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !eff.Tools.Shell.Enabled || !eff.Tools.Shell.Sandbox.Enabled || eff.Tools.Shell.Sandbox.AllowNetwork {
+		t.Fatalf("session override effective settings mismatch: %+v", eff.Tools.Shell)
+	}
+	overrideReset, err := s.Settings.Reset(ctx, overrideScope, SectionTools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overrideReset.Capabilities.Tools.Shell.Sandbox != (hub.ShellSandboxSettings{}) {
+		t.Fatalf("session override reset did not clear Shell.Sandbox: %+v", overrideReset.Capabilities.Tools.Shell)
+	}
+
+	// App scope reset clears Shell.Sandbox cleanly.
+	appReset, err := s.Settings.Reset(ctx, appScope(""), SectionTools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if appReset.Capabilities.Tools.Shell.Sandbox != (hub.ShellSandboxSettings{}) {
+		t.Fatalf("app reset did not clear Shell.Sandbox: %+v", appReset.Capabilities.Tools.Shell)
+	}
+}

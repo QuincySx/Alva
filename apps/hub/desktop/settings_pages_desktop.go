@@ -11,9 +11,16 @@ import (
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	kiticon "github.com/QuincySx/Alva/apps/ui/kit/icon"
+	"github.com/QuincySx/Alva/platform/system/process"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+// shellSandboxSupported reports whether the host OS can enforce an OS shell sandbox.
+// Overridden only in white-box desktop tests.
+var shellSandboxSupported = func() bool {
+	return process.SandboxEffective(&process.SandboxPolicy{WorkspaceDir: "/"})
+}
 
 func (p *NativePage) chooseSettingsPath(target *string, label string, directory bool) {
 	if p.window == nil || p.settingsForm.saving {
@@ -158,6 +165,8 @@ func initToolsEditor(p *NativePage) {
 	e := newSettingsEditor("tools", 0)
 	*e.str("shell") = c.Tools.Shell.Executable
 	e.setEnv("shell.env", c.Tools.Shell.Env)
+	*e.flag("shell.sandbox.enabled") = c.Tools.Shell.Sandbox.Enabled
+	*e.flag("shell.sandbox.allow_network") = c.Tools.Shell.Sandbox.AllowNetwork
 	*e.flag("web.read") = c.Tools.Web.ReadURLs
 	*e.str("web.search") = c.Tools.Web.SearchEndpoint
 	e.setList("web.origins", c.Tools.Web.AllowedPrivateOrigins)
@@ -173,6 +182,8 @@ func (p *NativePage) saveTools() {
 	desired := f.view.Capabilities.Clone()
 	desired.Tools.Shell.Executable = strings.TrimSpace(*e.str("shell"))
 	desired.Tools.Shell.Env = e.environment("shell.env", "tools.shell.env", &problems)
+	desired.Tools.Shell.Sandbox.Enabled = *e.flag("shell.sandbox.enabled")
+	desired.Tools.Shell.Sandbox.AllowNetwork = desired.Tools.Shell.Sandbox.Enabled && *e.flag("shell.sandbox.allow_network")
 	desired.Tools.Web.ReadURLs = *e.flag("web.read")
 	desired.Tools.Web.SearchEndpoint = strings.TrimSpace(*e.str("web.search"))
 	desired.Tools.Web.AllowedPrivateOrigins = e.values("web.origins")
@@ -203,6 +214,32 @@ func (p *NativePage) buildTools(c *ui.Context) {
 			})
 			settingsGroup(c, "tools-shell", "Shell", "留空可执行文件将使用系统默认 Shell，每次执行按权限设置询问。", func() {
 				p.settingsSwitchRow(c, hub.CapabilityShell, "", "启用 Shell", "")
+				sandboxEnabled := e.flag("shell.sandbox.enabled")
+				sandboxAllowNetwork := e.flag("shell.sandbox.allow_network")
+				sandboxSupported := shellSandboxSupported()
+				ui.Row(c.Key("check-tools-shell-sandbox-enabled")).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+					ui.Row(c.Key("label")).AlignItems(ui.Center).Gap(8).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, "OS 沙箱").FontSize(workspaceFontBody).LineHeight(1.5).MinWidth(0)
+						if !sandboxSupported {
+							kit.Badge(c, "当前系统暂不支持", kit.BadgeProps{Tone: kit.BadgeNeutral, Key: "tools-shell-sandbox-unsupported"}).AlignSelf(ui.Center)
+						}
+					})
+					workspaceControlSwitch(c, "tools-shell-sandbox-enabled", sandboxEnabled, f.saving || (!sandboxSupported && !*sandboxEnabled)).
+						Label("Toggle tools.shell.sandbox.enabled").
+						Tooltip("限制 Shell 仅可写入工作区与临时目录，禁止读取常见凭据目录").
+						OnChange(func() {
+							if !*sandboxEnabled {
+								*sandboxAllowNetwork = false
+							}
+						})
+				})
+				if *sandboxEnabled {
+					ui.Row(c.Key("check-tools-shell-sandbox-allow-network")).FillWidth().AlignItems(ui.Center).Gap(12).Children(func() {
+						ui.Text(c, "允许沙箱联网").FontSize(workspaceFontBody).LineHeight(1.5).Grow(1).MinWidth(0)
+						workspaceControlSwitch(c, "tools-shell-sandbox-allow-network", sandboxAllowNetwork, f.saving).
+							Label("Toggle tools.shell.sandbox.allow_network")
+					})
+				}
 				p.settingsPathField(c, "tools-shell-executable", "Shell 可执行文件", "tools.shell.executable", "留空使用系统默认（"+hub.DefaultShellExecutable()+"）", e.str("shell"), false)
 				p.settingsEnvField(c, "tools-shell-env", "环境变量", "tools.shell.env", "名称", e.env("shell.env"))
 			})

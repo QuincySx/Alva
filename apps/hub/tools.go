@@ -11,6 +11,11 @@ import (
 	"unicode/utf8"
 )
 
+type ShellSandboxSettings struct {
+	Enabled      bool `json:"enabled,omitempty"`
+	AllowNetwork bool `json:"allow_network,omitempty"`
+}
+
 type ShellSettings struct {
 	Executable         string            `json:"executable"`
 	Env                map[string]string `json:"env,omitempty"`
@@ -18,7 +23,8 @@ type ShellSettings struct {
 	HostAccessApproved bool              `json:"host_access_approved"`
 	// Disabled records an explicit user opt-out of the built-in OS shell when
 	// no custom executable or environment is configured.
-	Disabled bool `json:"disabled,omitempty"`
+	Disabled bool                 `json:"disabled,omitempty"`
+	Sandbox  ShellSandboxSettings `json:"sandbox,omitzero"`
 }
 
 // Custom reports whether the shell overrides the built-in OS executable or
@@ -80,6 +86,9 @@ func (s ToolSettings) Validate() error {
 		return errors.New("shell host approval requires enablement")
 	} else if s.Shell.Disabled && (s.Shell.Enabled || s.Shell.HostAccessApproved) {
 		return errors.New("disabled default shell cannot be enabled or approved")
+	}
+	if !s.Shell.Sandbox.Enabled && s.Shell.Sandbox.AllowNetwork {
+		return errors.New("shell sandbox network access requires sandbox enablement")
 	}
 	w := s.Web
 	if w.Enabled && (!w.NetworkAccessApproved || !w.ReadURLs && w.SearchEndpoint == "") {

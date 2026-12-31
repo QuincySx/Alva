@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
@@ -15,6 +16,7 @@ import (
 	"github.com/QuincySx/Alva/extension/web"
 	"github.com/QuincySx/Alva/harness/durable"
 	workspacefs "github.com/QuincySx/Alva/platform/host/workspace"
+	"github.com/QuincySx/Alva/platform/system/process"
 	"github.com/QuincySx/Alva/sdk/agent/core"
 	"github.com/QuincySx/Alva/sdk/agent/security"
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
@@ -65,7 +67,20 @@ func (a *Application) optionalTools(ctx context.Context, owner, native, cwd stri
 		if executable == "" && !s.Shell.Custom() {
 			executable = hub.DefaultShellExecutable()
 		}
-		p, err := a.Shells.Bind(ctx, shell.Config{Repository: a.Repository, Owner: owner, SessionID: native, Cwd: cwd, Guard: g, Locks: locks, Executable: executable, Env: s.Shell.Env, ApprovedHostAccess: s.Shell.HostAccessApproved, RetainWorkspace: retainWorkspace, Report: func(ctx context.Context, v shell.Activity) error { return report(ctx, v.SessionID, v.ID, v.Name) }})
+		var sandbox *process.SandboxPolicy
+		if s.Shell.Sandbox.Enabled {
+			homeDir, err := os.UserHomeDir()
+			if err != nil {
+				homeDir = ""
+			}
+			sandbox = &process.SandboxPolicy{
+				WorkspaceDir:          cwd,
+				DenyReadDirs:          process.DefaultSensitiveReadDenies(homeDir),
+				AllowNetwork:          s.Shell.Sandbox.AllowNetwork,
+				FallbackIfUnavailable: false,
+			}
+		}
+		p, err := a.Shells.Bind(ctx, shell.Config{Repository: a.Repository, Owner: owner, SessionID: native, Cwd: cwd, Guard: g, Locks: locks, Executable: executable, Env: s.Shell.Env, ApprovedHostAccess: s.Shell.HostAccessApproved, RetainWorkspace: retainWorkspace, Sandbox: sandbox, Report: func(ctx context.Context, v shell.Activity) error { return report(ctx, v.SessionID, v.ID, v.Name) }})
 		if err != nil {
 			return err
 		}
