@@ -4,11 +4,9 @@ package hubdesktop
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
-	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
@@ -21,6 +19,8 @@ type connectorBindingDraft struct {
 	chatID         string
 	targetKind     string
 	targetID       string
+	workspace      string
+	customPrompt   string
 	ownerID        string
 	allowedSenders string
 	replyOnMention bool
@@ -42,8 +42,6 @@ type connectorFormDraft struct {
 
 type externalConnectorsPane struct {
 	selected        bool
-	svc             *product.ConnectorService
-	svcDir          string
 	loaded          bool
 	entries         []hub.IMConnector
 	editing         bool
@@ -83,43 +81,18 @@ func connectorTargetKindLabel(kind string) string {
 }
 
 func (p *NativePage) connectorsAvailable() bool {
-	if p.connections.connectors.svc != nil {
-		return true
-	}
-	return strings.TrimSpace(p.api().DataDirectory()) != ""
-}
-
-func (p *NativePage) ensureConnectorsService() (*product.ConnectorService, error) {
-	v := &p.connections.connectors
-	if v.svc != nil {
-		return v.svc, nil
-	}
-	dir := strings.TrimSpace(p.api().DataDirectory())
-	if dir == "" {
-		return nil, nil
-	}
-	svc, err := product.NewConnectorService(filepath.Join(dir, "connectors.json"))
-	if err != nil {
-		return nil, err
-	}
-	v.svc = svc
-	v.svcDir = dir
-	return svc, nil
+	return p.api().Connectors() != nil
 }
 
 func (p *NativePage) reloadConnectors() {
 	v := &p.connections.connectors
-	svc, err := p.ensureConnectorsService()
-	if err != nil {
-		v.problem = err.Error()
-		return
-	}
-	if svc == nil {
+	port := p.api().Connectors()
+	if port == nil {
 		v.entries = nil
 		v.loaded = true
 		return
 	}
-	v.entries = svc.List()
+	v.entries = port.List()
 	v.loaded = true
 	v.problem = ""
 }
@@ -151,6 +124,8 @@ func (p *NativePage) startConnectorEdit(entry hub.IMConnector) {
 			chatID:         b.ChatID,
 			targetKind:     b.TargetKind,
 			targetID:       b.TargetID,
+			workspace:      b.Workspace,
+			customPrompt:   b.CustomPrompt,
 			ownerID:        b.OwnerID,
 			allowedSenders: strings.Join(b.AllowedSenders, ", "),
 			replyOnMention: b.ReplyOnMention,
@@ -173,19 +148,17 @@ func (p *NativePage) startConnectorEdit(entry hub.IMConnector) {
 
 func (p *NativePage) saveConnectorDraft() {
 	v := &p.connections.connectors
-	svc, err := p.ensureConnectorsService()
-	if err != nil {
-		v.problem = err.Error()
-		return
-	}
-	if svc == nil {
-		v.problem = "连接器存储不可用"
+	port := p.api().Connectors()
+	if port == nil {
+		v.problem = "连接器服务不可用"
 		return
 	}
 
 	bindings := make([]hub.ConnectorRouteBinding, 0, len(v.draft.bindings))
 	for _, b := range v.draft.bindings {
-		if strings.TrimSpace(b.chatID) == "" && strings.TrimSpace(b.targetID) == "" && strings.TrimSpace(b.ownerID) == "" && strings.TrimSpace(b.allowedSenders) == "" {
+		if strings.TrimSpace(b.chatID) == "" && strings.TrimSpace(b.targetID) == "" &&
+			strings.TrimSpace(b.ownerID) == "" && strings.TrimSpace(b.allowedSenders) == "" &&
+			strings.TrimSpace(b.workspace) == "" && strings.TrimSpace(b.customPrompt) == "" {
 			continue
 		}
 		var senders []string
@@ -199,6 +172,8 @@ func (p *NativePage) saveConnectorDraft() {
 			ChatID:         strings.TrimSpace(b.chatID),
 			TargetKind:     strings.TrimSpace(b.targetKind),
 			TargetID:       strings.TrimSpace(b.targetID),
+			Workspace:      strings.TrimSpace(b.workspace),
+			CustomPrompt:   strings.TrimSpace(b.customPrompt),
 			OwnerID:        strings.TrimSpace(b.ownerID),
 			AllowedSenders: senders,
 			ReplyOnMention: b.replyOnMention,
@@ -206,7 +181,7 @@ func (p *NativePage) saveConnectorDraft() {
 		})
 	}
 
-	_, err = svc.Save(hub.IMConnector{
+	if _, err := port.Save(hub.IMConnector{
 		ID:             strings.TrimSpace(v.draft.id),
 		Name:           strings.TrimSpace(v.draft.name),
 		Platform:       strings.TrimSpace(v.draft.platform),
@@ -217,52 +192,43 @@ func (p *NativePage) saveConnectorDraft() {
 		WebhookBaseURL: strings.TrimSpace(v.draft.webhookBaseURL),
 		SecretRef:      strings.TrimSpace(v.draft.secretRef),
 		Bindings:       bindings,
-	})
-	if err != nil {
+	}); err != nil {
 		v.problem = err.Error()
 		return
 	}
 	v.editing = false
 	v.problem = ""
-	v.entries = svc.List()
+	v.entries = port.List()
 	v.loaded = true
 }
 
 func (p *NativePage) toggleConnectorEnabled(entry hub.IMConnector) {
 	v := &p.connections.connectors
-	svc, err := p.ensureConnectorsService()
-	if err != nil {
-		v.problem = err.Error()
+	port := p.api().Connectors()
+	if port == nil {
 		return
 	}
-	if svc == nil {
-		return
-	}
-	if _, err := svc.SetEnabled(entry.ID, !entry.Enabled); err != nil {
+	if _, err := port.SetEnabled(entry.ID, !entry.Enabled); err != nil {
 		v.problem = err.Error()
 		return
 	}
 	v.problem = ""
-	v.entries = svc.List()
+	v.entries = port.List()
 }
 
 func (p *NativePage) deleteConnector(id string) {
 	v := &p.connections.connectors
-	svc, err := p.ensureConnectorsService()
-	if err != nil {
-		v.problem = err.Error()
+	port := p.api().Connectors()
+	if port == nil {
 		return
 	}
-	if svc == nil {
-		return
-	}
-	if err := svc.Delete(id); err != nil {
+	if err := port.Delete(id); err != nil {
 		v.problem = err.Error()
 		return
 	}
 	v.deleteConfirmID = ""
 	v.problem = ""
-	v.entries = svc.List()
+	v.entries = port.List()
 }
 
 func (p *NativePage) buildExternalConnectors(c *ui.Context) {

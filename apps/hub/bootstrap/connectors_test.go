@@ -27,6 +27,9 @@ func TestApplicationConnectorsIsolatedPersistenceRevocationAndFailClosedRouting(
 	if app.Connectors == nil || app.IMRouter == nil {
 		t.Fatal("expected Connectors service and IMRouter wired by Open")
 	}
+	if app.Service == nil || app.Service.Connectors != app.Connectors {
+		t.Fatal("expected HubService.Connectors to share the live Application.Connectors instance")
+	}
 	// Default OFF: zero enabled connectors, router stays disabled, no file created until write.
 	if app.IMRouter.IsEnabled() {
 		t.Fatal("expected IMRouter disabled by default with zero connectors")

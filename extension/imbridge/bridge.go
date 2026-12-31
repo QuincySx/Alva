@@ -3,6 +3,7 @@ package imbridge
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -175,7 +176,11 @@ func (r *Router) ReplaceBindings(bindings []ChannelBinding) error {
 		if err != nil {
 			return err
 		}
-		next[bindingKey(normalized.Platform, normalized.ChatID)] = normalized
+		key := bindingKey(normalized.Platform, normalized.ChatID)
+		if _, dup := next[key]; dup {
+			return fmt.Errorf("imbridge: duplicate channel binding for %s", key)
+		}
+		next[key] = normalized
 	}
 	r.mu.Lock()
 	r.bindings = next

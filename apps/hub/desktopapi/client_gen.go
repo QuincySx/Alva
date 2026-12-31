@@ -261,6 +261,37 @@ func (p remoteConnections) TestConnection(a0 context.Context, a1 hub.ConnectionU
 	return
 }
 
+type remoteConnectors struct{ *transport }
+
+func (p remoteConnectors) BindingsForTarget(a0 string, a1 string) (r0 []hub.ResolvedConnectorBinding, r1 error) {
+	p.invoke("Connectors.BindingsForTarget", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteConnectors) Delete(a0 string) (r0 error) {
+	p.invoke("Connectors.Delete", []any{a0}, []any{&r0})
+	return
+}
+func (p remoteConnectors) Get(a0 string) (r0 hub.IMConnector, r1 error) {
+	p.invoke("Connectors.Get", []any{a0}, []any{&r0, &r1})
+	return
+}
+func (p remoteConnectors) List() (r0 []hub.IMConnector) {
+	p.invoke("Connectors.List", []any{}, []any{&r0})
+	return
+}
+func (p remoteConnectors) ResolveBinding(a0 string, a1 string) (r0 hub.ResolvedConnectorBinding, r1 error) {
+	p.invoke("Connectors.ResolveBinding", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+func (p remoteConnectors) Save(a0 hub.IMConnector) (r0 hub.IMConnector, r1 error) {
+	p.invoke("Connectors.Save", []any{a0}, []any{&r0, &r1})
+	return
+}
+func (p remoteConnectors) SetEnabled(a0 string, a1 bool) (r0 hub.IMConnector, r1 error) {
+	p.invoke("Connectors.SetEnabled", []any{a0, a1}, []any{&r0, &r1})
+	return
+}
+
 type remoteConversationTabs struct{ *transport }
 
 func (p remoteConversationTabs) CreateFirstSession(a0 context.Context, a1 hub.ComposerDraft, a2 string, a3 hub.WorktreeScope, a4 string, a5 uint64) (r0 hub.ConversationTabAdmission, r1 error) {
@@ -1543,6 +1574,9 @@ func newClient(t *transport, d Description) *Client {
 	}
 	if d.Features["Connections"] {
 		c.Connections = remoteConnections{t}
+	}
+	if d.Features["Connectors"] {
+		c.Connectors = remoteConnectors{t}
 	}
 	if d.Features["ConversationTabs"] {
 		c.ConversationTabs = remoteConversationTabs{t}

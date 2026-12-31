@@ -27,6 +27,7 @@ func (a *Application) mountConnectorsModule(dir string) error {
 	}
 	a.Connectors = svc
 	a.IMRouter = router
+	a.deps.Connectors = svc
 	return a.modules.register(Module{
 		Name: connectorsModuleName,
 		Close: func(context.Context) error {

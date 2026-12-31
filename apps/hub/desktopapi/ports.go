@@ -42,6 +42,7 @@ type Client struct {
 	Companions          CompanionsPort
 	ComposerDrafts      ComposerDraftsPort
 	Connections         ConnectionsPort
+	Connectors          ConnectorsPort
 	ConversationTabs    ConversationTabsPort
 	Conversations       ConversationsPort
 	Developer           DeveloperPort
@@ -136,6 +137,15 @@ type ConnectionsPort interface {
 	Snapshot() []hub.ModelConnection
 	SnapshotAfter(generation uint64) ([]hub.ModelConnection, uint64)
 	TestConnection(ctx context.Context, draft hub.ConnectionUpdate) (product.ConnectionTest, error)
+}
+type ConnectorsPort interface {
+	BindingsForTarget(targetKind string, targetID string) ([]hub.ResolvedConnectorBinding, error)
+	Delete(id string) error
+	Get(id string) (hub.IMConnector, error)
+	List() []hub.IMConnector
+	ResolveBinding(connectorID string, chatID string) (hub.ResolvedConnectorBinding, error)
+	Save(connector hub.IMConnector) (hub.IMConnector, error)
+	SetEnabled(id string, enabled bool) (hub.IMConnector, error)
 }
 type ConversationTabsPort interface {
 	CreateFirstSession(ctx context.Context, captured hub.ComposerDraft, title string, scope hub.WorktreeScope, tabID string, expected uint64) (hub.ConversationTabAdmission, error)
@@ -505,6 +515,9 @@ func Local(s *product.HubService) *Client {
 	}
 	if s.Connections != nil {
 		c.Connections = s.Connections
+	}
+	if s.Connectors != nil {
+		c.Connectors = s.Connectors
 	}
 	if s.ConversationTabs != nil {
 		c.ConversationTabs = s.ConversationTabs

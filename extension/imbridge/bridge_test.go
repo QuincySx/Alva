@@ -123,4 +123,15 @@ func TestRouterFailClosedEmptyAllowedSendersAndOwnerFallback(t *testing.T) {
 	if got := r.Bindings(); len(got) != 1 || got[0].ConnectorID != "conn-new" {
 		t.Fatalf("unexpected bindings snapshot: %+v", got)
 	}
+
+	// ReplaceBindings fails closed on duplicate (platform, chatId) collisions without mutating existing table.
+	if err := r.ReplaceBindings([]ChannelBinding{
+		{ConnectorID: "conn-a", Platform: "feishu", ChatID: "oc_dup", OwnerID: "ou_a"},
+		{ConnectorID: "conn-b", Platform: "FEISHU", ChatID: "oc_dup", OwnerID: "ou_b"},
+	}); err == nil {
+		t.Fatal("expected ReplaceBindings to reject duplicate platform:chatId collision")
+	}
+	if got := r.Bindings(); len(got) != 1 || got[0].ConnectorID != "conn-new" {
+		t.Fatalf("failed ReplaceBindings mutated existing bindings: %+v", got)
+	}
 }

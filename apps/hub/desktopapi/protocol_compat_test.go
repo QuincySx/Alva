@@ -14,9 +14,9 @@ import (
 //     and newer builds can still decode welcome.Problem cleanly.
 //  3. Update lockedWireSchemaFingerprint below to match the new schema.
 const (
-	lockedProtocolRevision      int64  = -17
+	lockedProtocolRevision      int64  = -18
 	lockedHandshakeFingerprint  string = "2007d6f4a6afb38e205322504c95c8ab5173b54206bbe721859aeacd1befae37"
-	lockedWireSchemaFingerprint string = "4c574ad915f77b3a9c96f31c7ec3a0301282e624befb8d5398c2209eabfb2a0a"
+	lockedWireSchemaFingerprint string = "63b59f8993b6eec7d9d22372d4bc3dce5586e6db8168f7b01dc5acecafec2dc2"
 )
 
 func TestDesktopAPIProtocolRevisionAndSchemaFingerprint(t *testing.T) {

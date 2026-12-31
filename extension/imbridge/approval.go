@@ -18,9 +18,16 @@ const (
 	// approval tokens when no explicit TTL is supplied.
 	DefaultApprovalTokenTTL = 5 * time.Minute
 
+	// MaxApprovalCallbackBytes is the maximum callback_data byte length enforced
+	// to remain compatible with Telegram's 64-byte inline keyboard limit.
+	MaxApprovalCallbackBytes = 64
+
 	defaultMaxApprovalNonces = 4096
 	approvalNonceByteLen     = 8  // 64-bit cryptographic nonce (11 base64url chars)
 	approvalMACByteLen       = 16 // 128-bit truncated HMAC-SHA256 tag (22 base64url chars)
+	approvalHandleByteLen    = 7  // 56-bit handle (10 base64url chars + "~" = 11 bytes)
+	maxInlineApprovalIDLen   = 14 // "approve:" (8) + 3*"." (3) + exp (6) + nonce (11) + sig (22) = 50; 50+14 = 64
+	approvalHandlePrefix     = "~"
 	approvalDomainPrefix     = "alva-im-approval-v1"
 )
 
@@ -66,12 +73,19 @@ type ApprovalTokenClaims struct {
 	Nonce      string    // optional; empty generates a fresh random nonce
 }
 
-// ApprovalNonceStore tracks consumed single-use approval nonces with automatic
-// expiry pruning and bounded memory growth.
+type approvalHandleEntry struct {
+	approvalID string
+	expiresAt  time.Time
+}
+
+// ApprovalNonceStore tracks consumed single-use approval nonces and expiring
+// short handles for long ApprovalIDs (such as 32-char hex IDs or 36-char UUIDs)
+// with automatic expiry pruning and bounded memory growth.
 type ApprovalNonceStore struct {
 	mu         sync.Mutex
 	maxEntries int
 	used       map[string]time.Time
+	handles    map[string]approvalHandleEntry
 }
 
 // NewApprovalNonceStore creates a bounded thread-safe nonce store.
@@ -88,30 +102,72 @@ func NewApprovalNonceStoreWithLimit(maxEntries int) *ApprovalNonceStore {
 	return &ApprovalNonceStore{
 		maxEntries: maxEntries,
 		used:       make(map[string]time.Time),
+		handles:    make(map[string]approvalHandleEntry),
 	}
+}
+
+// BindHandle records an expiring short handle -> full approvalID mapping so
+// long approval IDs stay within Telegram's 64-byte callback_data limit.
+func (s *ApprovalNonceStore) BindHandle(handle, approvalID string, expiresAt, now time.Time) error {
+	if s == nil || strings.TrimSpace(handle) == "" || strings.TrimSpace(approvalID) == "" {
+		return ErrApprovalTokenInvalid
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.handles == nil {
+		s.handles = make(map[string]approvalHandleEntry)
+	}
+	s.pruneLocked(now)
+	if len(s.handles) >= s.maxEntries {
+		var oldestKey string
+		var oldestExp time.Time
+		first := true
+		for k, entry := range s.handles {
+			if first || entry.expiresAt.Before(oldestExp) {
+				oldestKey = k
+				oldestExp = entry.expiresAt
+				first = false
+			}
+		}
+		if !first {
+			delete(s.handles, oldestKey)
+		}
+	}
+	s.handles[handle] = approvalHandleEntry{
+		approvalID: approvalID,
+		expiresAt:  expiresAt,
+	}
+	return nil
 }
 
 // Consume atomically records key as used until expiresAt, returning
 // ErrApprovalTokenReplayed if key is still active in the store.
 func (s *ApprovalNonceStore) Consume(key string, expiresAt, now time.Time) error {
-	if s == nil {
-		return ErrApprovalTokenInvalid
-	}
-	if strings.TrimSpace(key) == "" {
-		return ErrApprovalTokenInvalid
+	_, err := s.consumeAndResolve(key, "", expiresAt, now)
+	return err
+}
+
+func (s *ApprovalNonceStore) consumeAndResolve(nonceKey, handle string, expiresAt, now time.Time) (string, error) {
+	if s == nil || strings.TrimSpace(nonceKey) == "" {
+		return "", ErrApprovalTokenInvalid
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.used == nil {
 		s.used = make(map[string]time.Time)
 	}
-	for k, exp := range s.used {
-		if !exp.After(now) {
-			delete(s.used, k)
-		}
+	s.pruneLocked(now)
+	if _, exists := s.used[nonceKey]; exists {
+		return "", ErrApprovalTokenReplayed
 	}
-	if _, exists := s.used[key]; exists {
-		return ErrApprovalTokenReplayed
+	var resolvedID string
+	if handle != "" {
+		entry, ok := s.handles[handle]
+		if !ok || !entry.expiresAt.After(now) {
+			delete(s.handles, handle)
+			return "", ErrApprovalTokenExpired
+		}
+		resolvedID = entry.approvalID
 	}
 	if len(s.used) >= s.maxEntries {
 		var oldestKey string
@@ -128,11 +184,27 @@ func (s *ApprovalNonceStore) Consume(key string, expiresAt, now time.Time) error
 			delete(s.used, oldestKey)
 		}
 	}
-	s.used[key] = expiresAt
-	return nil
+	s.used[nonceKey] = expiresAt
+	if handle != "" {
+		delete(s.handles, handle)
+	}
+	return resolvedID, nil
 }
 
-// Len returns the number of currently tracked nonces.
+func (s *ApprovalNonceStore) pruneLocked(now time.Time) {
+	for k, exp := range s.used {
+		if !exp.After(now) {
+			delete(s.used, k)
+		}
+	}
+	for k, entry := range s.handles {
+		if !entry.expiresAt.After(now) {
+			delete(s.handles, k)
+		}
+	}
+}
+
+// Len returns the number of currently tracked consumed nonces.
 func (s *ApprovalNonceStore) Len() int {
 	if s == nil {
 		return 0
@@ -140,6 +212,16 @@ func (s *ApprovalNonceStore) Len() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.used)
+}
+
+// PendingHandles returns the number of currently tracked short ID handles.
+func (s *ApprovalNonceStore) PendingHandles() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.handles)
 }
 
 // ApprovalTokenCodec issues and verifies compact HMAC-SHA256 signed, expiring,
@@ -202,9 +284,11 @@ func (c *ApprovalTokenCodec) now() time.Time {
 	return fn()
 }
 
-// Issue encodes and signs a compact remote approval callback token.
+// Issue encodes and signs a compact remote approval callback token. When
+// ApprovalID exceeds 14 bytes (or starts with '~'), it automatically binds an
+// expiring short handle so the token stays within Telegram's 64-byte limit.
 func (c *ApprovalTokenCodec) Issue(claims ApprovalTokenClaims) (string, error) {
-	if c == nil || len(c.secret) == 0 {
+	if c == nil || len(c.secret) == 0 || c.nonces == nil {
 		return "", ErrApprovalTokenInvalid
 	}
 	id := strings.TrimSpace(claims.ApprovalID)
@@ -219,7 +303,61 @@ func (c *ApprovalTokenCodec) Issue(claims ApprovalTokenClaims) (string, error) {
 	if !expiresAt.After(now) {
 		return "", fmt.Errorf("%w: expiresAt must be in the future", ErrApprovalTokenExpired)
 	}
-	nonce := strings.TrimSpace(claims.Nonce)
+	wireID, err := c.wireIDFor(id, expiresAt, now)
+	if err != nil {
+		return "", err
+	}
+	return c.issueWithWireID(wireID, claims.Approved, claims.Scope, expiresAt, claims.Nonce)
+}
+
+// IssuePair issues matching `approve:` and `deny:` tokens sharing one nonce,
+// expiry, and (for >14-byte IDs) short handle so consuming either decision
+// atomically invalidates the counterpart.
+func (c *ApprovalTokenCodec) IssuePair(approvalID string, scope ApprovalTokenScope) (approveToken, denyToken string, err error) {
+	if c == nil || len(c.secret) == 0 || c.nonces == nil {
+		return "", "", ErrApprovalTokenInvalid
+	}
+	id := strings.TrimSpace(approvalID)
+	if !validTokenSegment(id) {
+		return "", "", fmt.Errorf("%w: invalid approval id", ErrApprovalTokenInvalid)
+	}
+	now := c.now()
+	expiresAt := now.Add(c.ttl)
+	nonce, err := randomApprovalNonce()
+	if err != nil {
+		return "", "", err
+	}
+	wireID, err := c.wireIDFor(id, expiresAt, now)
+	if err != nil {
+		return "", "", err
+	}
+	approveToken, err = c.issueWithWireID(wireID, true, scope, expiresAt, nonce)
+	if err != nil {
+		return "", "", err
+	}
+	denyToken, err = c.issueWithWireID(wireID, false, scope, expiresAt, nonce)
+	if err != nil {
+		return "", "", err
+	}
+	return approveToken, denyToken, nil
+}
+
+func (c *ApprovalTokenCodec) wireIDFor(approvalID string, expiresAt, now time.Time) (string, error) {
+	if len(approvalID) <= maxInlineApprovalIDLen && !strings.HasPrefix(approvalID, approvalHandlePrefix) {
+		return approvalID, nil
+	}
+	handle, err := randomApprovalHandle()
+	if err != nil {
+		return "", err
+	}
+	if err := c.nonces.BindHandle(handle, approvalID, expiresAt, now); err != nil {
+		return "", err
+	}
+	return handle, nil
+}
+
+func (c *ApprovalTokenCodec) issueWithWireID(wireID string, approved bool, scope ApprovalTokenScope, expiresAt time.Time, rawNonce string) (string, error) {
+	nonce := strings.TrimSpace(rawNonce)
 	if nonce == "" {
 		var err error
 		nonce, err = randomApprovalNonce()
@@ -231,51 +369,22 @@ func (c *ApprovalTokenCodec) Issue(claims ApprovalTokenClaims) (string, error) {
 	}
 
 	action := "deny"
-	if claims.Approved {
+	if approved {
 		action = "approve"
 	}
 	expStr := strconv.FormatInt(expiresAt.Unix(), 36)
-	sig := c.sign(action, id, expStr, nonce, claims.Scope.normalize())
+	sig := c.sign(action, wireID, expStr, nonce, scope.normalize())
 	sigStr := base64.RawURLEncoding.EncodeToString(sig)
-	return action + ":" + id + "." + expStr + "." + nonce + "." + sigStr, nil
+	token := action + ":" + wireID + "." + expStr + "." + nonce + "." + sigStr
+	if len(token) > MaxApprovalCallbackBytes {
+		return "", fmt.Errorf("%w: callback token length %d exceeds %d bytes", ErrApprovalTokenInvalid, len(token), MaxApprovalCallbackBytes)
+	}
+	return token, nil
 }
 
-// IssuePair issues matching `approve:` and `deny:` tokens sharing one nonce and
-// expiry so consuming either decision atomically invalidates the counterpart.
-func (c *ApprovalTokenCodec) IssuePair(approvalID string, scope ApprovalTokenScope) (approveToken, denyToken string, err error) {
-	if c == nil || len(c.secret) == 0 {
-		return "", "", ErrApprovalTokenInvalid
-	}
-	nonce, err := randomApprovalNonce()
-	if err != nil {
-		return "", "", err
-	}
-	expiresAt := c.now().Add(c.ttl)
-	approveToken, err = c.Issue(ApprovalTokenClaims{
-		ApprovalID: approvalID,
-		Approved:   true,
-		Scope:      scope,
-		ExpiresAt:  expiresAt,
-		Nonce:      nonce,
-	})
-	if err != nil {
-		return "", "", err
-	}
-	denyToken, err = c.Issue(ApprovalTokenClaims{
-		ApprovalID: approvalID,
-		Approved:   false,
-		Scope:      scope,
-		ExpiresAt:  expiresAt,
-		Nonce:      nonce,
-	})
-	if err != nil {
-		return "", "", err
-	}
-	return approveToken, denyToken, nil
-}
-
-// Verify checks syntax, HMAC-SHA256 signature (bound to scope), TTL expiry,
-// and single-use nonce consumption in fail-closed order.
+// Verify checks syntax, strict canonical HMAC-SHA256 signature (bound to
+// scope), TTL expiry, and atomic single-use nonce consumption (+ short-handle
+// resolution) in fail-closed order.
 func (c *ApprovalTokenCodec) Verify(raw string, scope ApprovalTokenScope) (ApprovalDecision, error) {
 	if c == nil || len(c.secret) == 0 || c.nonces == nil {
 		return ApprovalDecision{}, ErrApprovalTokenInvalid
@@ -300,8 +409,8 @@ func (c *ApprovalTokenCodec) Verify(raw string, scope ApprovalTokenScope) (Appro
 	if len(parts) != 4 {
 		return ApprovalDecision{}, ErrApprovalTokenInvalid
 	}
-	id, expStr, nonce, sigStr := parts[0], parts[1], parts[2], parts[3]
-	if !validTokenSegment(id) || !validTokenSegment(expStr) || !validTokenSegment(nonce) || sigStr == "" {
+	wireID, expStr, nonce, sigStr := parts[0], parts[1], parts[2], parts[3]
+	if !validTokenSegment(wireID) || !validTokenSegment(expStr) || !validTokenSegment(nonce) || sigStr == "" {
 		return ApprovalDecision{}, ErrApprovalTokenInvalid
 	}
 	expUnix, err := strconv.ParseInt(expStr, 36, 64)
@@ -314,7 +423,7 @@ func (c *ApprovalTokenCodec) Verify(raw string, scope ApprovalTokenScope) (Appro
 	}
 
 	normScope := scope.normalize()
-	expected := c.sign(action, id, expStr, nonce, normScope)
+	expected := c.sign(action, wireID, expStr, nonce, normScope)
 	if !hmac.Equal(sigBytes, expected) {
 		return ApprovalDecision{}, ErrApprovalTokenSignature
 	}
@@ -325,26 +434,35 @@ func (c *ApprovalTokenCodec) Verify(raw string, scope ApprovalTokenScope) (Appro
 		return ApprovalDecision{}, ErrApprovalTokenExpired
 	}
 
-	if err := c.nonces.Consume(id+":"+nonce, expiresAt, now); err != nil {
+	handle := ""
+	if strings.HasPrefix(wireID, approvalHandlePrefix) {
+		handle = wireID
+	}
+	resolvedID, err := c.nonces.consumeAndResolve(wireID+":"+nonce, handle, expiresAt, now)
+	if err != nil {
 		return ApprovalDecision{}, err
+	}
+	approvalID := wireID
+	if handle != "" {
+		approvalID = resolvedID
 	}
 
 	return ApprovalDecision{
 		Platform:   normScope.Platform,
 		ChatID:     normScope.ChatID,
 		SenderID:   normScope.SenderID,
-		ApprovalID: id,
+		ApprovalID: approvalID,
 		Approved:   approved,
 		RawData:    trimmed,
 	}, nil
 }
 
-func (c *ApprovalTokenCodec) sign(action, id, expStr, nonce string, scope ApprovalTokenScope) []byte {
+func (c *ApprovalTokenCodec) sign(action, wireID, expStr, nonce string, scope ApprovalTokenScope) []byte {
 	mac := hmac.New(sha256.New, c.secret)
 	for _, field := range []string{
 		approvalDomainPrefix,
 		action,
-		id,
+		wireID,
 		expStr,
 		nonce,
 		scope.Platform,
@@ -364,6 +482,14 @@ func randomApprovalNonce() (string, error) {
 		return "", fmt.Errorf("imbridge: generate approval nonce: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(buf[:]), nil
+}
+
+func randomApprovalHandle() (string, error) {
+	var buf [approvalHandleByteLen]byte
+	if _, err := rand.Read(buf[:]); err != nil {
+		return "", fmt.Errorf("imbridge: generate approval handle: %w", err)
+	}
+	return approvalHandlePrefix + base64.RawURLEncoding.EncodeToString(buf[:]), nil
 }
 
 func validTokenSegment(s string) bool {

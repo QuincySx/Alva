@@ -87,6 +87,7 @@ type HubService struct {
 	ComposerDrafts      *ComposerDraftsService
 	Documents           *document.Processor
 	Connections         *ConnectionsService
+	Connectors          *ConnectorService
 	LocalEngines        *LocalEnginesService
 	WorkspaceFeatures   *WorkspaceFeaturesService
 	Goals               *GoalsService
@@ -265,6 +266,7 @@ type HubServiceDependencies struct {
 	ComposerDrafts      *ComposerDraftsService
 	Preferences         *PreferencesService
 	Connections         *ConnectionsService
+	Connectors          *ConnectorService
 	Developer           *developer.Service
 	Gateway             *gateway.Local
 	LocalEngines        *LocalEnginesService
@@ -314,8 +316,15 @@ func NewHubServiceWithDependencies(deps HubServiceDependencies) (*HubService, er
 		explicitOptionalModules: deps.ExplicitOptionalModules,
 		launchImageCapable:      deps.LaunchImageCapable,
 		ValidateWaitRecipe:      deps.ValidateWaitRecipe, Approvals: deps.Approvals, Questions: deps.Questions, Gateway: deps.Gateway, Developer: deps.Developer, Preferences: deps.Preferences, ComposerDrafts: deps.ComposerDrafts,
-		Documents: deps.Documents, Connections: deps.Connections, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews, Plugins: deps.Plugins, ArtifactFeedback: deps.ArtifactFeedback, remoteCommands: deps.RemoteCommands,
+		Documents: deps.Documents, Connections: deps.Connections, Connectors: deps.Connectors, LocalEngines: deps.LocalEngines, WorkspaceFeatures: deps.WorkspaceFeatures, Goals: deps.Goals, Companions: deps.Companions, WorkspaceViews: deps.WorkspaceViews, Plugins: deps.Plugins, ArtifactFeedback: deps.ArtifactFeedback, remoteCommands: deps.RemoteCommands,
 		DeveloperWorkspaces: deps.DeveloperWorkspaces, ConversationTabs: deps.ConversationTabs, Worktrees: deps.Worktrees, Shells: deps.Shells, GitReview: deps.GitReview, Transcripts: deps.Transcripts, Search: deps.Search, Changes: deps.Changes, PullRequests: deps.PullRequests}
+	if service.Connectors == nil && dir != "" {
+		connectors, err := NewConnectorService(filepath.Join(dir, "connectors.json"))
+		if err != nil {
+			return nil, err
+		}
+		service.Connectors = connectors
+	}
 	service.Conversations = &ConversationService{service: service}
 	service.Turns = &TurnService{service: service}
 	service.Attention = newAttentionService(service, deps.AttentionSources)

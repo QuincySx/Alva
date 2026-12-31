@@ -218,3 +218,44 @@ func TestConnectorServiceSetEnabledEnforcesFailClosed(t *testing.T) {
 		t.Fatal("expected SetEnabled(true) to reject binding with empty AllowedSenders and OwnerID")
 	}
 }
+
+func TestConnectorServiceLoadFromDiskRejectsDuplicateIDsAndChatCollisions(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "duplicate connector ID",
+			raw: `{"version":1,"connectors":[
+				{"id":"dup-1","name":"A","platform":"feishu","enabled":false},
+				{"id":"dup-1","name":"B","platform":"feishu","enabled":false}
+			]}`,
+		},
+		{
+			name: "active and revoked ID overlap",
+			raw: `{"version":1,"connectors":[
+				{"id":"overlap-1","name":"A","platform":"feishu","enabled":false}
+			],"revoked":[
+				{"id":"overlap-1","name":"A","platform":"feishu","enabled":false,"revoked":true}
+			]}`,
+		},
+		{
+			name: "enabled chat collision across connectors",
+			raw: `{"version":1,"connectors":[
+				{"id":"c1","name":"A","platform":"feishu","enabled":true,"bindings":[{"id":"b1","chatId":"oc_shared","targetKind":"bot","targetId":"bot-1","ownerId":"ou_1"}]},
+				{"id":"c2","name":"B","platform":"feishu","enabled":true,"bindings":[{"id":"b2","chatId":"oc_shared","targetKind":"bot","targetId":"bot-2","ownerId":"ou_2"}]}
+			]}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "connectors.json")
+			if err := os.WriteFile(path, []byte(tc.raw), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewConnectorService(path); err == nil {
+				t.Fatalf("expected NewConnectorService to reject %s", tc.name)
+			}
+		})
+	}
+}

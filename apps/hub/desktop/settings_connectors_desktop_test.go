@@ -3,15 +3,21 @@
 package hubdesktop
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
 	"github.com/QuincySx/Alva/apps/hub"
 	"github.com/QuincySx/Alva/apps/hub/product"
+	"github.com/QuincySx/Alva/extension/imbridge"
 )
 
-func TestSettingsExternalConnectorsCRUDAndFailClosedValidation(t *testing.T) {
+func TestSettingsExternalConnectorsCRUDLiveRouterAndPreservesHiddenBindingFields(t *testing.T) {
 	s, _ := connectionsFixture(t)
+	router := imbridge.NewRouter()
+	if err := s.Connectors.AttachRouter(router); err != nil {
+		t.Fatal(err)
+	}
 	p := NewNativePage(s)
 	tester := openConnectionTestPage(t, p, 1240, 850)
 
@@ -46,7 +52,7 @@ func TestSettingsExternalConnectorsCRUDAndFailClosedValidation(t *testing.T) {
 		t.Fatalf("expected fail-closed validation error when enabled binding lacks owner/allowedSenders, editing=%v problem=%q", p.connections.connectors.editing, p.connections.connectors.problem)
 	}
 
-	// Provide OwnerID -> Save succeeds and persists to isolated connectors.json.
+	// Provide OwnerID -> Save succeeds, persists, AND immediately syncs live imbridge.Router!
 	connectionType(t, tester, "Edit binding owner ID 1", "ou_owner_1")
 	connectionClick(t, tester, "Save external connector")
 	tester.Frame()
@@ -56,34 +62,64 @@ func TestSettingsExternalConnectorsCRUDAndFailClosedValidation(t *testing.T) {
 	if !tester.HasText("飞书告警") || !tester.HasText("已启用") {
 		t.Fatalf("expected saved enabled connector shown in list, texts=%v", tester.Texts())
 	}
+	if !router.IsEnabled() {
+		t.Fatal("saving enabled connector in Desktop UI must immediately enable live IMRouter")
+	}
+	if _, err := router.Route(imbridge.InboundMessage{Platform: "feishu", ChatID: "oc_ops_chat", SenderID: "ou_owner_1", Mentioned: true}); err != nil {
+		t.Fatalf("live IMRouter did not admit newly saved connector binding: %v", err)
+	}
 
-	// Verify persisted on disk under Service.DataDirectory.
-	reloaded, err := product.NewConnectorService(filepath.Join(s.DataDirectory, "connectors.json"))
+	// Seed Workspace and CustomPrompt on the persisted binding, then edit & save via Desktop UI:
+	// both fields MUST survive the edit/save round-trip without being erased.
+	list := s.Connectors.List()
+	if len(list) != 1 {
+		t.Fatalf("expected 1 connector, got %+v", list)
+	}
+	withExtra := list[0].Clone()
+	withExtra.Bindings[0].Workspace = "/repo/alva"
+	withExtra.Bindings[0].CustomPrompt = "Only summarize CI failures."
+	if _, err := s.Connectors.Save(withExtra); err != nil {
+		t.Fatal(err)
+	}
+	p.reloadConnectors()
+	tester.Frame()
+
+	connectionClick(t, tester, "Edit connector 飞书告警")
+	tester.Frame()
+	connectionType(t, tester, "Edit connector name", "飞书告警-更新")
+	connectionClick(t, tester, "Save external connector")
+	tester.Frame()
+	updated, err := s.Connectors.Get(withExtra.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := reloaded.List()
-	if len(list) != 1 || list[0].Name != "飞书告警" || list[0].Platform != hub.IMPlatformFeishu || !list[0].Enabled || len(list[0].Bindings) != 1 || list[0].Bindings[0].TargetKind != hub.ConnectorTargetFactory {
-		t.Fatalf("unexpected persisted connector list: %+v", list)
+	if updated.Name != "飞书告警-更新" || updated.Bindings[0].Workspace != "/repo/alva" || updated.Bindings[0].CustomPrompt != "Only summarize CI failures." {
+		t.Fatalf("edit/save erased Workspace or CustomPrompt: %+v", updated.Bindings[0])
 	}
 
-	// Disable connector -> status badge updates immediately.
-	connectionClick(t, tester, "Toggle connector 飞书告警")
+	// Disable connector in Desktop UI -> live IMRouter immediately stops routing AND ResolveBinding reports Disabled!
+	connectionClick(t, tester, "Toggle connector 飞书告警-更新")
 	tester.Frame()
 	if !tester.HasText("已停用") {
 		t.Fatalf("expected disabled status badge after toggle, texts=%v", tester.Texts())
 	}
+	if router.IsEnabled() {
+		t.Fatal("disabling last connector in Desktop UI must immediately disable live IMRouter")
+	}
+	if resolved, err := s.Connectors.ResolveBinding(withExtra.ID, "oc_ops_chat"); !errors.Is(err, hub.ErrConnectorUnavailable) || resolved.Status != hub.ConnectorStatusDisabled {
+		t.Fatalf("expected immediate Disabled revocation status, err=%v resolved=%+v", err, resolved)
+	}
 
-	// Delete connector -> confirmation & immediate removal from list.
-	connectionClick(t, tester, "Delete connector 飞书告警")
+	// Delete connector in Desktop UI -> live ResolveBinding immediately reports Revoked + ErrConnectorUnavailable.
+	connectionClick(t, tester, "Delete connector 飞书告警-更新")
 	tester.Frame()
-	connectionClick(t, tester, "Confirm delete connector 飞书告警")
+	connectionClick(t, tester, "Confirm delete connector 飞书告警-更新")
 	tester.Frame()
 	if !tester.HasText("暂无外部连接器") {
 		t.Fatalf("expected empty connectors list after delete, texts=%v", tester.Texts())
 	}
-	if _, err := reloaded.Get(list[0].ID); err != nil {
-		// Fresh reload reflects deletion and revocation cascade.
+	if resolved, err := s.Connectors.ResolveBinding(withExtra.ID, "oc_ops_chat"); !errors.Is(err, hub.ErrConnectorUnavailable) || resolved.Status != hub.ConnectorStatusRevoked {
+		t.Fatalf("expected immediate Revoked status after delete, err=%v resolved=%+v", err, resolved)
 	}
 	afterDelete, err := product.NewConnectorService(filepath.Join(s.DataDirectory, "connectors.json"))
 	if err != nil {

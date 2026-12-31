@@ -72,17 +72,31 @@ func (s *ConnectorService) loadFromDisk() error {
 	for _, entry := range payload.Connectors {
 		clean := entry.Normalize().StripSecrets()
 		if clean.ID == "" {
-			continue
+			return errors.New("invalid persisted connector: missing id")
+		}
+		if _, dup := s.connectors[clean.ID]; dup {
+			return fmt.Errorf("duplicate persisted connector id %q", clean.ID)
 		}
 		if err := clean.Validate(); err != nil {
 			return fmt.Errorf("invalid persisted connector %q: %w", clean.ID, err)
+		}
+		if clean.Enabled {
+			if err := s.checkChatConflictsLocked(clean); err != nil {
+				return fmt.Errorf("persisted connector %q conflict: %w", clean.ID, err)
+			}
 		}
 		s.connectors[clean.ID] = clean
 	}
 	for _, entry := range payload.Revoked {
 		clean := entry.Normalize().StripSecrets()
 		if clean.ID == "" {
-			continue
+			return errors.New("invalid persisted revoked connector: missing id")
+		}
+		if _, dup := s.revoked[clean.ID]; dup {
+			return fmt.Errorf("duplicate persisted revoked connector id %q", clean.ID)
+		}
+		if _, overlap := s.connectors[clean.ID]; overlap {
+			return fmt.Errorf("persisted connector id %q appears in both active and revoked lists", clean.ID)
 		}
 		clean.Enabled = false
 		clean.Revoked = true

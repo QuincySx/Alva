@@ -138,6 +138,15 @@ func (a servicePorts) Connections() desktopapi.ConnectionsPort {
 	}
 	return a.local.Connections
 }
+func (a servicePorts) Connectors() desktopapi.ConnectorsPort {
+	if a.client != nil {
+		return a.client.Connectors
+	}
+	if a.local == nil || a.local.Connectors == nil {
+		return nil
+	}
+	return a.local.Connectors
+}
 func (a servicePorts) ConversationTabs() desktopapi.ConversationTabsPort {
 	if a.client != nil {
 		return a.client.ConversationTabs

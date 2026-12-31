@@ -272,8 +272,9 @@ func (a *TelegramAdapter) SendSignedApprovalPrompt(ctx context.Context, chatID, 
 	}
 	chatID = strings.TrimSpace(chatID)
 	approvalID = strings.TrimSpace(approvalID)
-	if chatID == "" || approvalID == "" || strings.TrimSpace(text) == "" {
-		return errors.New("imbridge/telegram: chatID, text, and approvalID are required")
+	senderID = strings.TrimSpace(senderID)
+	if chatID == "" || approvalID == "" || senderID == "" || strings.TrimSpace(text) == "" {
+		return errors.New("imbridge/telegram: chatID, text, approvalID, and senderID are required")
 	}
 	approveData, denyData, err := a.approvalCodec.IssuePair(approvalID, ApprovalTokenScope{
 		Platform: a.Platform(),
@@ -282,6 +283,9 @@ func (a *TelegramAdapter) SendSignedApprovalPrompt(ctx context.Context, chatID, 
 	})
 	if err != nil {
 		return err
+	}
+	if len(approveData) > MaxApprovalCallbackBytes || len(denyData) > MaxApprovalCallbackBytes {
+		return fmt.Errorf("imbridge/telegram: signed callback_data exceeds %d-byte Telegram limit", MaxApprovalCallbackBytes)
 	}
 	payload := map[string]any{
 		"chat_id": chatID,

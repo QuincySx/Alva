@@ -25,7 +25,8 @@ import (
 //	-10: 2026-12-30 per-member pending state in group reviews
 //	-11: 2026-12-30 worker queue blocking reason in status and overview
 //	-17: 2026-12-30 task-scoped supervisor relationships in Bot overview
-const ProtocolRevision int64 = -17
+//	-18: 2026-12-31 ConnectorsPort for live global IM connectors
+const ProtocolRevision int64 = -18
 
 // IDs are local to a protocol revision. Derive them from the port types,
 // independent of which optional services happen to be installed.

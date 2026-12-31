@@ -197,6 +197,14 @@ func TestTelegramAdapterSignedApprovalAntiReplay(t *testing.T) {
 		t.Fatalf("expected 1 signed approval prompt sent, got %d", len(sentButtons))
 	}
 
+	// Empty senderID must be rejected fail-closed with zero HTTP calls.
+	if err := adapter.SendSignedApprovalPrompt(context.Background(), "-200", "Deploy?", "appr-empty-sender", "   "); err == nil {
+		t.Fatal("expected SendSignedApprovalPrompt to reject empty senderID")
+	}
+	if len(sentButtons) != 1 {
+		t.Fatalf("expected zero HTTP call for empty senderID, got %d", len(sentButtons))
+	}
+
 	res, err := adapter.PollOnce(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -206,5 +214,65 @@ func TestTelegramAdapterSignedApprovalAntiReplay(t *testing.T) {
 	}
 	if len(res.Rejections) != 2 || !errors.Is(res.Rejections[0].Err, ErrApprovalTokenInvalid) || !errors.Is(res.Rejections[1].Err, ErrApprovalTokenReplayed) {
 		t.Fatalf("expected unsigned + replay rejections, got %+v", res.Rejections)
+	}
+}
+
+func TestApprovalTokenCodecLongIDsCompactHandlesWithinTelegram64Bytes(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	nonces := NewApprovalNonceStore()
+	codec, err := NewApprovalTokenCodec([]byte("long-id-signing-secret"), 2*time.Minute, nonces)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codec.SetClock(func() time.Time { return now })
+
+	scope := ApprovalTokenScope{Platform: "telegram", ChatID: "-100200300", SenderID: "987654321"}
+	longIDs := []string{
+		"a1b2c3d4e5f60718293a4b5c6d7e8f90",     // 32-char hex (ApprovalBroker format)
+		"550e8400-e29b-41d4-a716-446655440000", // 36-char UUID
+	}
+	for _, fullID := range longIDs {
+		approveTok, denyTok, err := codec.IssuePair(fullID, scope)
+		if err != nil {
+			t.Fatalf("IssuePair(%q) failed: %v", fullID, err)
+		}
+		if len(approveTok) > MaxApprovalCallbackBytes || len(denyTok) > MaxApprovalCallbackBytes {
+			t.Fatalf("token for %q exceeded %d bytes: approve=%d deny=%d", fullID, MaxApprovalCallbackBytes, len(approveTok), len(denyTok))
+		}
+		decision, err := codec.Verify(approveTok, scope)
+		if err != nil {
+			t.Fatalf("Verify(%q) failed: %v", fullID, err)
+		}
+		if decision.ApprovalID != fullID || !decision.Approved {
+			t.Fatalf("expected full ApprovalID %q, got %+v", fullID, decision)
+		}
+		// Direct replay and paired deny token both fail as replayed.
+		if _, err := codec.Verify(approveTok, scope); !errors.Is(err, ErrApprovalTokenReplayed) {
+			t.Fatalf("expected ErrApprovalTokenReplayed on approve replay, got %v", err)
+		}
+		if _, err := codec.Verify(denyTok, scope); !errors.Is(err, ErrApprovalTokenReplayed) {
+			t.Fatalf("expected ErrApprovalTokenReplayed on paired deny replay, got %v", err)
+		}
+	}
+
+	// Expired long-ID handle fails closed and is pruned.
+	expID := "deadbeefcafebabe0123456789abcdef"
+	expTok, _, err := codec.IssuePair(expID, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nonces.PendingHandles() != 1 {
+		t.Fatalf("expected 1 pending handle, got %d", nonces.PendingHandles())
+	}
+	now = now.Add(3 * time.Minute)
+	if _, err := codec.Verify(expTok, scope); !errors.Is(err, ErrApprovalTokenExpired) {
+		t.Fatalf("expected ErrApprovalTokenExpired after TTL, got %v", err)
+	}
+	// Issuing another token triggers expiry pruning of stale handles.
+	if _, _, err := codec.IssuePair("00112233445566778899aabbccddeeff", scope); err != nil {
+		t.Fatal(err)
+	}
+	if nonces.PendingHandles() != 1 {
+		t.Fatalf("expected expired handle pruned leaving 1 active, got %d", nonces.PendingHandles())
 	}
 }
