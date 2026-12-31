@@ -64,7 +64,7 @@ type ModeUIProfile struct {
 type ModeAIProfile struct {
 	CapabilityPacks []string `json:"capabilityPacks,omitempty"`
 	Skills          []string `json:"skills,omitempty"`
-	IsolatePlugins  bool     `json:"isolatePlugins,omitempty"`
+	IsolatePlugins  bool     `json:"isolatePlugins"`
 	AllowedMCP      []string `json:"allowedMcp,omitempty"`
 	AllowedAEP      []string `json:"allowedAep,omitempty"`
 	MemoryScope     string   `json:"memoryScope"`

@@ -330,4 +330,39 @@ func TestBuiltinIsolatePluginsAndLegacyModeJSONNormalization(t *testing.T) {
 	if openApplied.Tools.Shell.Enabled || openApplied.Browser.Enabled {
 		t.Fatalf("non-coding mode failed to prune disallowed tools: %+v", openApplied)
 	}
+
+	// Saving a non-coding mode with explicit IsolatePlugins=false must persist
+	// `"isolatePlugins": false` on disk and survive a fresh ModeService reload
+	// without flipping back to true, while legacy files omitting the key still
+	// normalize to true on reload.
+	dir := t.TempDir()
+	svc, err := NewModeService(dir)
+	if err != nil {
+		t.Fatalf("NewModeService: %v", err)
+	}
+	if _, err := svc.Save(decodedOptOut); err != nil {
+		t.Fatalf("Save explicit opt-out mode: %v", err)
+	}
+	rawSaved, err := os.ReadFile(filepath.Join(dir, decodedOptOut.ID+".json"))
+	if err != nil {
+		t.Fatalf("ReadFile saved mode: %v", err)
+	}
+	if !strings.Contains(string(rawSaved), `"isolatePlugins": false`) {
+		t.Fatalf("expected explicit isolatePlugins=false persisted on disk, got:\n%s", string(rawSaved))
+	}
+	if err := os.WriteFile(filepath.Join(dir, "legacy-review.json"), legacyNonCoding, 0o600); err != nil {
+		t.Fatalf("write legacy mode.json: %v", err)
+	}
+	reloaded, err := NewModeService(dir)
+	if err != nil {
+		t.Fatalf("reload NewModeService: %v", err)
+	}
+	gotOptOut, ok := reloaded.Get(decodedOptOut.ID)
+	if !ok || gotOptOut.AI.IsolatePlugins {
+		t.Fatalf("explicit IsolatePlugins=false flipped after disk reload: ok=%v profile=%+v", ok, gotOptOut)
+	}
+	gotLegacy, ok := reloaded.Get("legacy-review")
+	if !ok || !gotLegacy.AI.IsolatePlugins {
+		t.Fatalf("legacy non-coding mode missing isolatePlugins failed to normalize on reload: ok=%v profile=%+v", ok, gotLegacy)
+	}
 }
