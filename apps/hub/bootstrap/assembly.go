@@ -517,6 +517,11 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		if err != nil {
 			return err
 		}
+		if a.features.Bot {
+			if settings, err = applyCompanionIsolation(ctx, store, branch.SessionID, settings); err != nil {
+				return err
+			}
+		}
 		log, err := repository.OpenSession(ctx, branch.SessionID, branch.NativeSessionID)
 		if err != nil {
 			return err
@@ -678,6 +683,9 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			if companion.SessionID != request.OwnerID || settings.CompanionSkills == nil {
 				return nil, errors.New("companion session requires its explicit restricted Skill scope")
 			}
+			if settings, err = applyCompanionIsolation(ctx, store, request.OwnerID, settings); err != nil {
+				return nil, err
+			}
 			if companion.GroupID != "" {
 				if settings.PersistentMemory {
 					return nil, errors.New("group companion session cannot enable private persistent memory")
@@ -724,9 +732,11 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		var modePromptPlugin *product.ModeContextPlugin
 		var resolvedModePolicy *product.ModeResolvedPolicy
 		var explicitCodingMode bool
+		var allowedModeSkills []string
 		if a.Service != nil && a.Service.DataDirectory != "" {
 			modesDir := filepath.Join(a.Service.DataDirectory, "modes")
 			var capSummary, memSnapshot string
+			var promptFragments []string
 			includeUserMem := companion.GroupID == ""
 			modeSvc, modeErr := product.NewModeService(modesDir)
 			if modeErr != nil {
@@ -735,6 +745,21 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			modeID := modeSvc.SessionModeID(request.OwnerID)
 			if modeID == hub.ModeIDCoding {
 				explicitCodingMode = true
+				if profile, ok := modeSvc.Get(modeID); ok {
+					policy := product.ResolveModePolicy(profile)
+					promptFragments = policy.PromptFragments
+					allowedModeSkills = policy.AllowedSkills
+					if policy.IsolatePlugins || len(policy.AllowedMCP) > 0 {
+						settings.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
+							return !slices.Contains(policy.AllowedMCP, server.ID)
+						})
+					}
+					if policy.IsolatePlugins || len(policy.AllowedAEP) > 0 {
+						settings.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
+							return !slices.Contains(policy.AllowedAEP, bundle.ID)
+						})
+					}
+				}
 			} else if modeID != "" {
 				profile, ok := modeSvc.Get(modeID)
 				if !ok {
@@ -744,6 +769,8 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 				resolvedModePolicy = &policy
 				settings = product.ApplyModePolicyToSettings(settings, policy)
 				capSummary = policy.CapabilitySummary
+				promptFragments = policy.PromptFragments
+				allowedModeSkills = policy.AllowedSkills
 				if !policy.EnableMemory {
 					includeUserMem = false
 				}
@@ -760,9 +787,10 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 				}
 				memSnapshot = memIdx.StartupSnapshot(request.OwnerID, includeUserMem)
 			}
-			if capSummary != "" || memSnapshot != "" {
+			if capSummary != "" || len(promptFragments) > 0 || memSnapshot != "" {
 				modePromptPlugin = &product.ModeContextPlugin{
 					CapabilitySummary: capSummary,
+					PromptFragments:   promptFragments,
 					MemorySnapshot:    memSnapshot,
 				}
 			}
@@ -1039,6 +1067,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 				if scopeErr != nil {
 					return nil, scopeErr
 				}
+				restricted = filterModeSkills(restricted, allowedModeSkills)
 				plugin := skillextension.New(restricted, nativeID, backend)
 				plugins = append(plugins, plugin)
 				trustedTools = append(trustedTools, plugin.Tools()...)

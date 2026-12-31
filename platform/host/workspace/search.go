@@ -18,6 +18,21 @@ import (
 	"github.com/QuincySx/Alva/sdk/kernel/abi"
 )
 
+func matchPathWithRoot(globMatch func(string) bool, p, rootSlash string) bool {
+	if globMatch == nil {
+		return true
+	}
+	if globMatch(p) {
+		return true
+	}
+	if rootSlash != "" && rootSlash != "." {
+		if rel, ok := strings.CutPrefix(p, rootSlash+"/"); ok && globMatch(rel) {
+			return true
+		}
+	}
+	return false
+}
+
 type SearchMatch struct {
 	Path   string `json:"path"`
 	Line   int    `json:"line,omitempty"`
@@ -113,7 +128,7 @@ func (w *Workspace) SearchWithOptions(ctx context.Context, path string, opts Sea
 	var re *regexp.Regexp
 	if opts.Regex {
 		var err error
-		re, err = regexp.Compile(opts.Query)
+		re, err = regexp.Compile("(?m)" + opts.Query)
 		if err != nil {
 			return SearchResult{}, fmt.Errorf("invalid regex query: %w", err)
 		}
@@ -177,7 +192,7 @@ func (w *Workspace) SearchWithOptions(ctx context.Context, path string, opts Sea
 			}
 			return nil
 		}
-		if globMatch != nil && !globMatch(p) {
+		if !matchPathWithRoot(globMatch, p, rootSlash) {
 			return nil
 		}
 		absolute := filepath.Join(root.path, filepath.FromSlash(p))
@@ -233,23 +248,33 @@ func (w *Workspace) SearchWithOptions(ctx context.Context, path string, opts Sea
 		if !utf8.Valid(data) {
 			return nil
 		}
-		for offset := 0; offset < len(data); {
-			var start, matchLen int
-			if re != nil {
-				loc := re.FindIndex(data[offset:])
-				if loc == nil {
-					break
+		if re != nil {
+			remaining := 20 - len(matches)
+			locs := re.FindAllIndex(data, remaining+1)
+			for i, loc := range locs {
+				if i == remaining {
+					truncated = true
+					return stop
 				}
-				start = offset + loc[0]
-				matchLen = loc[1] - loc[0]
-			} else {
-				index := bytes.Index(data[offset:], []byte(opts.Query))
-				if index < 0 {
-					break
+				start := loc[0]
+				end := start + 256
+				if end > len(data) {
+					end = len(data)
 				}
-				start = offset + index
-				matchLen = len(opts.Query)
+				for end < len(data) && end > start && !utf8.RuneStart(data[end]) {
+					end--
+				}
+				line := 1 + bytes.Count(data[:start], []byte{'\n'})
+				matches = append(matches, SearchMatch{Path: p, Line: line, Offset: start, Text: string(data[start:end])})
 			}
+			return nil
+		}
+		for offset := 0; offset < len(data); {
+			index := bytes.Index(data[offset:], []byte(opts.Query))
+			if index < 0 {
+				break
+			}
+			start := offset + index
 			end := start + 256
 			if end > len(data) {
 				end = len(data)
@@ -263,15 +288,7 @@ func (w *Workspace) SearchWithOptions(ctx context.Context, path string, opts Sea
 				truncated = true
 				return stop
 			}
-			if matchLen <= 0 {
-				_, size := utf8.DecodeRune(data[start:])
-				if size <= 0 {
-					size = 1
-				}
-				offset = start + size
-			} else {
-				offset = start + matchLen
-			}
+			offset = start + len(opts.Query)
 		}
 		return nil
 	})
@@ -349,7 +366,7 @@ func (w *Workspace) FindFiles(ctx context.Context, path, pattern string, limit i
 			}
 			return nil
 		}
-		if globMatch != nil && !globMatch(p) {
+		if !matchPathWithRoot(globMatch, p, rootSlash) {
 			return nil
 		}
 		absolute := filepath.Join(root.path, filepath.FromSlash(p))

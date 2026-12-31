@@ -42,8 +42,15 @@ type workspaceModesState struct {
 	kanbanOpen           bool
 	creatorOpen          bool
 	creatorName          string
+	creatorPrompt        string
 	creatorPacks         map[string]bool
+	creatorAllowedMCP    map[string]bool
+	creatorAllowedAEP    map[string]bool
 	creatorProblem       string
+	pluginsLoaded        bool
+	pluginsLoading       bool
+	pluginsMCP           []hub.MCPServer
+	pluginsAEP           []hub.AEPBundle
 	memoryOpen           bool
 	memoryLoaded         bool
 	memoryWorkspace      string
@@ -772,6 +779,7 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 			closeBtn.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(closeFg) })
 		})
 		ui.TextInput(c.Key("mode-creator-name"), &m.creatorName).Label("模式名称").Placeholder("例如：只读代码审阅").FillWidth()
+		ui.TextInput(c.Key("mode-creator-prompt"), &m.creatorPrompt).Label("专属指令").Placeholder("专属指令（可选）").FillWidth()
 		// Coarse capability pack toggles (instant state, 1 click per pack).
 		packs := []struct{ id, label string }{
 			{hub.CapabilityPackWeb, "联网"},
@@ -810,6 +818,72 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 				})
 			}
 		})
+		mcpServers, aepBundles := p.configuredPluginOptions()
+		if len(mcpServers) > 0 || len(aepBundles) > 0 {
+			if m.creatorAllowedMCP == nil {
+				m.creatorAllowedMCP = map[string]bool{}
+			}
+			if m.creatorAllowedAEP == nil {
+				m.creatorAllowedAEP = map[string]bool{}
+			}
+			ui.Column(c.Key("mode-creator-plugins")).FillWidth().Gap(4).Children(func() {
+				ui.Text(c, "MCP / 插件").FontSize(11).TextColor(t.TextMuted)
+				ui.Row(c).FillWidth().Gap(4).Wrap().Children(func() {
+					for _, srv := range mcpServers {
+						srv := srv
+						on := m.creatorAllowedMCP[srv.ID]
+						label := srv.Name
+						if strings.TrimSpace(label) == "" {
+							label = srv.ID
+						}
+						chip := ui.ButtonBase(c.Key("mode-mcp:"+srv.ID)).Label("MCP "+label).
+							Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
+							m.creatorAllowedMCP[srv.ID] = !on
+						})
+						if on {
+							chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+								painter.Stroke(r, t.Accent.Alpha(0.5), 6, 1)
+							})
+						} else {
+							chip.Background(t.SurfaceHover)
+						}
+						chip.Children(func() {
+							fg := t.TextMuted
+							if on {
+								fg = t.Accent
+							}
+							ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
+						})
+					}
+					for _, bundle := range aepBundles {
+						bundle := bundle
+						on := m.creatorAllowedAEP[bundle.ID]
+						label := bundle.Name
+						if strings.TrimSpace(label) == "" {
+							label = bundle.ID
+						}
+						chip := ui.ButtonBase(c.Key("mode-aep:"+bundle.ID)).Label("插件 "+label).
+							Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
+							m.creatorAllowedAEP[bundle.ID] = !on
+						})
+						if on {
+							chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+								painter.Stroke(r, t.Accent.Alpha(0.5), 6, 1)
+							})
+						} else {
+							chip.Background(t.SurfaceHover)
+						}
+						chip.Children(func() {
+							fg := t.TextMuted
+							if on {
+								fg = t.Accent
+							}
+							ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
+						})
+					}
+				})
+			})
+		}
 		if m.creatorProblem != "" {
 			ui.Text(c, m.creatorProblem).FontSize(11).TextColor(t.Danger).Wrap()
 		}
@@ -830,11 +904,38 @@ func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
 				}
 				p.switchWorkspaceMode(profile.ID)
 				m.creatorName = ""
+				m.creatorPrompt = ""
+				m.creatorAllowedMCP = map[string]bool{}
+				m.creatorAllowedAEP = map[string]bool{}
 				m.creatorProblem = ""
 				m.creatorOpen = false
 			})
 		})
 	})
+}
+
+func (p *NativePage) configuredPluginOptions() ([]hub.MCPServer, []hub.AEPBundle) {
+	m := p.ensureModes()
+	if p.settingsForm.loaded && p.settingsForm.view.App {
+		m.pluginsMCP = p.settingsForm.view.Capabilities.MCP
+		m.pluginsAEP = p.settingsForm.view.Capabilities.AEP
+		m.pluginsLoaded = true
+	}
+	if !m.pluginsLoaded && !m.pluginsLoading && p.api().Settings() != nil {
+		m.pluginsLoading = true
+		go func() {
+			view, err := p.api().Settings().Load(p.ctx, product.SettingsScope{App: true})
+			p.dispatch(func() {
+				m.pluginsLoading = false
+				if err == nil {
+					m.pluginsLoaded = true
+					m.pluginsMCP = view.Capabilities.MCP
+					m.pluginsAEP = view.Capabilities.AEP
+				}
+			})
+		}()
+	}
+	return m.pluginsMCP, m.pluginsAEP
 }
 
 func (m *workspaceModesState) createConversationMode(name string) (hub.ModeProfile, error) {
@@ -861,6 +962,27 @@ func (m *workspaceModesState) createConversationMode(name string) (hub.ModeProfi
 	}
 	slices.Sort(packs)
 	profile.AI.CapabilityPacks = packs
+	if prompt := strings.TrimSpace(m.creatorPrompt); prompt != "" {
+		profile.AI.PromptFragments = []string{prompt}
+	} else {
+		profile.AI.PromptFragments = nil
+	}
+	var allowedMCP, allowedAEP []string
+	for id, on := range m.creatorAllowedMCP {
+		if on {
+			allowedMCP = append(allowedMCP, id)
+		}
+	}
+	for id, on := range m.creatorAllowedAEP {
+		if on {
+			allowedAEP = append(allowedAEP, id)
+		}
+	}
+	slices.Sort(allowedMCP)
+	slices.Sort(allowedAEP)
+	profile.AI.AllowedMCP = allowedMCP
+	profile.AI.AllowedAEP = allowedAEP
+	profile.AI.IsolatePlugins = len(m.pluginsMCP) > 0 || len(m.pluginsAEP) > 0 || len(allowedMCP) > 0 || len(allowedAEP) > 0
 	if !m.creatorPacks[hub.CapabilityPackMemory] {
 		profile.AI.MemoryScope = hub.ModeMemoryScopeNone
 	}

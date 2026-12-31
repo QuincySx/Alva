@@ -16,10 +16,12 @@ import (
 	"github.com/QuincySx/Alva/sdk/agent/core"
 )
 
-// ModeContextPlugin contributes the resolved ModeProfile capability summary
-// and cache-stable MEMORY.md snapshot as a separate system prompt part.
+// ModeContextPlugin contributes the resolved ModeProfile capability summary,
+// explicit mode prompt fragments, and cache-stable MEMORY.md snapshot as a
+// separate system prompt part.
 type ModeContextPlugin struct {
 	CapabilitySummary string
+	PromptFragments   []string
 	MemorySnapshot    string
 }
 
@@ -29,6 +31,11 @@ func (p ModeContextPlugin) Register(_ context.Context, r *core.Registrar) error 
 	var parts []string
 	if s := strings.TrimSpace(p.CapabilitySummary); s != "" {
 		parts = append(parts, s)
+	}
+	for _, frag := range p.PromptFragments {
+		if f := strings.TrimSpace(frag); f != "" {
+			parts = append(parts, f)
+		}
 	}
 	if m := strings.TrimSpace(p.MemorySnapshot); m != "" {
 		parts = append(parts, m)
@@ -66,10 +73,25 @@ func ApplyModePolicyToSettings(settings hub.Settings, policy ModeResolvedPolicy)
 	}
 	if !policy.EnableCoding {
 		out.Commands = hub.CommandSettings{}
-		out.AEP = nil
+	}
+	if !policy.EnableCoding || policy.IsolatePlugins {
+		out.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
+			return !slices.Contains(policy.AllowedAEP, bundle.ID)
+		})
 		out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
 			return !slices.Contains(policy.AllowedMCP, server.ID)
 		})
+	} else {
+		if len(policy.AllowedMCP) > 0 {
+			out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
+				return !slices.Contains(policy.AllowedMCP, server.ID)
+			})
+		}
+		if len(policy.AllowedAEP) > 0 {
+			out.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
+				return !slices.Contains(policy.AllowedAEP, bundle.ID)
+			})
+		}
 	}
 	if !policy.EnableBrowser {
 		out.Browser.Enabled = false
@@ -103,8 +125,11 @@ type ModeResolvedPolicy struct {
 	ReadOnlyFiles     bool
 	DraftOnlySend     bool
 	ToolSearchOnly    bool
+	IsolatePlugins    bool
 	AllowedSkills     []string
 	AllowedMCP        []string
+	AllowedAEP        []string
+	PromptFragments   []string
 	MountedPackNames  []string
 	CapabilitySummary string
 }
@@ -667,9 +692,12 @@ func ResolveModePolicy(profile hub.ModeProfile) ModeResolvedPolicy {
 		ModeID:         profile.ID,
 		MemoryScope:    profile.AI.MemoryScope,
 		DraftOnlySend:  profile.AI.DraftOnlySend,
-		ToolSearchOnly: profile.AI.ToolSearchOnly,
-		AllowedSkills:  append([]string(nil), profile.AI.Skills...),
-		AllowedMCP:     append([]string(nil), profile.AI.AllowedMCP...),
+		ToolSearchOnly:  profile.AI.ToolSearchOnly,
+		IsolatePlugins:  profile.AI.IsolatePlugins,
+		AllowedSkills:   append([]string(nil), profile.AI.Skills...),
+		AllowedMCP:      append([]string(nil), profile.AI.AllowedMCP...),
+		AllowedAEP:      append([]string(nil), profile.AI.AllowedAEP...),
+		PromptFragments: append([]string(nil), profile.AI.PromptFragments...),
 	}
 	seen := map[string]bool{}
 	var mounted []string

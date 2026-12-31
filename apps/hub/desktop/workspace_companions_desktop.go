@@ -347,11 +347,18 @@ func (p *NativePage) reloadWorkspaceCompanions() {
 		})
 	}()
 }
+func cloneDesktopCompanionProfile(profile hub.CompanionProfile) hub.CompanionProfile {
+	profile.Skills = append([]hub.CompanionSkill(nil), profile.Skills...)
+	profile.Target.RequiredCapabilities = append([]string(nil), profile.Target.RequiredCapabilities...)
+	profile.AllowedMCP = append([]string(nil), profile.AllowedMCP...)
+	profile.AllowedAEP = append([]string(nil), profile.AllowedAEP...)
+	return profile
+}
+
 func (p *NativePage) selectWorkspaceCompanion(profile hub.CompanionProfile) {
 	p.botState().closeThread()
 	v := &p.companions
-	profile.Skills = append([]hub.CompanionSkill(nil), profile.Skills...)
-	v.profile = profile
+	v.profile = cloneDesktopCompanionProfile(profile)
 	v.group = hub.CompanionGroup{}
 	v.groupDraft = hub.CompanionGroup{}
 	v.groupEpoch++
@@ -544,7 +551,7 @@ func (p *NativePage) saveWorkspaceCompanion() {
 				v.problem = err.Error()
 				return
 			}
-			v.profile = saved
+			v.profile = cloneDesktopCompanionProfile(saved)
 			v.switchDraft(companionDraftKey{profile: saved.ID, workspace: saved.Workspace})
 			v.selected = saved.ID
 			v.editor = ""
@@ -712,7 +719,7 @@ func (p *NativePage) submitWorkspacePrivateBot(prompt string) {
 						v.problem = "Bot 的项目已变化，请重新选择。"
 						return
 					}
-					v.profile = fresh
+					v.profile = cloneDesktopCompanionProfile(fresh)
 					v.problem = "Bot 配置已变化，请重新确认。"
 				}
 				return
@@ -905,7 +912,7 @@ func (p *NativePage) toggleWorkspaceCompanion() {
 				return
 			}
 			if kind == "profile" {
-				v.profile = profile
+				v.profile = cloneDesktopCompanionProfile(profile)
 			} else {
 				v.group = group
 			}
@@ -1522,10 +1529,107 @@ func (p *NativePage) buildWorkspaceCompanionProfile(c *ui.Context) {
 				})
 
 				p.buildWorkspaceCompanionSkills(c, resolvedWS)
+				p.buildWorkspaceCompanionPlugins(c)
 			})
 		})
 	})
 
+}
+
+func (p *NativePage) buildWorkspaceCompanionPlugins(c *ui.Context) {
+	v := &p.companions
+	t := c.Theme()
+	ui.Column(c.Key("profile-plugins-field")).FillWidth().Gap(10).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "插件与 MCP 隔离").FontSize(workspaceFontBody).FontWeight(500).TextColor(t.TextMuted).Grow(1)
+			kit.Switch(c, &v.profile.IsolatePlugins, "Isolate companion plugins", kit.SwitchProps{
+				Key:      "companion-isolate-plugins",
+				Disabled: v.busy,
+			}).Tooltip("开启后仅挂载勾选的 MCP/插件，与其他 Bot 互不牵扯")
+		})
+		if !v.profile.IsolatePlugins {
+			return
+		}
+		mcpServers, aepBundles := p.configuredPluginOptions()
+		if len(mcpServers) == 0 && len(aepBundles) == 0 {
+			ui.Text(c, "暂无已安装 MCP/插件").FontSize(workspaceFontCaption).TextColor(t.TextMuted)
+			return
+		}
+		toggleID := func(list *[]string, id string) {
+			next := make([]string, 0, len(*list)+1)
+			removed := false
+			for _, x := range *list {
+				if x == id {
+					removed = true
+					continue
+				}
+				next = append(next, x)
+			}
+			if !removed {
+				next = append(next, id)
+				slices.Sort(next)
+			}
+			if len(next) == 0 {
+				*list = nil
+				return
+			}
+			*list = next
+		}
+		ui.Row(c.Key("companion-plugin-chips")).FillWidth().Gap(6).Wrap().Children(func() {
+			for _, srv := range mcpServers {
+				srv := srv
+				on := slices.Contains(v.profile.AllowedMCP, srv.ID)
+				label := srv.Name
+				if strings.TrimSpace(label) == "" {
+					label = srv.ID
+				}
+				chip := ui.ButtonBase(c.Key("bot-mcp:"+srv.ID)).Label("Bot MCP "+label).
+					Padding(4, 10).Radius(8).Selected(on).Disabled(v.busy).OnClick(func() {
+					toggleID(&v.profile.AllowedMCP, srv.ID)
+				})
+				if on {
+					chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+						painter.Stroke(r, t.Accent.Alpha(0.5), 8, 1)
+					})
+				} else {
+					chip.Background(t.SurfaceHover)
+				}
+				chip.Children(func() {
+					fg := t.TextMuted
+					if on {
+						fg = t.Accent
+					}
+					ui.Text(c, "MCP · "+label).FontSize(workspaceFontCaption).TextColor(fg).SingleLine()
+				})
+			}
+			for _, bundle := range aepBundles {
+				bundle := bundle
+				on := slices.Contains(v.profile.AllowedAEP, bundle.ID)
+				label := bundle.Name
+				if strings.TrimSpace(label) == "" {
+					label = bundle.ID
+				}
+				chip := ui.ButtonBase(c.Key("bot-aep:"+bundle.ID)).Label("Bot plugin "+label).
+					Padding(4, 10).Radius(8).Selected(on).Disabled(v.busy).OnClick(func() {
+					toggleID(&v.profile.AllowedAEP, bundle.ID)
+				})
+				if on {
+					chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
+						painter.Stroke(r, t.Accent.Alpha(0.5), 8, 1)
+					})
+				} else {
+					chip.Background(t.SurfaceHover)
+				}
+				chip.Children(func() {
+					fg := t.TextMuted
+					if on {
+						fg = t.Accent
+					}
+					ui.Text(c, "插件 · "+label).FontSize(workspaceFontCaption).TextColor(fg).SingleLine()
+				})
+			}
+		})
+	})
 }
 
 func (p *NativePage) buildWorkspaceCompanionSkills(c *ui.Context, effectiveWorkspace string) {
@@ -2356,8 +2460,7 @@ func (p *NativePage) cancelWorkspaceCompanionProfile() {
 	wasNew := v.profile.ID == "" && v.selected == ""
 	for _, saved := range v.profiles {
 		if saved.ID == v.profile.ID {
-			v.profile = saved
-			v.profile.Skills = append([]hub.CompanionSkill(nil), saved.Skills...)
+			v.profile = cloneDesktopCompanionProfile(saved)
 			break
 		}
 	}

@@ -27,6 +27,9 @@ type CompanionProfile struct {
 	PermissionPolicy PermissionPolicy `json:"permission_policy"`
 	Workspace        string           `json:"workspace,omitempty"`
 	Skills           []CompanionSkill `json:"skills,omitempty"`
+	IsolatePlugins   bool             `json:"isolate_plugins,omitempty"`
+	AllowedMCP       []string         `json:"allowed_mcp,omitempty"`
+	AllowedAEP       []string         `json:"allowed_aep,omitempty"`
 	Enabled          bool             `json:"enabled"`
 	Deleted          bool             `json:"deleted,omitempty"`
 	CreatedAt        int64            `json:"created_at"`
@@ -56,6 +59,12 @@ func (p CompanionProfile) Validate() error {
 		}
 		seen[s.Name] = true
 	}
+	if err := validateCompanionPluginIDs("MCP", p.AllowedMCP); err != nil {
+		return err
+	}
+	if err := validateCompanionPluginIDs("AEP", p.AllowedAEP); err != nil {
+		return err
+	}
 	if err := p.Target.Validate(); err != nil {
 		return err
 	}
@@ -69,6 +78,20 @@ func (p CompanionProfile) Validate() error {
 }
 func companionText(s string, n int) bool {
 	return strings.TrimSpace(s) != "" && len(s) <= n && utf8.ValidString(s) && !strings.ContainsAny(s, "\x00\r\n")
+}
+
+func validateCompanionPluginIDs(kind string, ids []string) error {
+	if len(ids) > 32 {
+		return errors.New("at most 32 allowed " + kind + " bindings per companion")
+	}
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if !companionText(id, 128) || seen[id] {
+			return errors.New("invalid or duplicate allowed " + kind + " binding")
+		}
+		seen[id] = true
+	}
+	return nil
 }
 
 type CompanionSkill struct {

@@ -349,4 +349,37 @@ func TestSearchFilesRegexGlobAndFindFiles(t *testing.T) {
 	if len(lfr.Paths) != 2 || !lfr.Truncated {
 		t.Fatalf("expected 2 paths with truncated=true, got %+v", lfr)
 	}
+
+	// Multiline ^ anchor matches functions on non-first lines and never re-anchors mid-line.
+	anchored, err := executeFile(t, w, tools, "search_files", `{"path":"pkg","query":"^func ComputeTotal","regex":true,"glob":"alpha*.go"}`)
+	if err != nil || anchored.IsError {
+		t.Fatalf("anchored regex search failed: %+v %v", anchored, err)
+	}
+	var asr struct {
+		Matches []struct {
+			Path string `json:"path"`
+			Line int    `json:"line"`
+		} `json:"matches"`
+	}
+	if err := json.Unmarshal([]byte(anchored.Content[0].Text), &asr); err != nil {
+		t.Fatal(err)
+	}
+	if len(asr.Matches) != 1 || asr.Matches[0].Path != "pkg/alpha.go" || asr.Matches[0].Line != 3 {
+		t.Fatalf("unexpected multiline/subdir regex search result: %+v", asr)
+	}
+
+	// Subdirectory path + relative pattern works in find_files too.
+	subFind, err := executeFile(t, w, tools, "find_files", `{"path":"pkg","pattern":"alpha_test.go"}`)
+	if err != nil || subFind.IsError {
+		t.Fatalf("subdir find_files failed: %+v %v", subFind, err)
+	}
+	var sfr struct {
+		Paths []string `json:"paths"`
+	}
+	if err := json.Unmarshal([]byte(subFind.Content[0].Text), &sfr); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sfr.Paths, []string{"pkg/alpha_test.go"}) {
+		t.Fatalf("unexpected subdir find_files result: %+v", sfr)
+	}
 }

@@ -33,6 +33,8 @@ func companionReceiptError() error {
 func cloneCompanionProfile(p hub.CompanionProfile) hub.CompanionProfile {
 	p.Skills = append([]hub.CompanionSkill(nil), p.Skills...)
 	p.Target.RequiredCapabilities = append([]string(nil), p.Target.RequiredCapabilities...)
+	p.AllowedMCP = append([]string(nil), p.AllowedMCP...)
+	p.AllowedAEP = append([]string(nil), p.AllowedAEP...)
 	return p
 }
 func cloneCompanionGroup(g hub.CompanionGroup) hub.CompanionGroup {
@@ -66,8 +68,7 @@ func (s *CompanionService) readGroup(ctx context.Context, owner, id string) (hub
 	return cloneCompanionGroup(g), nil
 }
 func (s *CompanionService) saveProfile(ctx context.Context, p hub.CompanionProfile, expected uint64) (hub.CompanionProfile, error) {
-	p.Skills = append([]hub.CompanionSkill(nil), p.Skills...)
-	p.Target.RequiredCapabilities = append([]string(nil), p.Target.RequiredCapabilities...)
+	p = cloneCompanionProfile(p)
 	if err := p.Validate(); err != nil {
 		return hub.CompanionProfile{}, err
 	}
@@ -78,8 +79,7 @@ func (s *CompanionService) saveProfile(ctx context.Context, p hub.CompanionProfi
 	if err != nil {
 		return hub.CompanionProfile{}, companionError(err)
 	}
-	out.Skills = append([]hub.CompanionSkill(nil), out.Skills...)
-	out.Target.RequiredCapabilities = append([]string(nil), out.Target.RequiredCapabilities...)
+	out = cloneCompanionProfile(out)
 	if !validCompanion(out, p.OwnerID, p.ID) || out.Revision != expected+1 {
 		return hub.CompanionProfile{}, companionReceiptError()
 	}
@@ -91,8 +91,7 @@ func (s *CompanionService) saveProfile(ctx context.Context, p hub.CompanionProfi
 	if err != nil {
 		return hub.CompanionProfile{}, err
 	}
-	committed.Skills = append([]hub.CompanionSkill(nil), committed.Skills...)
-	committed.Target.RequiredCapabilities = append([]string(nil), committed.Target.RequiredCapabilities...)
+	committed = cloneCompanionProfile(committed)
 	if !reflect.DeepEqual(committed, out) {
 		return hub.CompanionProfile{}, companionReceiptError()
 	}

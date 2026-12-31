@@ -66,7 +66,9 @@ type ModeUIProfile struct {
 type ModeAIProfile struct {
 	CapabilityPacks []string `json:"capabilityPacks,omitempty"`
 	Skills          []string `json:"skills,omitempty"`
+	IsolatePlugins  bool     `json:"isolatePlugins,omitempty"`
 	AllowedMCP      []string `json:"allowedMcp,omitempty"`
+	AllowedAEP      []string `json:"allowedAep,omitempty"`
 	MemoryScope     string   `json:"memoryScope"`
 	PromptFragments []string `json:"promptFragments,omitempty"`
 	ToolSearchOnly  bool     `json:"toolSearchOnly,omitempty"`
@@ -134,6 +136,7 @@ func (m ModeProfile) Clone() ModeProfile {
 	out.AI.CapabilityPacks = append([]string(nil), m.AI.CapabilityPacks...)
 	out.AI.Skills = append([]string(nil), m.AI.Skills...)
 	out.AI.AllowedMCP = append([]string(nil), m.AI.AllowedMCP...)
+	out.AI.AllowedAEP = append([]string(nil), m.AI.AllowedAEP...)
 	out.AI.PromptFragments = append([]string(nil), m.AI.PromptFragments...)
 	return out
 }

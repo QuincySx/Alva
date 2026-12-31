@@ -242,6 +242,11 @@ func (p *NativePage) loadSettingsForm() {
 func (p *NativePage) acceptSettingsView(view product.SettingsView) {
 	f := &p.settingsForm
 	f.view, f.loaded = view, true
+	if view.App {
+		p.modes.pluginsMCP = view.Capabilities.MCP
+		p.modes.pluginsAEP = view.Capabilities.AEP
+		p.modes.pluginsLoaded = true
+	}
 	p.acceptPermissionDefault(view.DefaultPermission) // Every read carries the committed default.
 	f.scope = product.SettingsScope{App: view.App, SessionID: view.SessionID}
 	f.sessionOnly = view.SessionID != "" && !view.App
