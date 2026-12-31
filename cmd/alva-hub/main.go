@@ -62,6 +62,9 @@ func run(ctx context.Context, args []string, input io.ReadCloser, output, diagno
 	if len(args) > 0 && args[0] == "plugin-exec" {
 		return runPluginExec(ctx, args[1:], input, output, diagnostic)
 	}
+	if len(args) > 0 && args[0] == "miniapp" {
+		return runMiniapp(ctx, args[1:], output, diagnostic)
+	}
 	flags := flag.NewFlagSet("alva-hub", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	var startup hubcli.StartupFlags

@@ -280,6 +280,15 @@ func (p *NativePage) setInstalledPluginEnabled(item hub.InstalledPlugin, enabled
 				v.packageProblem = "更新扩展包状态失败：" + err.Error()
 				return
 			}
+			if !enabled {
+				if p.miniapp.activePluginID == item.ID {
+					p.exitMiniapp()
+				}
+				if p.workspaceReturn.miniappID == item.ID {
+					p.workspaceReturn.miniappID = ""
+					p.workspaceReturn.restoreMiniapp = false
+				}
+			}
 			if items != nil {
 				v.packages = items
 				p.syncInstalledPlugins(items)
@@ -357,6 +366,15 @@ func (p *NativePage) uninstallInstalledPlugin(item hub.InstalledPlugin) {
 	if port == nil || v.packagesBusy {
 		return
 	}
+	// Release any active miniapp session/lease for this plugin BEFORE Uninstall
+	// so PluginsService.Uninstall's lease drain does not self-deadlock on our own live lease.
+	if p.miniapp.activePluginID == item.ID {
+		p.exitMiniapp()
+	}
+	if p.workspaceReturn.miniappID == item.ID {
+		p.workspaceReturn.miniappID = ""
+		p.workspaceReturn.restoreMiniapp = false
+	}
 	v.packagesBusy = true
 	v.packageProblem = ""
 	v.packageNotice = ""
@@ -376,6 +394,13 @@ func (p *NativePage) uninstallInstalledPlugin(item hub.InstalledPlugin) {
 			if err != nil {
 				v.packageProblem = "卸载扩展包失败：" + err.Error()
 				return
+			}
+			if p.miniapp.activePluginID == item.ID {
+				p.exitMiniapp()
+			}
+			if p.workspaceReturn.miniappID == item.ID {
+				p.workspaceReturn.miniappID = ""
+				p.workspaceReturn.restoreMiniapp = false
 			}
 			v.packageNotice = "已卸载 " + item.Name
 			if items != nil {
@@ -504,6 +529,47 @@ func (p *NativePage) buildInstalledPluginPackagesGroup(c *ui.Context) {
 						workspacePluginChip(c, "rcap:"+capName, capName, theme.UI(pl.Surface), theme.UI(pl.Secondary))
 					}
 				})
+				if m := r.Manifest.Miniapp; m != nil {
+					stateDirs := r.Manifest.EffectiveMiniappStateDirs()
+					ui.Row(c.Key("pkg-receipt-miniapp")).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+						ui.Text(c, "入口").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+						workspacePluginChip(c, "rminiapp-entry", m.Entry, theme.UI(pl.Surface), theme.UI(pl.Secondary))
+						if len(stateDirs) > 0 {
+							ui.Text(c, "状态目录").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+							for _, dir := range stateDirs {
+								workspacePluginChip(c, "rminiapp-state:"+dir, dir, theme.UI(pl.Surface), theme.UI(pl.Secondary))
+							}
+						}
+						if len(m.MediaDirs) > 0 {
+							ui.Text(c, "媒体目录").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+							for _, dir := range m.MediaDirs {
+								workspacePluginChip(c, "rminiapp-media:"+dir, dir, theme.UI(pl.Surface), theme.UI(pl.Secondary))
+							}
+						}
+					})
+				}
+				if req := r.Manifest.Requires; req != nil && (len(req.MCP) > 0 || len(req.Connectors) > 0 || len(req.Tools) > 0) {
+					ui.Row(c.Key("pkg-receipt-requires")).FillWidth().Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+						if len(req.MCP) > 0 {
+							ui.Text(c, "MCP").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+							for _, id := range req.MCP {
+								workspacePluginChip(c, "rreq-mcp:"+id, id, theme.UI(pl.WarningBg), theme.UI(pl.Warning))
+							}
+						}
+						if len(req.Connectors) > 0 {
+							ui.Text(c, "连接器").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+							for _, id := range req.Connectors {
+								workspacePluginChip(c, "rreq-conn:"+id, id, theme.UI(pl.WarningBg), theme.UI(pl.Warning))
+							}
+						}
+						if len(req.Tools) > 0 {
+							ui.Text(c, "工具").FontSize(workspaceFontCaption).TextColor(t.TextMuted).SingleLine()
+							for _, name := range req.Tools {
+								workspacePluginChip(c, "rreq-tool:"+name, name, theme.UI(pl.WarningBg), theme.UI(pl.Warning))
+							}
+						}
+					})
+				}
 				ui.Row(c.Key("pkg-receipt-actions")).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					confirmLabel := "确认安装"
 					if r.VersionChange == "upgrade" {
@@ -544,6 +610,14 @@ func (p *NativePage) buildInstalledPluginPackagesGroup(c *ui.Context) {
 						ui.Text(c, item.Name).FontSize(workspaceFontBody).FontWeight(theme.FontWeightStrong).TextColor(t.Text).SingleLine().Tooltip(item.ID)
 						workspacePluginChip(c, "pkg-ver:"+item.ID, "v"+item.Version, theme.UI(pl.Subtle), theme.UI(pl.Secondary))
 					})
+					if item.Manifest.Miniapp != nil && item.Enabled {
+						kit.Button(c, "打开应用", kit.ButtonProps{
+							Key:      "pkg-open-miniapp:" + item.ID,
+							Kind:     kit.Secondary,
+							Disabled: v.packagesBusy,
+							OnClick:  func() { p.openMiniapp(item.ID) },
+						})
+					}
 					kit.Button(c, "授权", kit.ButtonProps{
 						Key:      "pkg-approve:" + item.ID,
 						Kind:     kit.Ghost,
