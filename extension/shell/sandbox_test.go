@@ -154,6 +154,50 @@ func TestShellDescribeEffectReflectsSandboxConfig(t *testing.T) {
 	}
 }
 
+func TestShellSandboxFallbackHonestyWhenBackendUnavailable(t *testing.T) {
+	orig := sandboxEffective
+	sandboxEffective = func(*process.SandboxPolicy) bool { return false }
+	t.Cleanup(func() { sandboxEffective = orig })
+
+	f := newFixtureWithConfig(t, func(cfg *Config) {
+		cfg.Sandbox = &process.SandboxPolicy{
+			WorkspaceDir:          cfg.Cwd,
+			FallbackIfUnavailable: true,
+		}
+	})
+	desc := f.p.tools[0].DescribeEffect(wire.ToolCall{}).Description
+	if !strings.Contains(desc, "no OS sandbox") {
+		t.Fatalf("unavailable backend with fallback falsely claimed OS sandbox in DescribeEffect: %q", desc)
+	}
+	if got := jobNotice(f.p.config.Sandbox); got != notice || !strings.Contains(got, "not an OS sandbox") {
+		t.Fatalf("unavailable backend with fallback falsely claimed OS sandbox in jobNotice: %q", got)
+	}
+	var capturedPrompt string
+	m := modelFunc(func(_ context.Context, req abi.ModelRequest, emit func(wire.StreamChunk) error) error {
+		for _, msg := range req.Messages {
+			if msg.Role == wire.RoleSystem {
+				for _, block := range msg.Content {
+					capturedPrompt += block.Text
+				}
+			}
+		}
+		return emit(wire.StreamChunk{Kind: wire.ChunkFinish, FinishReason: "stop"})
+	})
+	agent, err := core.NewBuilder(m, f.log).Workspace(f.cwd).Plugin(f.p).Plugin(lockPlugin{f.p.config.Locks}).Build(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.p.OnRunEnd(context.Background(), f.runtime, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := agent.Run(t.Context(), []wire.Message{wire.TextMessage(wire.RoleUser, "ping")}, func(abi.Event) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(capturedPrompt, "NOT an OS sandbox") {
+		t.Fatalf("unavailable backend with fallback falsely claimed OS sandbox in SystemPrompt: %q", capturedPrompt)
+	}
+}
+
 func TestShellInvalidSandboxConfigFailsClosed(t *testing.T) {
 	f := newFixture(t)
 	cfg := f.p.config

@@ -58,7 +58,7 @@ const (
 )
 
 func jobNotice(policy *process.SandboxPolicy) string {
-	if policy != nil {
+	if sandboxEffective(policy) {
 		return sandboxedNotice
 	}
 	return notice

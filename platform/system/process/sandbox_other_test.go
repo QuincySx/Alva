@@ -9,6 +9,9 @@ import (
 
 func TestNonDarwinSandboxFailsClosedUnlessFallback(t *testing.T) {
 	ws := t.TempDir()
+	if SandboxEffective(&SandboxPolicy{WorkspaceDir: ws}) || SandboxEffective(&SandboxPolicy{WorkspaceDir: ws, FallbackIfUnavailable: true}) {
+		t.Fatal("SandboxEffective must be false on platforms without an OS sandbox backend")
+	}
 	_, _, err := wrapSandbox(&SandboxPolicy{WorkspaceDir: ws}, "/bin/sh", []string{"-c", "true"})
 	if !errors.Is(err, ErrSandboxUnsupported) {
 		t.Fatalf("expected ErrSandboxUnsupported, got: %v", err)

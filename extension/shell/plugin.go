@@ -135,19 +135,19 @@ func (p *Plugin) register(r *core.Registrar, lifecycle abi.Middleware) error {
 		recovery = " Previous application-owned jobs have UNKNOWN outcomes and were NOT adopted or restarted: " + string(ids) + ". These historical IDs are not live process handles; inspect native_history if needed."
 	}
 	sandboxLead := "Host shell is explicitly enabled and NOT an OS sandbox. execute_shell runs the approved executable with an isolated explicit environment; command text may access the host/network and needs approval."
-	if p.config.Sandbox != nil {
+	if policy := p.config.Sandbox; sandboxEffective(policy) {
 		network := "network blocked"
-		if p.config.Sandbox.AllowNetwork {
+		if policy.AllowNetwork {
 			network = "network enabled"
 		}
-		fallback := ""
-		if p.config.Sandbox.FallbackIfUnavailable {
-			fallback = "; fallback permitted if OS sandbox unavailable"
-		}
-		sandboxLead = "Host shell is explicitly enabled with OS sandbox confinement (writes limited to configured workspace/writable/temp paths, sensitive read paths denied, " + network + fallback + "). execute_shell runs the approved executable with an isolated explicit environment and needs approval."
+		sandboxLead = "Host shell is explicitly enabled with OS sandbox confinement (writes limited to configured workspace/writable/temp paths, sensitive read paths denied, " + network + "). execute_shell runs the approved executable with an isolated explicit environment and needs approval."
 	}
 	return r.SystemPrompt(sandboxLead + " Foreground waits for real cleanup. " + lifetime + " Every job retains a shared global execution lease until real group reap, including between turns; other host tools may wait until it exits or is explicitly stopped. Use read_shell_output for bounded full-output references, write_shell_stdin for explicit input/EOF, and kill_shell for termination. Opaque job IDs belong only to this native session, never arbitrary PIDs. All input/output is known-credential-redacted and reference-only; no automatic retries or arbitrary secret detection." + recovery)
 }
+
+// sandboxEffective resolves whether an OS sandbox policy is actually enforced
+// on this host. Overridden only in white-box unit tests.
+var sandboxEffective = process.SandboxEffective
 
 func resolveSandboxPolicy(c Config) *process.SandboxPolicy {
 	if c.Sandbox != nil {

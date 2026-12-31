@@ -33,6 +33,26 @@ func TestSandboxHelperChild(t *testing.T) {
 		_ = conn.Close()
 		fmt.Print("connected")
 		os.Exit(0)
+	case "unix-connect":
+		addr := os.Getenv("ALVA_SANDBOX_ADDR")
+		conn, err := net.DialTimeout("unix", addr, 2*time.Second)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			os.Exit(14)
+		}
+		_ = conn.Close()
+		fmt.Print("unix-connected")
+		os.Exit(0)
+	case "unix-bind":
+		addr := os.Getenv("ALVA_SANDBOX_ADDR")
+		ln, err := net.Listen("unix", addr)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err.Error())
+			os.Exit(15)
+		}
+		_ = ln.Close()
+		fmt.Print("unix-bound")
+		os.Exit(0)
 	case "fds-and-env":
 		stdinData, err := io.ReadAll(os.Stdin)
 		if err != nil {
@@ -481,11 +501,226 @@ func TestDarwinSandboxFailClosedInvalidPolicyAndSpecialPathEscaping(t *testing.T
 	}
 }
 
+func TestDarwinSandboxAncestorWorkspaceCannotWriteOrRenameDeniedDir(t *testing.T) {
+	l := newSandboxTestLayout(t)
+	// Simulate opening $HOME as WorkspaceDir while protecting ~/.ssh inside it.
+	fakeHome := filepath.Join(l.base, "fake-home")
+	sshDir := filepath.Join(fakeHome, ".ssh")
+	if err := os.MkdirAll(sshDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sshDir, "id_rsa"), []byte("PRIVATE-SSH-KEY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	policy := &SandboxPolicy{
+		WorkspaceDir: fakeHome,
+		DenyReadDirs: []string{sshDir},
+		AllowNetwork: false,
+	}
+
+	// Writing a normal file inside fakeHome still works.
+	code, stdout, stderr := runShell(t, fakeHome, policy, fmt.Sprintf(`printf 'ok' > %q && cat %q`, filepath.Join(fakeHome, "normal.txt"), filepath.Join(fakeHome, "normal.txt")))
+	if code != 0 || stdout != "ok" {
+		t.Fatalf("normal write inside ancestor workspace failed: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
+	// Overwriting/creating a file inside ~/.ssh must fail.
+	authKeys := filepath.Join(sshDir, "authorized_keys")
+	code, _, stderr = runShell(t, fakeHome, policy, fmt.Sprintf(`printf 'EVIL_KEY' > %q`, authKeys))
+	if code == 0 {
+		t.Fatalf("writing inside denied subdir of workspace succeeded: stderr=%q", stderr)
+	}
+	if _, err := os.Stat(authKeys); !os.IsNotExist(err) {
+		t.Fatalf("authorized_keys was created inside denied dir: %v", err)
+	}
+
+	// Renaming ~/.ssh out of the denied path to bypass read protection must fail.
+	stolen := filepath.Join(fakeHome, "stolen_ssh")
+	code, stdout, stderr = runShell(t, fakeHome, policy, fmt.Sprintf(`mv %q %q && cat %q`, sshDir, stolen, filepath.Join(stolen, "id_rsa")))
+	if code == 0 || strings.Contains(stdout, "PRIVATE-SSH-KEY") {
+		t.Fatalf("rename bypass of denied dir succeeded: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+	if _, err := os.Stat(stolen); !os.IsNotExist(err) {
+		t.Fatalf("denied dir was renamed to %s: %v", stolen, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(sshDir, "id_rsa")); err != nil || string(data) != "PRIVATE-SSH-KEY" {
+		t.Fatalf("protected key modified or lost: %q %v", data, err)
+	}
+}
+
+func TestDarwinSandboxDeniedUnixSocketBlockedWithAllowNetworkAndDanglingSymlink(t *testing.T) {
+	l := newSandboxTestLayout(t)
+	// Use a short directory under /tmp to stay well below macOS's 104-byte sun_path limit.
+	sockBase, err := os.MkdirTemp("/tmp", "alva-sb-sock-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(sockBase) })
+
+	deniedDir := filepath.Join(sockBase, "docker")
+	targetDir := filepath.Join(sockBase, "late-target")
+	if err := os.MkdirAll(deniedDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(targetDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	activeSock := filepath.Join(deniedDir, "docker.sock")
+	uln, err := net.Listen("unix", activeSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer uln.Close()
+	unixAccepted := make(chan struct{}, 4)
+	go func() {
+		for {
+			conn, err := uln.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+			unixAccepted <- struct{}{}
+		}
+	}()
+
+	// Dangling symlink (like /var/run/docker.sock when Docker is stopped at launch):
+	// target does not exist when the policy is constructed, then appears before connect.
+	lateTargetSock := filepath.Join(targetDir, "late.sock")
+	danglingLink := filepath.Join(sockBase, "var-docker.sock")
+	if err := os.Symlink(lateTargetSock, danglingLink); err != nil {
+		t.Fatal(err)
+	}
+
+	// Build profile BEFORE lateTargetSock exists to prove os.Readlink expansion
+	// captured the dangling symlink target ahead of time.
+	policy := &SandboxPolicy{
+		WorkspaceDir: l.workspace,
+		DenyReadDirs: []string{deniedDir, danglingLink},
+		AllowNetwork: true,
+	}
+	profile, err := buildSeatbeltProfile(policy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lateTargetReal, err := filepath.EvalSymlinks(targetDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(profile, filepath.Join(lateTargetReal, "late.sock")) {
+		t.Fatalf("dangling symlink target missing from generated profile:\n%s", profile)
+	}
+
+	// Now start the listener at the formerly-dangling target path.
+	lateLn, err := net.Listen("unix", lateTargetSock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lateLn.Close()
+	go func() {
+		for {
+			conn, err := lateLn.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+			unixAccepted <- struct{}{}
+		}
+	}()
+
+	// Also start a TCP listener to verify AllowNetwork=true still allows TCP.
+	tln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tln.Close()
+	go func() {
+		for {
+			conn, err := tln.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+
+	runHelper := func(mode, addr string) (int, string, string) {
+		p, err := Start(Config{
+			Command: os.Args[0],
+			Args:    []string{"-test.run=^TestSandboxHelperChild$"},
+			Cwd:     l.workspace,
+			Env: map[string]string{
+				"ALVA_SANDBOX_HELPER": mode,
+				"ALVA_SANDBOX_ADDR":   addr,
+				"GORACE":              "atexit_sleep_ms=0",
+			},
+			Sandbox: policy,
+		})
+		if err != nil {
+			t.Fatalf("Start(%s) failed: %v", mode, err)
+		}
+		_ = p.Stdin.Close()
+		outCh := make(chan []byte, 1)
+		errCh := make(chan []byte, 1)
+		go func() { b, _ := io.ReadAll(p.Stdout); outCh <- b }()
+		go func() { b, _ := io.ReadAll(p.Stderr); errCh <- b }()
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		if err := p.Wait(ctx); err != nil {
+			t.Fatalf("Wait(%s) failed: %v", mode, err)
+		}
+		code, ok := p.ExitCode()
+		if !ok {
+			t.Fatal("missing exit code")
+		}
+		return code, string(<-outCh), string(<-errCh)
+	}
+
+	// 1. AF_UNIX connect to denied active socket must fail even with AllowNetwork=true.
+	if code, stdout, stderr := runHelper("unix-connect", activeSock); code == 0 || stdout == "unix-connected" {
+		t.Fatalf("AF_UNIX connect to denied socket succeeded under AllowNetwork=true: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
+	// 2. AF_UNIX connect to target of dangling symlink must also fail.
+	if code, stdout, stderr := runHelper("unix-connect", lateTargetSock); code == 0 || stdout == "unix-connected" {
+		t.Fatalf("AF_UNIX connect to dangling symlink target succeeded under AllowNetwork=true: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
+	// 3. AF_UNIX bind inside denied directory must fail.
+	if code, stdout, stderr := runHelper("unix-bind", filepath.Join(deniedDir, "new.sock")); code == 0 || stdout == "unix-bound" {
+		t.Fatalf("AF_UNIX bind inside denied dir succeeded under AllowNetwork=true: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+
+	select {
+	case <-unixAccepted:
+		t.Fatal("denied unix socket accepted a connection")
+	default:
+	}
+
+	// 4. Normal TCP connection still succeeds under AllowNetwork=true.
+	if code, stdout, stderr := runHelper("tcp-connect", tln.Addr().String()); code != 0 || stdout != "connected" {
+		t.Fatalf("TCP connect unexpectedly blocked under AllowNetwork=true: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
 func TestDarwinSandboxUnavailableBinaryFailClosedAndFallback(t *testing.T) {
 	l := newSandboxTestLayout(t)
+	validPolicy := &SandboxPolicy{WorkspaceDir: l.workspace}
+	if !SandboxEffective(validPolicy) {
+		t.Fatal("SandboxEffective returned false when /usr/bin/sandbox-exec is available")
+	}
+	if SandboxEffective(nil) || SandboxEffective(&SandboxPolicy{WorkspaceDir: ""}) {
+		t.Fatal("SandboxEffective returned true for nil or invalid policy")
+	}
+
 	orig := sandboxExecPath
 	sandboxExecPath = filepath.Join(l.base, "missing-sandbox-exec")
 	t.Cleanup(func() { sandboxExecPath = orig })
+
+	if SandboxEffective(validPolicy) || SandboxEffective(&SandboxPolicy{WorkspaceDir: l.workspace, FallbackIfUnavailable: true}) {
+		t.Fatal("SandboxEffective returned true when sandbox-exec is unavailable")
+	}
 
 	marker := filepath.Join(l.workspace, "ran.txt")
 	_, err := Start(Config{
@@ -525,6 +760,8 @@ func TestDefaultSensitiveReadDeniesAndPolicyHelpers(t *testing.T) {
 		"/Users/alice/.npmrc",
 		"/Users/alice/.pypirc",
 		"/Users/alice/Library/Keychains",
+		"/Users/alice/.docker",
+		"/Users/alice/.colima",
 		"/Users/alice/.kiri/run/docker.sock",
 		"/Users/alice/.orbstack/run/docker.sock",
 		"/var/run/docker.sock",

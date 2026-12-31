@@ -26,6 +26,12 @@ func sandboxExecAvailable(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0
 }
 
+// SandboxEffective reports whether policy will actually be enforced by the OS
+// sandbox backend on this host.
+func SandboxEffective(policy *SandboxPolicy) bool {
+	return policy != nil && policy.Validate() == nil && sandboxExecAvailable(sandboxExecPath)
+}
+
 func wrapSandbox(policy *SandboxPolicy, command string, args []string) (string, []string, error) {
 	if policy == nil {
 		return command, args, nil
@@ -127,17 +133,30 @@ func buildSeatbeltProfile(policy *SandboxPolicy) (string, error) {
 	b.WriteString(")\n")
 
 	if len(denyReads) > 0 {
-		b.WriteString("(deny file-read*\n")
-		for _, p := range denyReads {
-			q := quoteSBPL(p)
-			b.WriteString("  (literal ")
-			b.WriteString(q)
-			b.WriteString(")\n")
-			b.WriteString("  (subpath ")
-			b.WriteString(q)
+		writeDenyRule := func(op string) {
+			b.WriteString("(deny ")
+			b.WriteString(op)
+			b.WriteString("\n")
+			for _, p := range denyReads {
+				q := quoteSBPL(p)
+				b.WriteString("  (literal ")
+				b.WriteString(q)
+				b.WriteString(")\n")
+				b.WriteString("  (subpath ")
+				b.WriteString(q)
+				b.WriteString(")\n")
+			}
 			b.WriteString(")\n")
 		}
-		b.WriteString(")\n")
+		// Seatbelt uses last-matching-rule-wins: emit denies after
+		// (allow file-write* ...) so an ancestor WorkspaceDir (e.g. $HOME)
+		// cannot overwrite or rename protected credential directories, and
+		// deny AF_UNIX connect/bind on protected sockets even when
+		// AllowNetwork is true.
+		writeDenyRule("file-read*")
+		writeDenyRule("file-write*")
+		writeDenyRule("network-outbound")
+		writeDenyRule("network-bind")
 	}
 
 	if !policy.AllowNetwork {

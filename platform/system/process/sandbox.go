@@ -3,6 +3,7 @@ package process
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"unicode/utf8"
@@ -43,7 +44,7 @@ type SandboxPolicy struct {
 // DefaultSensitiveReadDenies returns a standard set of sensitive host credential
 // paths and container sockets to deny from read access inside a sandbox.
 func DefaultSensitiveReadDenies(homeDir string) []string {
-	denies := make([]string, 0, 12)
+	denies := make([]string, 0, 14)
 	if homeDir != "" {
 		homeDir = filepath.Clean(homeDir)
 		denies = append(denies,
@@ -56,6 +57,8 @@ func DefaultSensitiveReadDenies(homeDir string) []string {
 			filepath.Join(homeDir, ".npmrc"),
 			filepath.Join(homeDir, ".pypirc"),
 			filepath.Join(homeDir, "Library", "Keychains"),
+			filepath.Join(homeDir, ".docker"),
+			filepath.Join(homeDir, ".colima"),
 			filepath.Join(homeDir, ".kiri", "run", "docker.sock"),
 			filepath.Join(homeDir, ".orbstack", "run", "docker.sock"),
 		)
@@ -130,49 +133,101 @@ func validateSandboxPath(raw string) (string, error) {
 	return filepath.Clean(raw), nil
 }
 
-// expandSandboxPaths validates raw and returns its cleaned form plus its
-// symlink-resolved realpath when different. If the leaf does not yet exist, it
-// resolves the longest existing ancestor and rejoins the remaining suffix so
-// symlinked roots (such as /var -> /private/var or /tmp -> /private/tmp) are
-// covered before target creation.
+const maxSandboxSymlinkHops = 16
+
+// expandSandboxPaths validates raw and returns its cleaned form plus any
+// symlink-resolved realpaths (including dangling symlink targets followed via
+// os.Readlink and symlinked ancestors such as /var -> /private/var or
+// /tmp -> /private/tmp) so targets created later remain covered.
 func expandSandboxPaths(raw string) ([]string, error) {
 	cleaned, err := validateSandboxPath(raw)
 	if err != nil {
 		return nil, err
 	}
 	out := []string{cleaned}
-	if resolved := resolveSymlinksBestEffort(cleaned); resolved != "" && resolved != cleaned {
-		validResolved, err := validateSandboxPath(resolved)
+	seen := map[string]bool{cleaned: true}
+	add := func(candidate string) error {
+		if candidate == "" {
+			return nil
+		}
+		valid, err := validateSandboxPath(candidate)
+		if err != nil {
+			return fmt.Errorf("resolved symlink target invalid: %w", err)
+		}
+		if !seen[valid] {
+			seen[valid] = true
+			out = append(out, valid)
+		}
+		return nil
+	}
+
+	cur := cleaned
+	visited := map[string]bool{cur: true}
+	for range maxSandboxSymlinkHops {
+		ancestorResolved, nextLinkTarget := resolveSymlinksBestEffort(cur)
+		if err := add(ancestorResolved); err != nil {
+			return nil, err
+		}
+		if nextLinkTarget == "" {
+			break
+		}
+		validNext, err := validateSandboxPath(nextLinkTarget)
 		if err != nil {
 			return nil, fmt.Errorf("resolved symlink target invalid: %w", err)
 		}
-		if validResolved != cleaned {
-			out = append(out, validResolved)
+		if err := add(validNext); err != nil {
+			return nil, err
 		}
+		if visited[validNext] {
+			break
+		}
+		visited[validNext] = true
+		cur = validNext
 	}
 	return out, nil
 }
 
-func resolveSymlinksBestEffort(cleaned string) string {
+// resolveSymlinksBestEffort resolves cleaned as far as possible:
+//   - If EvalSymlinks succeeds, returns (resolved, "").
+//   - Otherwise walks up parents to resolve the longest existing ancestor AND
+//     inspects dangling leaf/intermediate symlinks via os.Readlink so a symlink
+//     whose target does not yet exist (e.g. stopped docker.sock) still yields
+//     both its ancestor-canonicalized path and its link target.
+func resolveSymlinksBestEffort(cleaned string) (ancestorResolved string, nextLinkTarget string) {
 	if resolved, err := filepath.EvalSymlinks(cleaned); err == nil {
-		return filepath.Clean(resolved)
+		return filepath.Clean(resolved), ""
 	}
 	cur := cleaned
 	var tail []string
 	for {
+		if nextLinkTarget == "" {
+			if target, err := os.Readlink(cur); err == nil {
+				if !filepath.IsAbs(target) {
+					target = filepath.Join(filepath.Dir(cur), target)
+				}
+				nextLinkTarget = joinWithReversedTail(target, tail)
+			}
+		}
 		parent := filepath.Dir(cur)
 		if parent == cur {
-			return ""
+			return "", nextLinkTarget
 		}
 		tail = append(tail, filepath.Base(cur))
 		cur = parent
 		if resolved, err := filepath.EvalSymlinks(cur); err == nil {
-			parts := make([]string, 0, len(tail)+1)
-			parts = append(parts, resolved)
-			for i := len(tail) - 1; i >= 0; i-- {
-				parts = append(parts, tail[i])
-			}
-			return filepath.Clean(filepath.Join(parts...))
+			return joinWithReversedTail(resolved, tail), nextLinkTarget
 		}
 	}
+}
+
+func joinWithReversedTail(base string, tail []string) string {
+	if len(tail) == 0 {
+		return filepath.Clean(base)
+	}
+	parts := make([]string, 0, len(tail)+1)
+	parts = append(parts, base)
+	for i := len(tail) - 1; i >= 0; i-- {
+		parts = append(parts, tail[i])
+	}
+	return filepath.Clean(filepath.Join(parts...))
 }

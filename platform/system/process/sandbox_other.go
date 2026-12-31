@@ -4,6 +4,12 @@ package process
 
 import "fmt"
 
+// SandboxEffective reports whether policy will actually be enforced by an OS
+// sandbox backend on this host.
+func SandboxEffective(*SandboxPolicy) bool {
+	return false
+}
+
 // wrapSandbox enforces fail-closed behavior on platforms without an implemented
 // OS sandbox backend, leaving a clean seam for Linux bwrap/Landlock later.
 func wrapSandbox(policy *SandboxPolicy, command string, args []string) (string, []string, error) {

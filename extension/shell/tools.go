@@ -42,18 +42,14 @@ func (t *shellTool) DescribeEffect(wire.ToolCall) abi.Effect {
 	if t.name == "read_shell_output" {
 		kind = abi.EffectRead
 	}
-	if policy := t.plugin.config.Sandbox; policy != nil {
+	if policy := t.plugin.config.Sandbox; sandboxEffective(policy) {
 		network := "network blocked"
 		if policy.AllowNetwork {
 			network = "network enabled"
 		}
-		fallback := ""
-		if policy.FallbackIfUnavailable {
-			fallback = "; fallback allowed if OS sandbox unavailable"
-		}
 		return abi.Effect{
 			Kind:        kind,
-			Description: "Execute or manage explicitly owned shell under OS sandbox confinement (writes restricted to workspace/writable/temp paths, configured sensitive reads denied, " + network + fallback + ")",
+			Description: "Execute or manage explicitly owned shell under OS sandbox confinement (writes restricted to workspace/writable/temp paths, configured sensitive reads denied, " + network + ")",
 		}
 	}
 	return abi.Effect{Kind: kind, Description: "Execute or manage explicitly owned host shell; command/stdin may affect host files/network; no OS sandbox"}
