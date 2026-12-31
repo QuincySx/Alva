@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "id": "motion-studio",
+  "name": "动画工作室",
+  "version": "0.1.0",
+  "min_alva_version": "0.1.0",
+  "description": "离线多轨关键帧动画工作室：画布预览、关键帧检查器、撤销栈与本地流媒体切片",
+  "capabilities": [
+    "stage:miniapp",
+    "workspace:read",
+    "workspace:write_owned"
+  ],
+  "owned_workspace_paths": [
+    ".alva/apps/motion-studio"
+  ],
+  "files": {
+    "ui/index.html": "4a42c8c58c5ecd1c8c15b41bbc2c340e66aea6dbc8e4ff6fa114b6fe1f9b478f"
+  },
+  "miniapp": {
+    "entry": "ui/index.html",
+    "title": "动画工作室",
+    "icon": "film",
+    "state_dirs": [
+      ".alva/apps/motion-studio"
+    ],
+    "media_dirs": [
+      ".alva/apps/motion-studio/media"
+    ],
+    "companion_chat": "open"
+  },
+  "effects": {
+    "workspace_paths": [
+      ".alva/apps/motion-studio"
+    ]
+  }
+}

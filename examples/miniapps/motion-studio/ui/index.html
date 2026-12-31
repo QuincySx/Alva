@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>动画工作室</title>
+  <link rel="stylesheet" href="/alva-tokens.css">
+  <style>
+    :root {
+      --ms-bg: #0d0f14;
+      --ms-panel: #141821;
+      --ms-panel-alt: #1b2130;
+      --ms-border: #262e40;
+      --ms-text: #edf1f8;
+      --ms-muted: #8b96ad;
+      --ms-accent: #5b8cff;
+      --ms-cyan: #2dd4bf;
+      --ms-amber: #fbbf24;
+      --ms-rose: #fb7185;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--ms-bg);
+      color: var(--ms-text);
+      font-family: var(--alva-font-sans, -apple-system, BlinkMacSystemFont, sans-serif);
+      font-size: 12px;
+      user-select: none;
+      overflow: hidden;
+    }
+    .studio {
+      display: grid;
+      grid-template-rows: 44px 1fr 228px;
+      height: 100%;
+      min-height: 0;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 12px;
+      background: var(--ms-panel);
+      border-bottom: 1px solid var(--ms-border);
+    }
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .brand {
+      font-weight: 600;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      margin-right: 6px;
+    }
+    .timecode {
+      font-family: var(--alva-font-mono, ui-monospace, monospace);
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: var(--ms-bg);
+      border: 1px solid var(--ms-border);
+      color: var(--ms-cyan);
+      min-width: 138px;
+      text-align: center;
+    }
+    button, select, input {
+      font: inherit;
+      color: var(--ms-text);
+      background: var(--ms-panel-alt);
+      border: 1px solid var(--ms-border);
+      border-radius: 6px;
+      outline: none;
+    }
+    button {
+      padding: 5px 10px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    button:hover { border-color: var(--ms-accent); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.accent {
+      background: var(--ms-accent);
+      border-color: transparent;
+      color: #081226;
+      font-weight: 600;
+    }
+    button.danger { color: var(--ms-rose); }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 276px;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .stage-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 14px;
+      background: radial-gradient(circle at 50% 40%, #161d2b 0%, var(--ms-bg) 75%);
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+    }
+    .canvas-shell {
+      position: relative;
+      width: min(100%, 720px);
+      aspect-ratio: 16 / 9;
+      background: #06080c;
+      border: 1px solid var(--ms-border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    canvas#stage {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .media-strip {
+      width: min(100%, 720px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      background: var(--ms-panel);
+      border: 1px solid var(--ms-border);
+      border-radius: 8px;
+    }
+    .media-strip select {
+      flex: 1 1 auto;
+      padding: 4px 8px;
+      min-width: 120px;
+    }
+    .media-preview-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .media-preview-box video {
+      height: 36px;
+      width: 64px;
+      border-radius: 4px;
+      background: #000;
+      object-fit: cover;
+      border: 1px solid var(--ms-border);
+    }
+    .media-url {
+      font-family: var(--alva-font-mono, ui-monospace, monospace);
+      font-size: 10px;
+      color: var(--ms-muted);
+      max-width: 240px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .inspector {
+      background: var(--ms-panel);
+      border-left: 1px solid var(--ms-border);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ms-muted);
+    }
+    .prop-grid {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 7px 8px;
+      align-items: center;
+    }
+    .prop-grid label { color: var(--ms-muted); }
+    .prop-grid input, .prop-grid select {
+      width: 100%;
+      padding: 4px 7px;
+      font-family: var(--alva-font-mono, ui-monospace, monospace);
+    }
+    .inspector-actions {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .timeline {
+      background: var(--ms-panel);
+      border-top: 1px solid var(--ms-border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .tl-head {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      border-bottom: 1px solid var(--ms-border);
+      height: 28px;
+      align-items: center;
+    }
+    .tl-head-left {
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-right: 1px solid var(--ms-border);
+      height: 100%;
+      color: var(--ms-muted);
+      font-weight: 600;
+    }
+    .ruler {
+      position: relative;
+      height: 100%;
+      cursor: ew-resize;
+      background: var(--ms-bg);
+    }
+    .ruler-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 1px solid var(--ms-border);
+      padding-left: 4px;
+      font-family: var(--alva-font-mono, ui-monospace, monospace);
+      font-size: 10px;
+      color: var(--ms-muted);
+      line-height: 26px;
+      pointer-events: none;
+    }
+    .tl-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      position: relative;
+    }
+    .track-row {
+      display: grid;
+      grid-template-columns: 180px 1fr;
+      height: 44px;
+      border-bottom: 1px solid var(--ms-border);
+    }
+    .track-row.selected .track-meta { background: #1e283c; }
+    .track-meta {
+      padding: 0 10px;
+      border-right: 1px solid var(--ms-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      cursor: pointer;
+    }
+    .track-name {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+    .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .track-lane {
+      position: relative;
+      background: #10141d;
+      cursor: crosshair;
+    }
+    .kf-diamond {
+      position: absolute;
+      top: 50%;
+      width: 11px;
+      height: 11px;
+      transform: translate(-50%, -50%) rotate(45deg);
+      background: var(--ms-amber);
+      border: 1.5px solid #0d0f14;
+      cursor: pointer;
+    }
+    .kf-diamond.active {
+      background: var(--ms-cyan);
+      box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.35);
+    }
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: var(--ms-rose);
+      pointer-events: none;
+      z-index: 4;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio">
+    <header class="toolbar">
+      <div class="toolbar-group">
+        <span class="brand">动画工作室</span>
+        <button id="btn-play" class="accent" title="播放 / 暂停 (Space)">播放</button>
+        <button id="btn-stop" title="回到起点">归零</button>
+        <span class="timecode" id="timecode">00:00.00 / 00:06.00</span>
+      </div>
+      <div class="toolbar-group">
+        <button id="btn-undo" title="撤销 (Ctrl/Cmd+Z)">撤销 <span id="undo-cnt">0</span></button>
+        <button id="btn-redo" title="重做 (Ctrl/Cmd+Shift+Z)">重做 <span id="redo-cnt">0</span></button>
+        <button id="btn-reload" title="从工作区重载 timeline.json">重载</button>
+        <button id="btn-save" title="保存到 .alva/apps/motion-studio/timeline.json">保存</button>
+        <button id="btn-ai-adjust" class="accent" title="向伴随 AI 发送动画修改草稿">AI 调整</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <section class="stage-wrap">
+        <div class="canvas-shell">
+          <canvas id="stage" width="960" height="540"></canvas>
+        </div>
+        <div class="media-strip">
+          <span class="section-title">本地素材</span>
+          <select id="media-select" aria-label="媒体素材列表"></select>
+          <div class="media-preview-box">
+            <video id="media-video" muted playsinline preload="metadata"></video>
+            <span class="media-url" id="media-url">alva-app://motion-studio/media/...</span>
+          </div>
+          <button id="btn-scan-media" title="刷新 .alva/apps/motion-studio/media 目录">扫描</button>
+        </div>
+      </section>
+
+      <aside class="inspector" aria-label="关键帧检查器">
+        <div class="section-title">关键帧属性</div>
+        <div class="prop-grid">
+          <label for="inp-track">轨道</label>
+          <input id="inp-track" type="text" readonly>
+          <label for="inp-time">时间 (s)</label>
+          <input id="inp-time" type="number" step="0.1" min="0" max="60">
+          <label for="inp-x">X</label>
+          <input id="inp-x" type="number" step="5">
+          <label for="inp-y">Y</label>
+          <input id="inp-y" type="number" step="5">
+          <label for="inp-scale">缩放</label>
+          <input id="inp-scale" type="number" step="0.05" min="0.05" max="5">
+          <label for="inp-rot">旋转 (°)</label>
+          <input id="inp-rot" type="number" step="5">
+          <label for="inp-opacity">不透明度</label>
+          <input id="inp-opacity" type="number" step="0.05" min="0" max="1">
+          <label for="inp-ease">缓动</label>
+          <select id="inp-ease">
+            <option value="easeInOut">easeInOut</option>
+            <option value="easeOut">easeOut</option>
+            <option value="linear">linear</option>
+            <option value="spring">spring</option>
+          </select>
+        </div>
+        <div class="inspector-actions">
+          <button id="btn-add-kf" title="在当前播放头插入关键帧">+ 关键帧</button>
+          <button id="btn-del-kf" class="danger" title="删除当前选中关键帧">删除</button>
+          <button id="btn-ai-kf" title="请伴随 AI 优化当前关键帧曲线">AI 优化此帧</button>
+        </div>
+      </aside>
+    </div>
+
+    <section class="timeline" aria-label="多轨时间轴">
+      <div class="tl-head">
+        <div class="tl-head-left">
+          <span>轨道</span>
+          <button id="btn-add-track" style="padding:2px 6px;font-size:11px" title="新建动画轨道">+ 轨道</button>
+        </div>
+        <div class="ruler" id="ruler"></div>
+      </div>
+      <div class="tl-body" id="tl-body"></div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      const TIMELINE_PATH = ".alva/apps/motion-studio/timeline.json";
+      const MEDIA_DIR = ".alva/apps/motion-studio/media";
+      const MEDIA_PREFIX = "alva-app://motion-studio/media/";
+
+      function defaultProject() {
+        return {
+          version: 1,
+          fps: 30,
+          duration: 6.0,
+          media: "",
+          tracks: [
+            {
+              id: "title",
+              name: "主标题",
+              kind: "text",
+              text: "ALVA MOTION",
+              color: "#5b8cff",
+              visible: true,
+              keyframes: [
+                { time: 0.0, x: 480, y: 310, scale: 0.85, rotation: 0, opacity: 0.0, ease: "easeOut" },
+                { time: 1.2, x: 480, y: 245, scale: 1.0, rotation: 0, opacity: 1.0, ease: "easeInOut" },
+                { time: 5.0, x: 480, y: 235, scale: 1.06, rotation: 0, opacity: 1.0, ease: "easeInOut" }
+              ]
+            },
+            {
+              id: "orb",
+              name: "光环徽标",
+              kind: "orb",
+              color: "#2dd4bf",
+              visible: true,
+              keyframes: [
+                { time: 0.0, x: 220, y: 270, scale: 0.6, rotation: 0, opacity: 0.9, ease: "spring" },
+                { time: 2.8, x: 740, y: 210, scale: 1.15, rotation: 180, opacity: 1.0, ease: "easeInOut" },
+                { time: 6.0, x: 480, y: 360, scale: 0.85, rotation: 360, opacity: 0.8, ease: "easeOut" }
+              ]
+            },
+            {
+              id: "bar",
+              name: "字幕进度条",
+              kind: "rect",
+              color: "#fbbf24",
+              visible: true,
+              keyframes: [
+                { time: 0.0, x: 180, y: 420, scale: 0.3, rotation: 0, opacity: 0.7, ease: "linear" },
+                { time: 3.0, x: 480, y: 420, scale: 1.0, rotation: 0, opacity: 1.0, ease: "easeInOut" },
+                { time: 6.0, x: 780, y: 420, scale: 0.5, rotation: 0, opacity: 0.7, ease: "linear" }
+              ]
+            }
+          ]
+        };
+      }
+
+      let project = defaultProject();
+      let undoStack = [];
+      let redoStack = [];
+      let selectedTrackId = "title";
+      let selectedKfIdx = 1;
+      let playhead = 0.0;
+      let playing = false;
+      let lastFrameTs = 0;
+
+      const el = (id) => document.getElementById(id);
+      const canvas = el("stage");
+      const ctx = canvas.getContext("2d");
+
+      function clone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function pushUndo() {
+        undoStack.push(clone(project));
+        if (undoStack.length > 50) undoStack.shift();
+        redoStack = [];
+        syncUndoButtons();
+      }
+
+      function syncUndoButtons() {
+        el("undo-cnt").textContent = String(undoStack.length);
+        el("redo-cnt").textContent = String(redoStack.length);
+        el("btn-undo").disabled = undoStack.length === 0;
+        el("btn-redo").disabled = redoStack.length === 0;
+      }
+
+      function undo() {
+        if (undoStack.length === 0) return;
+        redoStack.push(clone(project));
+        project = undoStack.pop();
+        ensureSelection();
+        syncUndoButtons();
+        renderAll();
+      }
+
+      function redo() {
+        if (redoStack.length === 0) return;
+        undoStack.push(clone(project));
+        project = redoStack.pop();
+        ensureSelection();
+        syncUndoButtons();
+        renderAll();
+      }
+
+      function ensureSelection() {
+        if (!project.tracks || project.tracks.length === 0) return;
+        let tr = project.tracks.find((t) => t.id === selectedTrackId);
+        if (!tr) {
+          tr = project.tracks[0];
+          selectedTrackId = tr.id;
+        }
+        if (!tr.keyframes || tr.keyframes.length === 0) {
+          selectedKfIdx = -1;
+        } else if (selectedKfIdx < 0 || selectedKfIdx >= tr.keyframes.length) {
+          selectedKfIdx = 0;
+        }
+      }
+
+      function applyEase(t, kind) {
+        t = Math.max(0, Math.min(1, t));
+        switch (kind) {
+          case "easeOut": return 1 - Math.pow(1 - t, 3);
+          case "easeInOut": return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+          case "spring": {
+            const c4 = (2 * Math.PI) / 3;
+            return t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -8 * t) * Math.sin((t * 10 - 0.75) * c4) + 1;
+          }
+          default: return t;
+        }
+      }
+
+      function sampleTrack(track, t) {
+        const kfs = (track.keyframes || []).slice().sort((a, b) => a.time - b.time);
+        if (kfs.length === 0) return { x: 480, y: 270, scale: 1, rotation: 0, opacity: 1 };
+        if (t <= kfs[0].time) return kfs[0];
+        if (t >= kfs[kfs.length - 1].time) return kfs[kfs.length - 1];
+        for (let i = 0; i < kfs.length - 1; i++) {
+          const a = kfs[i], b = kfs[i + 1];
+          if (t >= a.time && t <= b.time) {
+            const span = Math.max(0.0001, b.time - a.time);
+            const u = applyEase((t - a.time) / span, b.ease || a.ease);
+            return {
+              x: a.x + (b.x - a.x) * u,
+              y: a.y + (b.y - a.y) * u,
+              scale: a.scale + (b.scale - a.scale) * u,
+              rotation: a.rotation + (b.rotation - a.rotation) * u,
+              opacity: a.opacity + (b.opacity - a.opacity) * u
+            };
+          }
+        }
+        return kfs[kfs.length - 1];
+      }
+
+      function fmtSec(s) {
+        const sec = Math.max(0, Number(s) || 0);
+        const mins = Math.floor(sec / 60);
+        const rem = sec % 60;
+        return `${String(mins).padStart(2, "0")}:${rem.toFixed(2).padStart(5, "0")}`;
+      }
+
+      function renderCanvas() {
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Background grid
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, "#0b101d");
+        grad.addColorStop(1, "#121a2e");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = "rgba(139, 150, 173, 0.12)";
+        ctx.lineWidth = 1;
+        for (let x = 60; x < w; x += 60) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        for (let y = 60; y < h; y += 60) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+        }
+
+        const vid = el("media-video");
+        if (vid && vid.readyState >= 2 && vid.videoWidth > 0) {
+          ctx.save();
+          ctx.globalAlpha = 0.45;
+          ctx.drawImage(vid, 0, 0, w, h);
+          ctx.restore();
+        }
+
+        for (const track of project.tracks || []) {
+          if (track.visible === false) continue;
+          const st = sampleTrack(track, playhead);
+          ctx.save();
+          ctx.translate(st.x, st.y);
+          ctx.rotate((st.rotation * Math.PI) / 180);
+          ctx.scale(st.scale, st.scale);
+          ctx.globalAlpha = Math.max(0, Math.min(1, st.opacity));
+
+          if (track.kind === "text") {
+            ctx.font = "700 54px -apple-system, BlinkMacSystemFont, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = track.color || "#5b8cff";
+            ctx.fillText(track.text || track.name, 0, 0);
+          } else if (track.kind === "orb") {
+            ctx.beginPath();
+            ctx.arc(0, 0, 56, 0, Math.PI * 2);
+            ctx.strokeStyle = track.color || "#2dd4bf";
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(38, 0, 9, 0, Math.PI * 2);
+            ctx.fillStyle = track.color || "#2dd4bf";
+            ctx.fill();
+          } else {
+            ctx.fillStyle = track.color || "#fbbf24";
+            ctx.fillRect(-90, -10, 180, 20);
+          }
+          ctx.restore();
+        }
+
+        el("timecode").textContent = `${fmtSec(playhead)} / ${fmtSec(project.duration)}`;
+      }
+
+      function renderRuler() {
+        const ruler = el("ruler");
+        ruler.innerHTML = "";
+        const dur = Math.max(1, project.duration || 6);
+        const step = dur <= 10 ? 1 : 2;
+        for (let t = 0; t <= dur; t += step) {
+          const tick = document.createElement("div");
+          tick.className = "ruler-tick";
+          tick.style.left = `${(t / dur) * 100}%`;
+          tick.textContent = `${t}s`;
+          ruler.appendChild(tick);
+        }
+        const ph = document.createElement("div");
+        ph.className = "playhead";
+        ph.id = "ruler-playhead";
+        ph.style.left = `${(playhead / dur) * 100}%`;
+        ruler.appendChild(ph);
+      }
+
+      function renderTimeline() {
+        renderRuler();
+        const body = el("tl-body");
+        body.innerHTML = "";
+        const dur = Math.max(1, project.duration || 6);
+
+        for (const track of project.tracks || []) {
+          const row = document.createElement("div");
+          row.className = "track-row" + (track.id === selectedTrackId ? " selected" : "");
+
+          const meta = document.createElement("div");
+          meta.className = "track-meta";
+          meta.innerHTML = `<span class="track-name"><span class="swatch" style="background:${track.color || "#5b8cff"}"></span></span>`;
+          meta.querySelector(".track-name").appendChild(document.createTextNode(track.name));
+          const visBtn = document.createElement("button");
+          visBtn.style.padding = "2px 6px";
+          visBtn.style.fontSize = "10px";
+          visBtn.textContent = track.visible === false ? "隐" : "显";
+          visBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            pushUndo();
+            track.visible = track.visible === false;
+            renderAll();
+          });
+          meta.appendChild(visBtn);
+          meta.addEventListener("click", () => {
+            selectedTrackId = track.id;
+            selectedKfIdx = track.keyframes && track.keyframes.length ? 0 : -1;
+            renderTimeline();
+            renderInspector();
+          });
+
+          const lane = document.createElement("div");
+          lane.className = "track-lane";
+          lane.addEventListener("click", (e) => {
+            const rect = lane.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+            playhead = Number((ratio * dur).toFixed(2));
+            selectedTrackId = track.id;
+            renderAll();
+          });
+
+          (track.keyframes || []).forEach((kf, idx) => {
+            const d = document.createElement("div");
+            d.className = "kf-diamond" + (track.id === selectedTrackId && idx === selectedKfIdx ? " active" : "");
+            d.style.left = `${(kf.time / dur) * 100}%`;
+            d.title = `${track.name} @ ${kf.time}s`;
+            d.addEventListener("click", (e) => {
+              e.stopPropagation();
+              selectedTrackId = track.id;
+              selectedKfIdx = idx;
+              playhead = kf.time;
+              renderAll();
+            });
+            lane.appendChild(d);
+          });
+
+          const ph = document.createElement("div");
+          ph.className = "playhead";
+          ph.style.left = `${(playhead / dur) * 100}%`;
+          lane.appendChild(ph);
+
+          row.appendChild(meta);
+          row.appendChild(lane);
+          body.appendChild(row);
+        }
+      }
+
+      function getSelected() {
+        const track = (project.tracks || []).find((t) => t.id === selectedTrackId) || null;
+        const kf = track && track.keyframes && track.keyframes[selectedKfIdx] ? track.keyframes[selectedKfIdx] : null;
+        return { track, kf };
+      }
+
+      function renderInspector() {
+        const { track, kf } = getSelected();
+        el("inp-track").value = track ? track.name : "";
+        el("inp-time").value = kf ? kf.time : "";
+        el("inp-x").value = kf ? kf.x : "";
+        el("inp-y").value = kf ? kf.y : "";
+        el("inp-scale").value = kf ? kf.scale : "";
+        el("inp-rot").value = kf ? kf.rotation : "";
+        el("inp-opacity").value = kf ? kf.opacity : "";
+        el("inp-ease").value = kf ? (kf.ease || "easeInOut") : "easeInOut";
+      }
+
+      function renderAll() {
+        renderCanvas();
+        renderTimeline();
+        renderInspector();
+      }
+
+      function updatePlayheads() {
+        const dur = Math.max(1, project.duration || 6);
+        const pct = `${(playhead / dur) * 100}%`;
+        document.querySelectorAll(".playhead").forEach((node) => { node.style.left = pct; });
+      }
+
+      function tick(ts) {
+        if (!playing) return;
+        if (!lastFrameTs) lastFrameTs = ts;
+        const dt = (ts - lastFrameTs) / 1000;
+        lastFrameTs = ts;
+        playhead += dt;
+        if (playhead >= project.duration) playhead = 0;
+        renderCanvas();
+        updatePlayheads();
+        requestAnimationFrame(tick);
+      }
+
+      async function toast(msg) {
+        if (window.alva && window.alva.ui && typeof window.alva.ui.toast === "function") {
+          try { await window.alva.ui.toast(msg); } catch (_) {}
+        }
+      }
+
+      async function setPill(active, label, progress) {
+        if (window.alva && window.alva.ui && typeof window.alva.ui.setLivePill === "function") {
+          try { await window.alva.ui.setLivePill({ active, label, progress, tone: "accent" }); } catch (_) {}
+        }
+      }
+
+      function bindMediaAsset(relPath) {
+        const vid = el("media-video");
+        const urlEl = el("media-url");
+        if (!relPath) {
+          vid.removeAttribute("src");
+          urlEl.textContent = MEDIA_PREFIX + MEDIA_DIR + "/...";
+          return;
+        }
+        const mediaURL = MEDIA_PREFIX + relPath;
+        vid.src = mediaURL;
+        urlEl.textContent = mediaURL;
+        project.media = relPath;
+      }
+
+      async function scanMedia() {
+        const sel = el("media-select");
+        sel.innerHTML = "";
+        const noneOpt = document.createElement("option");
+        noneOpt.value = "";
+        noneOpt.textContent = "（无本地素材）";
+        sel.appendChild(noneOpt);
+        if (!window.alva || !window.alva.state || typeof window.alva.state.list !== "function") return;
+        try {
+          const res = await window.alva.state.list(MEDIA_DIR);
+          for (const entry of (res.entries || [])) {
+            if (entry.is_dir) continue;
+            const opt = document.createElement("option");
+            opt.value = entry.path;
+            opt.textContent = entry.name;
+            sel.appendChild(opt);
+          }
+          if (project.media) {
+            sel.value = project.media;
+            bindMediaAsset(project.media);
+          }
+        } catch (_) {}
+      }
+
+      async function loadTimeline(notify) {
+        if (window.alva && window.alva.state && typeof window.alva.state.read === "function") {
+          try {
+            const res = await window.alva.state.read(TIMELINE_PATH);
+            const parsed = JSON.parse(res.content || "{}");
+            if (parsed && Array.isArray(parsed.tracks)) {
+              project = parsed;
+              ensureSelection();
+              if (notify) await toast("已加载 timeline.json");
+            }
+          } catch (_) {}
+        }
+        renderAll();
+        await scanMedia();
+      }
+
+      async function saveTimeline() {
+        if (!window.alva || !window.alva.state || typeof window.alva.state.write !== "function") return;
+        await window.alva.state.write(TIMELINE_PATH, JSON.stringify(project, null, 2) + "\n");
+        await toast("已保存 timeline.json");
+      }
+
+      async function stageAnimationDraft(promptText) {
+        if (!window.alva || !window.alva.chat || typeof window.alva.chat.stageDraft !== "function") return;
+        await window.alva.chat.stageDraft(promptText, TIMELINE_PATH);
+        await toast("已写入伴随 AI 草稿");
+      }
+
+      // Inspector live edits with undo snapshot
+      for (const [id, key, isNum] of [
+        ["inp-time", "time", true],
+        ["inp-x", "x", true],
+        ["inp-y", "y", true],
+        ["inp-scale", "scale", true],
+        ["inp-rot", "rotation", true],
+        ["inp-opacity", "opacity", true],
+        ["inp-ease", "ease", false]
+      ]) {
+        el(id).addEventListener("change", () => {
+          const { track, kf } = getSelected();
+          if (!track || !kf) return;
+          pushUndo();
+          kf[key] = isNum ? Number(el(id).value) : el(id).value;
+          if (key === "time") {
+            track.keyframes.sort((a, b) => a.time - b.time);
+            selectedKfIdx = track.keyframes.indexOf(kf);
+          }
+          renderAll();
+        });
+      }
+
+      el("btn-play").addEventListener("click", () => {
+        playing = !playing;
+        lastFrameTs = 0;
+        el("btn-play").textContent = playing ? "暂停" : "播放";
+        setPill(playing, playing ? "Motion Studio 播放中" : "", Math.round((playhead / Math.max(1, project.duration)) * 100));
+        if (playing) requestAnimationFrame(tick);
+      });
+      el("btn-stop").addEventListener("click", () => {
+        playing = false;
+        playhead = 0;
+        el("btn-play").textContent = "播放";
+        setPill(false, "", 0);
+        renderAll();
+      });
+      el("btn-undo").addEventListener("click", undo);
+      el("btn-redo").addEventListener("click", redo);
+      el("btn-save").addEventListener("click", saveTimeline);
+      el("btn-reload").addEventListener("click", () => loadTimeline(true));
+      el("btn-scan-media").addEventListener("click", scanMedia);
+      el("media-select").addEventListener("change", (e) => bindMediaAsset(e.target.value));
+
+      el("btn-add-kf").addEventListener("click", () => {
+        const { track } = getSelected();
+        if (!track) return;
+        pushUndo();
+        const st = sampleTrack(track, playhead);
+        const kf = {
+          time: Number(playhead.toFixed(2)),
+          x: Math.round(st.x),
+          y: Math.round(st.y),
+          scale: Number(st.scale.toFixed(2)),
+          rotation: Math.round(st.rotation),
+          opacity: Number(st.opacity.toFixed(2)),
+          ease: "easeInOut"
+        };
+        track.keyframes.push(kf);
+        track.keyframes.sort((a, b) => a.time - b.time);
+        selectedKfIdx = track.keyframes.indexOf(kf);
+        renderAll();
+      });
+
+      el("btn-del-kf").addEventListener("click", () => {
+        const { track } = getSelected();
+        if (!track || track.keyframes.length <= 1 || selectedKfIdx < 0) return;
+        pushUndo();
+        track.keyframes.splice(selectedKfIdx, 1);
+        selectedKfIdx = Math.max(0, selectedKfIdx - 1);
+        renderAll();
+      });
+
+      el("btn-add-track").addEventListener("click", () => {
+        pushUndo();
+        const idx = project.tracks.length + 1;
+        const t = {
+          id: "layer-" + idx,
+          name: "图层 " + idx,
+          kind: "rect",
+          color: "#fb7185",
+          visible: true,
+          keyframes: [
+            { time: 0, x: 300, y: 270, scale: 0.8, rotation: 0, opacity: 1, ease: "easeInOut" },
+            { time: project.duration, x: 660, y: 270, scale: 1.0, rotation: 0, opacity: 1, ease: "easeInOut" }
+          ]
+        };
+        project.tracks.push(t);
+        selectedTrackId = t.id;
+        selectedKfIdx = 0;
+        renderAll();
+      });
+
+      el("btn-ai-adjust").addEventListener("click", () => {
+        const summary = project.tracks.map((t) => `${t.name}(${t.keyframes.length}kf)`).join(", ");
+        stageAnimationDraft(
+          `请调整 ${TIMELINE_PATH} 中的动画编排（时长 ${project.duration}s，轨道: ${summary}）：让入场更有节奏感并保持 60fps 流畅。`
+        );
+      });
+
+      el("btn-ai-kf").addEventListener("click", () => {
+        const { track, kf } = getSelected();
+        if (!track || !kf) return;
+        stageAnimationDraft(
+          `请优化轨道「${track.name}」在 ${kf.time}s 的关键帧（x=${kf.x}, y=${kf.y}, scale=${kf.scale}, rot=${kf.rotation}, ease=${kf.ease}），更新 ${TIMELINE_PATH}。`
+        );
+      });
+
+      el("ruler").addEventListener("click", (e) => {
+        const rect = el("ruler").getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+        playhead = Number((ratio * Math.max(1, project.duration)).toFixed(2));
+        renderCanvas();
+        updatePlayheads();
+      });
+
+      window.addEventListener("keydown", (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          if (e.shiftKey) redo(); else undo();
+        } else if (e.code === "Space" && document.activeElement.tagName !== "INPUT") {
+          e.preventDefault();
+          el("btn-play").click();
+        }
+      });
+
+      window.addEventListener("DOMContentLoaded", () => {
+        syncUndoButtons();
+        loadTimeline(false);
+      });
+    })();
+  </script>
+</body>
+</html>

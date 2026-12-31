@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "id": "software-factory",
+  "name": "软件工厂",
+  "version": "0.1.0",
+  "min_alva_version": "0.1.0",
+  "description": "软件工厂看板：实时展示前沿提交、三道硬止损仪表与双裁判尝试记录",
+  "capabilities": [
+    "stage:miniapp",
+    "workspace:read",
+    "workspace:write_owned"
+  ],
+  "owned_workspace_paths": [
+    ".alva"
+  ],
+  "files": {
+    "ui/index.html": "f249d15da53f6623b2bf22e190f6f19d8b4c077821070f953b496de29bf708fe"
+  },
+  "miniapp": {
+    "entry": "ui/index.html",
+    "title": "软件工厂",
+    "icon": "cpu",
+    "state_dirs": [
+      ".alva"
+    ],
+    "companion_chat": "open"
+  },
+  "effects": {
+    "workspace_paths": [
+      ".alva"
+    ]
+  }
+}

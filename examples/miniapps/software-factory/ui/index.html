@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>软件工厂</title>
+  <link rel="stylesheet" href="/alva-tokens.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--alva-bg);
+      color: var(--alva-text);
+      font-family: var(--alva-font-sans);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      min-height: 0;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--alva-space-3);
+      padding: var(--alva-space-3) var(--alva-space-4);
+      background: var(--alva-surface);
+      border-bottom: 1px solid var(--alva-border);
+      flex-wrap: wrap;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: var(--alva-space-2);
+      min-width: 0;
+      flex: 1 1 280px;
+    }
+    .run-title {
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: var(--alva-radius-pill);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      border: 1px solid var(--alva-border);
+      background: var(--alva-surface-subtle);
+      color: var(--alva-text);
+    }
+    .pill.mono { font-family: var(--alva-font-mono); font-weight: 500; }
+    .pill.status-running { background: var(--alva-accent-soft); color: var(--alva-accent); border-color: transparent; }
+    .pill.status-completed { background: var(--alva-success-bg); color: var(--alva-success); border-color: transparent; }
+    .pill.status-stopped_budget,
+    .pill.status-stopped_iterations,
+    .pill.status-stopped_timeout { background: var(--alva-warning-bg); color: var(--alva-warning); border-color: transparent; }
+    .pill.status-failed,
+    .pill.status-canceled { background: var(--alva-danger-bg); color: var(--alva-danger); border-color: transparent; }
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .goal-text {
+      color: var(--alva-text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--alva-space-2);
+      flex-shrink: 0;
+    }
+    button {
+      font: inherit;
+      color: var(--alva-text);
+      background: var(--alva-surface);
+      border: 1px solid var(--alva-border);
+      border-radius: var(--alva-radius-md);
+      padding: 5px 11px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    button:hover { background: var(--alva-hover); }
+    button.primary {
+      background: var(--alva-accent);
+      color: var(--alva-on-accent);
+      border-color: transparent;
+      font-weight: 500;
+    }
+    button.primary:hover { filter: brightness(1.06); }
+    button.sm {
+      padding: 3px 8px;
+      font-size: 11px;
+      border-radius: var(--alva-radius-sm);
+    }
+
+    .meters {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--alva-space-3);
+      padding: var(--alva-space-3) var(--alva-space-4);
+      border-bottom: 1px solid var(--alva-border);
+      background: var(--alva-sidebar);
+    }
+    .meter {
+      background: var(--alva-surface);
+      border: 1px solid var(--alva-border);
+      border-radius: var(--alva-radius-md);
+      padding: var(--alva-space-3);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .meter-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: var(--alva-space-2);
+    }
+    .meter-label {
+      font-size: 11px;
+      color: var(--alva-text-muted);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .meter-val {
+      font-family: var(--alva-font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .bar-track {
+      height: 6px;
+      border-radius: var(--alva-radius-pill);
+      background: var(--alva-surface-subtle);
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: var(--alva-radius-pill);
+      background: var(--alva-accent);
+      transition: width 200ms ease;
+    }
+    .bar-fill.warn { background: var(--alva-warning); }
+    .bar-fill.danger { background: var(--alva-danger); }
+    .bar-fill.ok { background: var(--alva-success); }
+    .meter-sub {
+      font-size: 11px;
+      color: var(--alva-text-muted);
+      font-family: var(--alva-font-mono);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .banner-error {
+      margin: var(--alva-space-3) var(--alva-space-4) 0;
+      padding: var(--alva-space-2) var(--alva-space-3);
+      border-radius: var(--alva-radius-md);
+      background: var(--alva-danger-bg);
+      color: var(--alva-danger);
+      font-size: 12px;
+      display: none;
+    }
+    .banner-error.visible { display: block; }
+
+    .kanban {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--alva-space-3);
+      padding: var(--alva-space-3) var(--alva-space-4) var(--alva-space-4);
+      overflow: hidden;
+    }
+    .col {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--alva-sidebar);
+      border: 1px solid var(--alva-border);
+      border-radius: var(--alva-radius-lg);
+      overflow: hidden;
+    }
+    .col-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--alva-border);
+      background: var(--alva-surface);
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .col-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .col-count {
+      font-family: var(--alva-font-mono);
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: var(--alva-radius-pill);
+      background: var(--alva-surface-subtle);
+      color: var(--alva-text-muted);
+    }
+    .col-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: var(--alva-space-2);
+      display: flex;
+      flex-direction: column;
+      gap: var(--alva-space-2);
+    }
+    .empty-col {
+      padding: var(--alva-space-6) var(--alva-space-3);
+      text-align: center;
+      color: var(--alva-text-muted);
+      font-size: 12px;
+    }
+
+    .card {
+      background: var(--alva-surface);
+      border: 1px solid var(--alva-border);
+      border-radius: var(--alva-radius-md);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .card-id {
+      font-family: var(--alva-font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .card-ref {
+      font-family: var(--alva-font-mono);
+      font-size: 11px;
+      color: var(--alva-text-muted);
+      word-break: break-all;
+    }
+    .gates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .gate-tag {
+      font-family: var(--alva-font-mono);
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: var(--alva-radius-sm);
+      background: var(--alva-surface-subtle);
+      color: var(--alva-text-muted);
+    }
+    .gate-tag.pass { background: var(--alva-success-bg); color: var(--alva-success); }
+    .gate-tag.fail { background: var(--alva-danger-bg); color: var(--alva-danger); }
+    .lesson {
+      font-size: 12px;
+      color: var(--alva-text);
+      background: var(--alva-surface-subtle);
+      border-radius: var(--alva-radius-sm);
+      padding: 6px 8px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 2px;
+    }
+    .card-meta {
+      font-family: var(--alva-font-mono);
+      font-size: 11px;
+      color: var(--alva-text-muted);
+    }
+
+    @media (max-width: 820px) {
+      .meters, .kanban { grid-template-columns: 1fr; }
+      .kanban { overflow-y: auto; }
+      .col { min-height: 220px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="run-title" id="run-id">软件工厂</span>
+        <span class="pill status-pending" id="status-pill"><span class="dot"></span><span id="status-text">idle</span></span>
+        <span class="pill mono" id="frontier-badge" title="当前前沿提交">frontier: —</span>
+        <span class="pill mono" id="verifier-badge" title="校验器锁定状态">verifier: —</span>
+        <span class="goal-text" id="goal-text"></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-refresh" title="重新读取 .alva/factory-board.json">刷新</button>
+        <button id="btn-next-round" class="primary" title="向伴随对话草稿区发送下一轮指令">下一轮指令</button>
+      </div>
+    </header>
+
+    <section class="meters" aria-label="硬止损仪表">
+      <div class="meter">
+        <div class="meter-head">
+          <span class="meter-label">迭代轮次</span>
+          <span class="meter-val" id="m-iter-val">0 / 0</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="m-iter-bar"></div></div>
+        <div class="meter-sub" id="m-iter-sub">stop: —</div>
+      </div>
+      <div class="meter">
+        <div class="meter-head">
+          <span class="meter-label">Token 预算</span>
+          <span class="meter-val" id="m-tok-val">0 / 0</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="m-tok-bar"></div></div>
+        <div class="meter-sub" id="m-tok-sub">0%</div>
+      </div>
+      <div class="meter">
+        <div class="meter-head">
+          <span class="meter-label">单轮超时上限</span>
+          <span class="meter-val" id="m-time-val">—</span>
+        </div>
+        <div class="bar-track"><div class="bar-fill" id="m-time-bar"></div></div>
+        <div class="meter-sub" id="m-time-sub">最长单轮: —</div>
+      </div>
+    </section>
+
+    <div class="banner-error" id="error-banner" role="alert"></div>
+
+    <main class="kanban">
+      <section class="col" aria-label="Promoted">
+        <div class="col-head">
+          <span class="col-title"><span class="dot" style="color:var(--alva-success)"></span>Promoted</span>
+          <span class="col-count" id="count-promoted">0</span>
+        </div>
+        <div class="col-body" id="col-promoted"></div>
+      </section>
+
+      <section class="col" aria-label="Reverted">
+        <div class="col-head">
+          <span class="col-title"><span class="dot" style="color:var(--alva-warning)"></span>Reverted</span>
+          <span class="col-count" id="count-reverted">0</span>
+        </div>
+        <div class="col-body" id="col-reverted"></div>
+      </section>
+
+      <section class="col" aria-label="Failed">
+        <div class="col-head">
+          <span class="col-title"><span class="dot" style="color:var(--alva-danger)"></span>Failed</span>
+          <span class="col-count" id="count-failed">0</span>
+        </div>
+        <div class="col-body" id="col-failed"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const BOARD_PATH = ".alva/factory-board.json";
+      let currentBoard = null;
+
+      const el = (id) => document.getElementById(id);
+
+      function escapeHTML(str) {
+        return String(str == null ? "" : str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+
+      function shortSHA(sha) {
+        if (!sha) return "—";
+        return String(sha).slice(0, 10);
+      }
+
+      function formatNumber(n) {
+        const v = Number(n) || 0;
+        return v.toLocaleString("en-US");
+      }
+
+      function formatDurationNs(ns) {
+        const ms = Math.max(0, Math.round((Number(ns) || 0) / 1e6));
+        if (ms === 0) return "—";
+        if (ms < 1000) return ms + "ms";
+        const s = ms / 1000;
+        if (s < 60) return s.toFixed(s < 10 ? 1 : 0) + "s";
+        const m = Math.floor(s / 60);
+        const rem = Math.round(s % 60);
+        return rem > 0 ? `${m}m ${rem}s` : `${m}m`;
+      }
+
+      function attemptDurationMs(a) {
+        if (!a || !a.startedAt || !a.finishedAt) return 0;
+        const d = Date.parse(a.finishedAt) - Date.parse(a.startedAt);
+        return Number.isFinite(d) && d > 0 ? d : 0;
+      }
+
+      function pct(used, max) {
+        if (!max || max <= 0) return 0;
+        return Math.min(100, Math.max(0, Math.round((used / max) * 100)));
+      }
+
+      function barTone(p) {
+        if (p >= 95) return "danger";
+        if (p >= 75) return "warn";
+        return "";
+      }
+
+      function pillToneForStatus(status) {
+        switch (status) {
+          case "running": return "accent";
+          case "completed": return "success";
+          case "stopped_budget":
+          case "stopped_iterations":
+          case "stopped_timeout": return "warning";
+          case "failed":
+          case "canceled": return "danger";
+          default: return "neutral";
+        }
+      }
+
+      function showError(msg) {
+        const banner = el("error-banner");
+        if (!msg) {
+          banner.textContent = "";
+          banner.classList.remove("visible");
+          return;
+        }
+        banner.textContent = msg;
+        banner.classList.add("visible");
+      }
+
+      async function notifyToast(msg) {
+        if (window.alva && window.alva.ui && typeof window.alva.ui.toast === "function") {
+          try { await window.alva.ui.toast(msg); } catch (_) {}
+        }
+      }
+
+      async function syncLivePill(board) {
+        if (!window.alva || !window.alva.ui || typeof window.alva.ui.setLivePill !== "function") return;
+        if (!board) {
+          try { await window.alva.ui.setLivePill({ active: false }); } catch (_) {}
+          return;
+        }
+        const maxIter = (board.limits && board.limits.maxIterations) || 0;
+        const progress = maxIter > 0 ? pct(board.iterationsRun || 0, maxIter) : 0;
+        const active = board.status === "running" || board.status === "pending";
+        try {
+          await window.alva.ui.setLivePill({
+            active,
+            label: `Factory ${board.runId || ""} · ${board.iterationsRun || 0}/${maxIter}`.trim(),
+            progress,
+            tone: pillToneForStatus(board.status)
+          });
+        } catch (_) {}
+      }
+
+      async function stageChatDraft(text, contextRef) {
+        if (!window.alva || !window.alva.chat || typeof window.alva.chat.stageDraft !== "function") {
+          showError("Alva bridge 不可用");
+          return;
+        }
+        try {
+          await window.alva.chat.stageDraft(text, contextRef || BOARD_PATH);
+          await notifyToast("已写入伴随对话草稿");
+        } catch (err) {
+          showError("写入草稿失败: " + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      function renderCard(attempt) {
+        const hardClass = attempt.hardGatePassed ? "pass" : "fail";
+        const softClass = attempt.softGatePassed ? "pass" : "fail";
+        const hardLabel = `Hard: exit ${attempt.hardGateExitCode ?? "—"}`;
+        const softScore = Number.isFinite(attempt.softGateScore) ? attempt.softGateScore.toFixed(2) : "0.00";
+        const softLabel = `Soft: ${softScore}`;
+        const durMs = attemptDurationMs(attempt);
+        const durText = durMs > 0 ? formatDurationNs(durMs * 1e6) : "—";
+        const actionLabel = attempt.outcome === "promoted" ? "基于此推进" : "分析回退";
+
+        const card = document.createElement("article");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="card-top">
+            <span class="card-id">#${escapeHTML(attempt.iteration)} · ${escapeHTML(attempt.id || "")}</span>
+            <span class="pill mono">${escapeHTML(attempt.engine || "engine")}</span>
+          </div>
+          <div class="card-ref">${escapeHTML(attempt.branchRef || "no-ref")} · ${escapeHTML(shortSHA(attempt.commitSha))}</div>
+          <div class="gates">
+            <span class="gate-tag ${hardClass}" title="${escapeHTML(attempt.hardGateSummary || "")}">${escapeHTML(hardLabel)}</span>
+            <span class="gate-tag ${softClass}" title="${escapeHTML(attempt.softGateNotes || "")}">${escapeHTML(softLabel)}</span>
+            <span class="gate-tag">${escapeHTML(formatNumber(attempt.tokensUsed || 0))} tok</span>
+          </div>
+          ${attempt.lesson ? `<div class="lesson">${escapeHTML(attempt.lesson)}</div>` : ""}
+          <div class="card-foot">
+            <span class="card-meta">${escapeHTML(durText)}</span>
+            <button class="sm" data-action="inspect">${escapeHTML(actionLabel)}</button>
+          </div>
+        `;
+        card.querySelector('[data-action="inspect"]').addEventListener("click", () => {
+          if (attempt.outcome === "promoted") {
+            stageChatDraft(
+              `基于已推进的提交 ${shortSHA(attempt.commitSha)} (${attempt.branchRef || attempt.id}) 继续下一轮优化。`,
+              attempt.branchRef || BOARD_PATH
+            );
+          } else {
+            const lesson = attempt.lesson || attempt.hardGateSummary || attempt.softGateNotes || "无详情";
+            stageChatDraft(
+              `请检查被回退/失败的尝试 ${attempt.id} (${attempt.branchRef || "no-ref"}):\n- Hard Gate: exit ${attempt.hardGateExitCode}\n- Soft Gate: ${softScore}\n- 教训: ${lesson}\n请提出修复思路。`,
+              attempt.branchRef || BOARD_PATH
+            );
+          }
+        });
+        return card;
+      }
+
+      function renderBoard(board) {
+        currentBoard = board;
+        const status = (board && board.status) || "idle";
+        el("run-id").textContent = (board && board.runId) ? `软件工厂 · ${board.runId}` : "软件工厂";
+        el("status-text").textContent = status;
+        el("status-pill").className = `pill status-${status}`;
+        el("frontier-badge").textContent = `frontier: ${shortSHA(board && board.frontierCommit)}`;
+        el("verifier-badge").textContent = board && board.verifierLocked ? "verifier: locked" : "verifier: unlocked";
+        el("goal-text").textContent = (board && board.goal) || "";
+        el("goal-text").title = (board && board.goal) || "";
+
+        const limits = (board && board.limits) || {};
+        const iterRun = (board && board.iterationsRun) || 0;
+        const iterMax = limits.maxIterations || 0;
+        const iterPct = pct(iterRun, iterMax);
+        el("m-iter-val").textContent = `${iterRun} / ${iterMax}`;
+        el("m-iter-bar").style.width = iterPct + "%";
+        el("m-iter-bar").className = "bar-fill " + barTone(iterPct);
+        el("m-iter-sub").textContent = (board && board.stopReason) ? board.stopReason : `branch: ${(board && board.baseBranch) || "—"}`;
+
+        const tokUsed = (board && board.totalTokens) || 0;
+        const tokMax = limits.maxTotalTokens || 0;
+        const tokPct = pct(tokUsed, tokMax);
+        el("m-tok-val").textContent = `${formatNumber(tokUsed)} / ${formatNumber(tokMax)}`;
+        el("m-tok-bar").style.width = tokPct + "%";
+        el("m-tok-bar").className = "bar-fill " + barTone(tokPct);
+        el("m-tok-sub").textContent = tokMax > 0 ? `${tokPct}% 已用` : "—";
+
+        const attempts = (board && Array.isArray(board.attempts)) ? board.attempts : [];
+        let maxDurMs = 0;
+        for (const a of attempts) {
+          const d = attemptDurationMs(a);
+          if (d > maxDurMs) maxDurMs = d;
+        }
+        const limitMs = Math.round((Number(limits.perTurnTimeout) || 0) / 1e6);
+        const timePct = limitMs > 0 ? pct(maxDurMs, limitMs) : 0;
+        el("m-time-val").textContent = formatDurationNs(limits.perTurnTimeout);
+        el("m-time-bar").style.width = timePct + "%";
+        el("m-time-bar").className = "bar-fill " + barTone(timePct);
+        el("m-time-sub").textContent = `最长单轮: ${maxDurMs > 0 ? formatDurationNs(maxDurMs * 1e6) : "—"}`;
+
+        const buckets = { promoted: [], reverted: [], failed: [] };
+        for (const a of attempts) {
+          if (a.outcome === "promoted") buckets.promoted.push(a);
+          else if (a.outcome === "reverted") buckets.reverted.push(a);
+          else buckets.failed.push(a);
+        }
+
+        for (const key of ["promoted", "reverted", "failed"]) {
+          const list = buckets[key];
+          el("count-" + key).textContent = String(list.length);
+          const container = el("col-" + key);
+          container.innerHTML = "";
+          if (list.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "empty-col";
+            empty.textContent = "暂无记录";
+            container.appendChild(empty);
+          } else {
+            for (const a of list.slice().reverse()) {
+              container.appendChild(renderCard(a));
+            }
+          }
+        }
+      }
+
+      async function loadBoard(userTriggered) {
+        showError("");
+        if (!window.alva || !window.alva.state || typeof window.alva.state.read !== "function") {
+          renderBoard(null);
+          showError("未检测到 window.alva Bridge");
+          return;
+        }
+        try {
+          const res = await window.alva.state.read(BOARD_PATH);
+          const parsed = JSON.parse(res.content || "{}");
+          renderBoard(parsed);
+          await syncLivePill(parsed);
+          if (userTriggered) {
+            await notifyToast("已同步软件工厂看板");
+          }
+        } catch (err) {
+          if (err && err.status === 404) {
+            renderBoard(null);
+            await syncLivePill(null);
+            if (userTriggered) {
+              await notifyToast("尚无 factory-board.json");
+            }
+            return;
+          }
+          showError("读取看板失败: " + (err && err.message ? err.message : String(err)));
+        }
+      }
+
+      el("btn-refresh").addEventListener("click", () => loadBoard(true));
+      el("btn-next-round").addEventListener("click", () => {
+        if (!currentBoard) {
+          stageChatDraft("启动一轮新的软件工厂验证：请先确定校验命令与三道硬止损参数。", BOARD_PATH);
+          return;
+        }
+        const lessons = (currentBoard.attempts || [])
+          .filter((a) => a.lesson)
+          .slice(-3)
+          .map((a) => `- #${a.iteration}: ${a.lesson}`)
+          .join("\n");
+        const prompt = [
+          `软件工厂 Run ${currentBoard.runId} 当前状态: ${currentBoard.status}`,
+          `Frontier: ${shortSHA(currentBoard.frontierCommit)}`,
+          `进度: ${currentBoard.iterationsRun}/${currentBoard.limits ? currentBoard.limits.maxIterations : 0} 轮, ${formatNumber(currentBoard.totalTokens)} tokens`,
+          lessons ? `近期教训:\n${lessons}` : "",
+          "请规划下一轮演化修改指令。"
+        ].filter(Boolean).join("\n");
+        stageChatDraft(prompt, BOARD_PATH);
+      });
+
+      window.addEventListener("DOMContentLoaded", () => {
+        loadBoard(false);
+      });
+    })();
+  </script>
+</body>
+</html>
