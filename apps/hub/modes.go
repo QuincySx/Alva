@@ -278,6 +278,7 @@ func BuiltinModeProfiles() []ModeProfile {
 			AI: ModeAIProfile{
 				CapabilityPacks: []string{
 					CapabilityPackAutomationProbe,
+					CapabilityPackFilesReadOnly,
 					CapabilityPackWeb,
 					CapabilityPackInteraction,
 				},

@@ -131,7 +131,7 @@ func ParseQuestion(e abi.ToolExecutionContext, call wire.ToolCall) (Question, er
 }
 func (*questionTool) Name() string { return "ask_human" }
 func (*questionTool) Description() string {
-	return "Ask a real human clarification and wait for a response; optional 2..4 choices/multi-select. Returns a bounded complete answer or references under the configured host policy; never grants permissions or reads ambient stdin."
+	return "Ask the user a clarifying question (optionally with 2–4 choices / multi_select) and wait for their reply. Use only when a real requirement or design ambiguity cannot be resolved by inspecting the workspace. Never use this to ask for tool or shell permissions."
 }
 func (*questionTool) ParametersSchema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","additionalProperties":false,"required":["question"],"properties":{"question":{"type":"string","maxLength":8192},"header":{"type":"string","maxLength":1024},"options":{"type":"array","minItems":2,"maxItems":4,"items":{"type":"object","additionalProperties":false,"required":["label"],"properties":{"label":{"type":"string"},"value":{"type":"string"}}}},"multi_select":{"type":"boolean"},"metadata":{"type":"object"}}}`)

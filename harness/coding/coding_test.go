@@ -75,7 +75,7 @@ func TestCodingIsOptInAndUsesOnlyGrantedFiles(t *testing.T) {
 			}
 			want := []string{"context_read", "context_search"}
 			if tc.files {
-				want = append([]string{"read", "write", "list_directory", "search_files"}, want...)
+				want = append([]string{"read", "write", "list_directory", "search_files", "find_files"}, want...)
 			}
 			var names []string
 			for _, tool := range model.request.Tools {

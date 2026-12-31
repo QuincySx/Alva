@@ -26,7 +26,12 @@ var ErrExecution = errors.New("owned shell command execution failed")
 
 func (t *shellTool) Name() string { return t.name }
 func (t *shellTool) Description() string {
-	return map[string]string{"execute_shell": "Execute an explicitly host-enabled shell command. Foreground waits for actual cleanup. Background lifetime follows the configured explicit run/session owner and holds global host-execution exclusion until reap. Full input/output uses same-session refs; no OS sandbox claim.", "read_shell_output": "Read bounded output references and actual status of this native session's owned shell job; no arbitrary PID/log access.", "write_shell_stdin": "Write bounded UTF-8 stdin and/or EOF to this native session's actual owned job; arbitrary host effects require approval.", "kill_shell": "Cancel and actually reap this native session's owned process group; cleanup acknowledgement is not assumed."}[t.name]
+	return map[string]string{
+		"execute_shell":     "Run a shell command in the workspace (default timeout 120s, max 600s). Prefer read, write, search_files, and find_files over shell cat/sed/grep/find. Chain dependent steps with && in one call and disable interactive pagers (e.g. git --no-pager). Use run_in_background=true only for long-running servers or watchers; foreground waits for full cleanup. Large output is returned via session references.",
+		"read_shell_output": "Read bounded output references and status of a background shell job owned by this session.",
+		"write_shell_stdin": "Write UTF-8 stdin and/or EOF (close=true) to a running shell job owned by this session.",
+		"kill_shell":        "Terminate and reap a running shell job owned by this session.",
+	}[t.name]
 }
 func (*shellTool) Scheduling(wire.ToolCall) abi.Scheduling {
 	return abi.Scheduling{ExecutionMode: abi.Coordinator, ManagesOwnTimeout: true}

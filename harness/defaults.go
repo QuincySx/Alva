@@ -21,5 +21,5 @@ type SystemContextPlugin struct{}
 
 func (SystemContextPlugin) Name() string { return PluginSystemContext }
 func (SystemContextPlugin) Register(_ context.Context, r *core.Registrar) error {
-	return r.SystemPrompt("Alva Go. Persistence, tools and media processing are explicit plugin contributions. Stored references are not raw-byte delivery; retrieve only when relevant. Never claim tools, transformations, approvals or persistence unavailable in this session's actual capability catalog.")
+	return r.SystemPrompt("Alva Go. Use only the tools and capabilities actually present in this session; never claim unexecuted tools, approvals, or persisted changes. Stored context references are not full raw content — retrieve them with context_read or context_search only when relevant.")
 }

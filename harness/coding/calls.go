@@ -24,7 +24,7 @@ func (c Calls) Install(b *harness.Builder, guard *security.Guard, files []abi.To
 		var reads []abi.Tool
 		for _, t := range files {
 			switch t.Name() {
-			case "read", "list_directory", "search_files":
+			case "read", "list_directory", "search_files", "find_files":
 				reads = append(reads, t)
 			}
 		}

@@ -154,9 +154,16 @@ func TestAssistantModePolicyStripsShellAndInjectsScopedMemoryIntoHTTPRequest(t *
 			t.Fatal(err)
 		}
 		body := <-received
-		for _, fragment := range []string{`"name":"read"`, `"name":"write"`, "发布规则"} {
+		for _, fragment := range []string{`"name":"read"`, `"name":"write"`, `"name":"find_files"`, "You are Alva, a coding assistant.", "发布规则"} {
 			if strings.Contains(body, fragment) != (id == hub.ModeIDCoding) {
-				t.Fatalf("wrong file or memory access for mode %s: %s", id, fragment)
+				t.Fatalf("wrong file, prompt, or memory access for mode %s: %s", id, fragment)
+			}
+		}
+		if id == hub.ModeIDCoding {
+			for _, forbidden := range []string{`"name":"hub_team"`, `"name":"hub_companion"`} {
+				if strings.Contains(body, forbidden) {
+					t.Fatalf("ordinary coding mode leaked team tool %s into HTTP request", forbidden)
+				}
 			}
 		}
 	}

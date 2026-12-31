@@ -37,6 +37,7 @@ type engineStatRun struct {
 	ToolCalls     int
 	ToolNames     []string
 	ToolErrors    int
+	LastToolError string
 	LatencyMS     int64
 	CutoffTripped bool
 	TimedOut      bool
@@ -82,6 +83,9 @@ func runStatEngineTrial(
 		case engine.ToolEnd:
 			if ev.IsError {
 				res.ToolErrors++
+				if ev.Text != "" {
+					res.LastToolError = ev.Name + ": " + truncateNote(ev.Text)
+				}
 			}
 		case engine.Completed:
 			if ev.Usage != nil {

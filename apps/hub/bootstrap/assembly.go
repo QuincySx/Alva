@@ -723,6 +723,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		settings = planExecutionSettings(settings)
 		var modePromptPlugin *product.ModeContextPlugin
 		var resolvedModePolicy *product.ModeResolvedPolicy
+		var explicitCodingMode bool
 		if a.Service != nil && a.Service.DataDirectory != "" {
 			modesDir := filepath.Join(a.Service.DataDirectory, "modes")
 			var capSummary, memSnapshot string
@@ -731,7 +732,10 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			if modeErr != nil {
 				return nil, fmt.Errorf("load session mode: %w", modeErr)
 			}
-			if modeID := modeSvc.SessionModeID(request.OwnerID); modeID != "" && modeID != hub.ModeIDCoding {
+			modeID := modeSvc.SessionModeID(request.OwnerID)
+			if modeID == hub.ModeIDCoding {
+				explicitCodingMode = true
+			} else if modeID != "" {
 				profile, ok := modeSvc.Get(modeID)
 				if !ok {
 					return nil, fmt.Errorf("session mode %q is unavailable", modeID)
@@ -853,11 +857,14 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			// A new file operation must opt in to the read-only surface.
 			tools = slices.DeleteFunc(tools, func(tool abi.Tool) bool {
 				switch tool.Name() {
-				case "read", "list_directory", "search_files":
+				case "read", "list_directory", "search_files", "find_files":
 					return !resolvedModePolicy.ReadOnlyFiles
 				}
 				return true
 			})
+		}
+		if explicitCodingMode || (resolvedModePolicy != nil && resolvedModePolicy.EnableCoding) {
+			builder.Plugin(coding.InstructionsPlugin(len(tools) > 0))
 		}
 		if !runConfig.Demo {
 			if e := config.Calls.Install(builder, guard, tools); e != nil {
@@ -868,7 +875,10 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		history := &product.HistoryTool{Store: store, ProductID: request.OwnerID, NativeID: nativeID}
 		builder.Plugin(product.HistoryPlugin{Tool: history})
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
-		allowTeamTools := resolvedModePolicy == nil || resolvedModePolicy.EnableSubagents
+		allowTeamTools := (resolvedModePolicy == nil && !explicitCodingMode) || (resolvedModePolicy != nil && resolvedModePolicy.EnableSubagents)
+		if !allowTeamTools && explicitCodingMode && a.Service != nil && a.Service.Teams != nil && sessionHasTeamBinding(ctx, a.Service.Teams.Store, request.OwnerID) {
+			allowTeamTools = true
+		}
 		if allowTeamTools && a.features.Bot && a.Service != nil && a.Service.Teams != nil && companion.GroupID == "" {
 			teamTool, teamErr := product.NewTeamTool(ctx, a.Service, request.OwnerID, nativeID, guard)
 			if teamErr != nil {
@@ -1391,4 +1401,16 @@ func (a *Application) Close(ctx context.Context) error {
 	a.closed = true
 	a.closeErr = retainedErr
 	return retainedErr
+}
+
+func sessionHasTeamBinding(ctx context.Context, store hub.TeamStore, sessionID string) bool {
+	if store == nil || sessionID == "" {
+		return false
+	}
+	if channels, ok := store.(hub.TeamChannelStore); ok {
+		ch, err := channels.TeamChannel(ctx, sessionID)
+		return err == nil && ch.Team.ID != ""
+	}
+	team, err := store.TeamForLead(ctx, sessionID)
+	return err == nil && team.Team.ID != ""
 }

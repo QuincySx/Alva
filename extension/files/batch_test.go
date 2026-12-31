@@ -25,7 +25,7 @@ func TestDefaultMutationCatalogAndBatchReceipts(t *testing.T) {
 			t.Fatal("incorrect access for", tool.Name())
 		}
 	}
-	if !slices.Equal(catalog, []string{"read", "write", "list_directory", "search_files"}) {
+	if !slices.Equal(catalog, []string{"read", "write", "list_directory", "search_files", "find_files"}) {
 		t.Fatalf("default catalog %v", catalog)
 	}
 	tool := tools["write"]
@@ -270,5 +270,83 @@ func TestWriteReportsFailedEditWithoutChangingTheFile(t *testing.T) {
 		if data, err := os.ReadFile(path); err != nil || string(data) != before {
 			t.Fatal("failed edit changed the file", string(data), err)
 		}
+	}
+}
+
+func TestSearchFilesRegexGlobAndFindFiles(t *testing.T) {
+	w, _, _, tools := fileFixture(t)
+	files := map[string]string{
+		"pkg/alpha.go":               "package pkg\n\nfunc ComputeTotal(n int) int {\n\treturn n * 2\n}\n",
+		"pkg/alpha_test.go":          "package pkg\n\nfunc TestComputeTotal() {}\n",
+		"docs/readme.md":             "# Docs\nComputeTotal helper\n",
+		".git/config":                "[core]\nComputeTotal=1\n",
+		"node_modules/pkg/index.js":  "function ComputeTotal() {}\n",
+	}
+	for rel, content := range files {
+		full := filepath.Join(w.Directory(), filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Regex + glob search finds exact line number and skips .git/node_modules/docs.
+	res, err := executeFile(t, w, tools, "search_files", `{"path":".","query":"func\\s+Compute[A-Z]\\w*","regex":true,"glob":"**/*.go"}`)
+	if err != nil || res.IsError {
+		t.Fatalf("regex search failed: %+v %v", res, err)
+	}
+	var sr struct {
+		Matches []struct {
+			Path string `json:"path"`
+			Line int    `json:"line"`
+			Text string `json:"text"`
+		} `json:"matches"`
+		Literal bool `json:"literal"`
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].Text), &sr); err != nil {
+		t.Fatal(err)
+	}
+	if sr.Literal || len(sr.Matches) != 1 || sr.Matches[0].Path != "pkg/alpha.go" || sr.Matches[0].Line != 3 {
+		t.Fatalf("unexpected regex search result: %+v", sr)
+	}
+
+	// Invalid regex returns a model-facing tool error, not a fatal execution error.
+	badRe, err := executeFile(t, w, tools, "search_files", `{"path":".","query":"[unclosed","regex":true}`)
+	if err != nil || !badRe.IsError {
+		t.Fatalf("expected tool error for invalid regex, got %+v %v", badRe, err)
+	}
+
+	// find_files with default path "." and glob pattern returns sorted paths and skips .git/node_modules.
+	found, err := executeFile(t, w, tools, "find_files", `{"pattern":"**/*_test.go"}`)
+	if err != nil || found.IsError || !IsInlineFileResult("find_files", &found) {
+		t.Fatalf("find_files failed: %+v %v", found, err)
+	}
+	var fr struct {
+		Paths     []string `json:"paths"`
+		Truncated bool     `json:"truncated"`
+	}
+	if err := json.Unmarshal([]byte(found.Content[0].Text), &fr); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(fr.Paths, []string{"pkg/alpha_test.go"}) {
+		t.Fatalf("unexpected find_files paths: %+v", fr)
+	}
+
+	// find_files without pattern lists all non-ignored workspace files, obeying limit.
+	limited, err := executeFile(t, w, tools, "find_files", `{"limit":2}`)
+	if err != nil || limited.IsError {
+		t.Fatalf("find_files limited failed: %+v %v", limited, err)
+	}
+	var lfr struct {
+		Paths     []string `json:"paths"`
+		Truncated bool     `json:"truncated"`
+	}
+	if err := json.Unmarshal([]byte(limited.Content[0].Text), &lfr); err != nil {
+		t.Fatal(err)
+	}
+	if len(lfr.Paths) != 2 || !lfr.Truncated {
+		t.Fatalf("expected 2 paths with truncated=true, got %+v", lfr)
 	}
 }

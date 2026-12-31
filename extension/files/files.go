@@ -38,10 +38,18 @@ type fileTool struct {
 	sessionID string
 }
 
-// FileTools exposes one read and one mutation tool alongside listing and search.
-// A write is either a single change or an ordered batch of the same changes.
+type advancedSearcher interface {
+	SearchWithOptions(context.Context, string, workspacefs.SearchOptions, *security.Guard) (workspacefs.SearchResult, error)
+}
+
+type fileFinder interface {
+	FindFiles(context.Context, string, string, int, *security.Guard) (workspacefs.FindResult, error)
+}
+
+// FileTools exposes one read and one mutation tool alongside listing, content
+// search, and recursive glob path lookup.
 func FileTools(workspace Workspace, guard *security.Guard, backend agentcontext.ReferenceBackend, sessionID string) []abi.Tool {
-	return nativeTools(workspace, guard, backend, sessionID, "read", "write", "list_directory", "search_files")
+	return nativeTools(workspace, guard, backend, sessionID, "read", "write", "list_directory", "search_files", "find_files")
 }
 
 // SingleFileTools supplies the original path-at-a-time contract for explicit integrations.
@@ -63,9 +71,9 @@ func (t fileTool) Name() string { return t.kind }
 func (t fileTool) Description() string {
 	switch t.kind {
 	case "write":
-		return "Use a workspace-relative path with exactly one of edits or content. Use edits [{old, new}] for one or more exact, non-overlapping replacements in the original. Each old must match once unless all=true. Use content for new files or full rewrites. For multiple files pass files alone, one such entry per path. Each file is atomic. On failure check applied/failed/skipped before retrying."
+		return "Create or edit UTF-8 workspace files by relative path. For targeted changes, pass edits: [{old, new, all?}] with non-overlapping matches in the current file (group multiple edits to the same file in one call, or pass files: [...] to update multiple files atomically). Use content only for new files or full rewrites. Prefer write over shell sed/awk/redirection. Trust successful receipts instead of immediately re-reading unchanged bytes; on failure inspect applied/failed/skipped before retrying."
 	case "read", "read_file":
-		return fmt.Sprintf("Read a UTF-8 workspace file by relative path (up to %d bytes or %d lines). Returns text and a snapshot reference. Continue with start_line from next_line or offset from next_offset. Use only one pagination mode.", maxReadBytes, maxReadLines)
+		return fmt.Sprintf("Read a UTF-8 workspace file by relative path (up to %d bytes or %d lines). Returns text and a snapshot reference; when output ends with EOF, you already have the complete file — do not call context_read on its reference. For large files, locate line numbers with search_files first and read targeted slices with start_line/max_lines (or offset/limit, never both). Prefer read over shell cat/head/tail.", maxReadBytes, maxReadLines)
 	case "write_file":
 		return "Atomically write UTF-8 content for new files or full rewrites, retaining a backup of prior text. Use edit_file for targeted changes." +
 			" Success reports resulting_sha256 (plus previous_sha256 and changed_range when overwriting). Do not re-read a file whose content you already have in context."
@@ -73,9 +81,11 @@ func (t fileTool) Description() string {
 		return "Replace exact text in an existing UTF-8 file and retain a session backup. Pass old and new for one edit (all=true for multiple matches). Group disjoint changes to the same file in one atomic call using the edits array." +
 			" Success reports previous_sha256, resulting_sha256, replacements, changed_range, and for localized edits a compact verified_excerpt. If previous_sha256 matches a version already read in full, unchanged bytes need not be re-read."
 	case "list_directory":
-		return "List up to 256 immediate entries with names, types and regular-file sizes in bytes. No file contents are opened."
+		return "List up to 256 immediate entries in a workspace directory (names, types, sizes). No file contents are opened. Use find_files for recursive path lookup."
+	case "find_files":
+		return "Recursively find workspace file paths matching an optional glob pattern (e.g. \"*.go\", \"**/*_test.go\", \"*router*\") under path (default \".\"). Skips .git and node_modules; returns sorted relative paths and truncation status. Prefer find_files over shell find."
 	default:
-		return "Literal bounded text search in workspace files; reports scanned bytes/files and truncation, never claims exhaustive results beyond budget."
+		return "Search UTF-8 workspace file contents by literal string (default) or RE2 regex (regex=true), optionally filtered by filename/path glob (e.g. \"*.go\", \"**/*_test.go\"). Skips .git and node_modules; returns matches with path, 1-based line, offset, and snippet so you can jump straight to read(start_line). Prefer search_files over shell grep/rg."
 	}
 }
 func (t fileTool) ParametersSchema() json.RawMessage {
@@ -86,12 +96,14 @@ func (t fileTool) ParametersSchema() json.RawMessage {
 		return json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"offset":{"type":"integer","description":"Starting byte offset (0-based).","minimum":0},"limit":{"type":"integer","description":"Maximum bytes to return.","minimum":1,"maximum":%d},"start_line":{"type":"integer","description":"First line to read (1-based).","minimum":1},"max_lines":{"type":"integer","description":"Maximum lines to return.","minimum":1,"maximum":%d}},"required":["path"],"additionalProperties":false}`, maxReadBytes, maxReadLines))
 	case "list_directory":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096}},"required":["path"],"additionalProperties":false}`)
+	case "find_files":
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative starting directory (default \".\").","minLength":1,"maxLength":4096},"pattern":{"type":"string","description":"Optional glob pattern matching basename or relative path (e.g. \"*.go\", \"**/*_test.go\").","maxLength":256},"limit":{"type":"integer","description":"Maximum matching paths to return (default 200, max 500).","minimum":1,"maximum":500}},"additionalProperties":false}`)
 	case "write_file":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"content":{"type":"string"}},"required":["path","content"],"additionalProperties":false}`)
 	case "edit_file":
 		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"old":{"type":"string"},"new":{"type":"string"},"all":{"type":"boolean"},"edits":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"object","properties":{"old":{"type":"string","minLength":1},"new":{"type":"string"},"all":{"type":"boolean"}},"required":["old","new"],"additionalProperties":false}}},"required":["path"],"anyOf":[{"required":["old","new"]},{"required":["edits"]}],"additionalProperties":false}`)
 	default:
-		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"query":{"type":"string"}},"required":["path","query"],"additionalProperties":false}`)
+		return json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","minLength":1,"maxLength":4096},"query":{"type":"string","minLength":1,"maxLength":1024},"regex":{"type":"boolean","description":"Interpret query as an RE2 regular expression instead of a literal substring."},"glob":{"type":"string","description":"Optional filename or path glob filter (e.g. \"*.go\", \"**/*_test.go\").","maxLength":256}},"required":["path","query"],"additionalProperties":false}`)
 	}
 }
 
@@ -113,6 +125,9 @@ type fileArgs struct {
 	All       *bool      `json:"all"`
 	Edits     []editSpec `json:"edits"`
 	Query     string     `json:"query"`
+	Regex     bool       `json:"regex"`
+	Glob      string     `json:"glob"`
+	Pattern   string     `json:"pattern"`
 }
 
 func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
@@ -136,7 +151,13 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 		allowed["edits"] = true
 	case "search_files":
 		allowed["query"] = true
+		allowed["regex"] = true
+		allowed["glob"] = true
 		required = append(required, "query")
+	case "find_files":
+		allowed["pattern"] = true
+		allowed["limit"] = true
+		required = nil
 	}
 	args, err := strictjson.DecodeObject[fileArgs](call.Arguments, strictjson.DecodeOptions{
 		MaxBytes:   2 << 20,
@@ -146,6 +167,9 @@ func decodeFile(call wire.ToolCall, kind string) (fileArgs, error) {
 	})
 	if err != nil {
 		return args, err
+	}
+	if kind == "find_files" && args.Path == "" {
+		args.Path = "."
 	}
 	if args.Path == "" || len(args.Path) > 4096 || strings.ContainsRune(args.Path, 0) {
 		return args, errors.New("invalid path")

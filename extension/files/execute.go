@@ -59,12 +59,43 @@ func (t fileTool) executeOne(ctx context.Context, call wire.ToolCall, args fileA
 			return fileFailure(ctx, call, err)
 		}
 		return toolValue(call, map[string]any{"entries": listing.Entries, "truncated": listing.Truncated, "contents_opened": listing.ContentsOpened})
+	case "find_files":
+		finder, ok := t.workspace.(fileFinder)
+		if !ok {
+			return toolProblem(call, "find_files is unavailable for this workspace backend")
+		}
+		limit := 200
+		if args.Limit != nil {
+			if *args.Limit < 1 || *args.Limit > 500 {
+				return toolProblem(call, "limit must be between 1 and 500")
+			}
+			limit = *args.Limit
+		}
+		result, err := finder.FindFiles(ctx, absolute, args.Pattern, limit, t.guard)
+		if err != nil {
+			if strings.Contains(err.Error(), "glob pattern") {
+				return toolProblem(call, err.Error())
+			}
+			return fileFailure(ctx, call, err)
+		}
+		return toolValue(call, map[string]any{"paths": result.Paths, "truncated": result.Truncated, "scanned_nodes": result.ScannedNodes})
 	case "search_files":
 		if args.Query == "" || len(args.Query) > 1024 || !utf8.ValidString(args.Query) {
-			return toolProblem(call, "Search requires a nonempty UTF-8 literal query of at most 1024 bytes")
+			return toolProblem(call, "Search requires a nonempty UTF-8 query of at most 1024 bytes")
 		}
-		result, err := t.workspace.Search(ctx, absolute, args.Query, t.guard)
+		var result workspacefs.SearchResult
+		var err error
+		if adv, ok := t.workspace.(advancedSearcher); ok {
+			result, err = adv.SearchWithOptions(ctx, absolute, workspacefs.SearchOptions{Query: args.Query, Regex: args.Regex, Glob: args.Glob}, t.guard)
+		} else if args.Regex || args.Glob != "" {
+			return toolProblem(call, "regex and glob filters are unavailable for this workspace backend")
+		} else {
+			result, err = t.workspace.Search(ctx, absolute, args.Query, t.guard)
+		}
 		if err != nil {
+			if strings.Contains(err.Error(), "invalid regex") || strings.Contains(err.Error(), "glob pattern") {
+				return toolProblem(call, err.Error())
+			}
 			return fileFailure(ctx, call, err)
 		}
 		return toolValue(call, map[string]any{"matches": result.Matches, "truncated": result.Truncated, "scanned_files": result.ScannedFiles, "scanned_bytes": result.ScannedBytes, "literal": result.Literal})
@@ -422,7 +453,7 @@ func IsInlineFileResult(name string, result *wire.ToolResult) bool {
 	if result.IsError {
 		return false
 	}
-	if name == "list_directory" {
+	if name == "list_directory" || name == "find_files" {
 		return len(result.Content) == 1 && result.Content[0].Kind == wire.ContentText && len(result.Content[0].Text) <= maxInlineDirectoryBytes
 	}
 	return (name == "read" || name == "read_file") && len(result.Content) == 2 &&
