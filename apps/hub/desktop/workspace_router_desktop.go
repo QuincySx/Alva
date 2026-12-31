@@ -239,10 +239,6 @@ func (p *NativePage) popInnerSubview() bool {
 		p.cancelWorkspaceScopeSelection()
 		return true
 	}
-	if p.modes.creatorOpen {
-		p.modes.creatorOpen = false
-		return true
-	}
 	if p.modes.memoryOpen {
 		p.modes.memoryOpen = false
 		return true

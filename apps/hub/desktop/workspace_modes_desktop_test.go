@@ -13,8 +13,20 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestWorkspaceModeBarSwitchAndCustomCreation(t *testing.T) {
+func TestWorkspaceModeBarSwitchAndLegacyCustomMode(t *testing.T) {
 	service, _ := fixture(t)
+	// Seed a legacy saved custom mode.json on disk (with legacy UI fields and
+	// omitted isolatePlugins) before opening the desktop shell to confirm it
+	// loads, renders, and switches gracefully even after removing the creator UI.
+	modesDir := filepath.Join(service.DataDirectory, "modes")
+	if err := os.MkdirAll(modesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacyJSON := `{"schemaVersion":1,"id":"pr-review","name":"PR Review","shortName":"PR Review","ui":{"sidebar":"simple","rightPanels":["web-reader"],"composer":["files"],"showStatusBar":true},"ai":{"capabilityPacks":["files-readonly"],"memoryScope":"user"}}`
+	if err := os.WriteFile(filepath.Join(modesDir, "pr-review.json"), []byte(legacyJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	page := NewNativePage(service)
 	tester := ui.NewTester(func(c *ui.Context) {
 		c.DisableAnimations()
@@ -22,11 +34,15 @@ func TestWorkspaceModeBarSwitchAndCustomCreation(t *testing.T) {
 	}, 1280, 860)
 	tester.Frame()
 
-	// All four destinations fit at the default sidebar width.
+	// All four official destinations fit at the default sidebar width, and the
+	// removed manual custom-mode creator button is no longer shown.
 	for _, short := range []string{"编码", "助理", "团队", "自动化"} {
 		if !tester.HasText(short) {
 			t.Fatalf("mode switcher missing built-in mode %q", short)
 		}
+	}
+	if _, ok := tester.Find("新建自定义模式"); ok {
+		t.Fatal("manual custom mode creator button should be removed from sidebar toolbar")
 	}
 
 	// Switch to 助理 mode via click.
@@ -38,22 +54,16 @@ func TestWorkspaceModeBarSwitchAndCustomCreation(t *testing.T) {
 		t.Fatalf("expected active mode assistant, got %q", got)
 	}
 
-	// Open 10-second custom mode creator and create a read-only review mode.
-	if err := tester.Click("新建自定义模式"); err != nil {
-		t.Fatalf("open custom mode creator: %v", err)
-	}
-	tester.Frame()
-	page.modes.creatorName = "PR Review"
-	tester.Frame()
-	if err := tester.Click("创建"); err != nil {
-		t.Fatalf("create custom mode: %v", err)
-	}
-	tester.Frame()
-	if got := page.activeMode().ID; got != "pr-review" {
-		t.Fatalf("expected active mode pr-review after creation, got %q", got)
-	}
+	// Legacy saved custom mode.json remains readable and switchable without crashing.
 	if !tester.HasText("PR Review") {
-		t.Fatal("new custom mode not shown in segmented bar")
+		t.Fatal("legacy custom mode not shown in switcher")
+	}
+	if err := tester.Click("Switch to PR Review"); err != nil {
+		t.Fatalf("switch to legacy custom mode: %v", err)
+	}
+	tester.Frame()
+	if got := page.activeMode(); got.ID != "pr-review" || !got.AI.IsolatePlugins {
+		t.Fatalf("expected active legacy mode pr-review with IsolatePlugins=true, got %+v", got)
 	}
 
 	// Status strip caffeinate toggles real caffeinate.Manager immediately with zero Save button.

@@ -3,13 +3,21 @@ package bootstrap
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/integration/protocol/skill"
 )
+
+// Note on tool catalogs: self-authorizing two-stage gateway tools (`mcp` and
+// `aep_<hex>`) call Guard.Authorize internally and MUST keep their native
+// gateways rather than being wrapped behind an outer `call_tool` meta-tool,
+// which would trigger repeated approval loops under DurableWaits.
 
 // filterBotIsolatedPlugins applies strict per-Bot MCP/AEP allowlist isolation
 // when a CompanionProfile enables IsolatePlugins. Unlisted MCP servers and AEP
@@ -49,6 +57,45 @@ func applyCompanionIsolation(ctx context.Context, store hub.Store, sessionID str
 		return settings, err
 	}
 	return filterBotIsolatedPlugins(settings, profile), nil
+}
+
+func (a *Application) modeDataDirectory(fallback string) string {
+	if a.Service != nil && a.Service.DataDirectory != "" {
+		return a.Service.DataDirectory
+	}
+	return fallback
+}
+
+// resolveSessionExecutionPolicy applies per-Bot companion plugin isolation and
+// the session's bound ModeProfile policy through one unified path (covering
+// hub.ModeIDCoding and all non-coding/custom modes identically). Both runner
+// assembly and ValidateWaitRecipe invoke this helper so durable wait recipe
+// digests stay in exact parity.
+func (a *Application) resolveSessionExecutionPolicy(ctx context.Context, store hub.Store, sessionID, dataDir string, settings hub.Settings) (hub.Settings, *product.ModeResolvedPolicy, error) {
+	var err error
+	if a.features.Bot {
+		if settings, err = applyCompanionIsolation(ctx, store, sessionID, settings); err != nil {
+			return settings, nil, err
+		}
+	}
+	if dataDir == "" || sessionID == "" {
+		return settings, nil, nil
+	}
+	modeSvc, err := product.NewModeService(filepath.Join(dataDir, "modes"))
+	if err != nil {
+		return settings, nil, fmt.Errorf("load session mode: %w", err)
+	}
+	modeID := modeSvc.SessionModeID(sessionID)
+	if modeID == "" {
+		return settings, nil, nil
+	}
+	profile, ok := modeSvc.Get(modeID)
+	if !ok {
+		return settings, nil, fmt.Errorf("session mode %q is unavailable", modeID)
+	}
+	policy := product.ResolveModePolicy(profile)
+	settings = product.ApplyModePolicyToSettings(settings, policy)
+	return settings, &policy, nil
 }
 
 // modeSkillRepository restricts an underlying skill.Repository to an explicit

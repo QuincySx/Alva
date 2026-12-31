@@ -97,7 +97,7 @@ func (p *NativePage) activateWorkspaceMode(id string) bool {
 		p.problem = "无法切换模式，" + err.Error()
 		return false
 	}
-	m.creatorOpen, m.memoryOpen, m.kanbanOpen = false, false, false
+	m.memoryOpen, m.kanbanOpen = false, false
 	p.composer.closePopovers()
 	return true
 }
@@ -194,7 +194,7 @@ func (p *NativePage) reconcileWorkspaceSessionMode(id string) {
 		return
 	}
 	m.chatID = mode
-	m.creatorOpen, m.memoryOpen, m.kanbanOpen = false, false, false
+	m.memoryOpen, m.kanbanOpen = false, false
 	p.router.history.Replace(p.currentRoute())
 }
 

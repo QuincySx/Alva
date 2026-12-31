@@ -222,3 +222,112 @@ func TestModeCreateNeverOverwritesExistingProfiles(t *testing.T) {
 		t.Fatal("new mode missing")
 	}
 }
+
+func TestBuiltinIsolatePluginsAndLegacyModeJSONNormalization(t *testing.T) {
+	builtins := map[string]hub.ModeProfile{}
+	for _, m := range hub.BuiltinModeProfiles() {
+		builtins[m.ID] = m
+	}
+	if builtins[hub.ModeIDCoding].AI.IsolatePlugins {
+		t.Fatal("built-in coding mode must default IsolatePlugins to false")
+	}
+	for _, id := range []string{hub.ModeIDAssistant, hub.ModeIDTeam, hub.ModeIDAutomation} {
+		if !builtins[id].AI.IsolatePlugins {
+			t.Fatalf("built-in non-coding mode %q must explicitly set IsolatePlugins=true", id)
+		}
+	}
+
+	// Legacy saved non-coding mode.json containing removed rightPanels/composer
+	// fields and omitting isolatePlugins must decode cleanly and normalize
+	// IsolatePlugins=true.
+	legacyNonCoding := []byte(`{
+		"schemaVersion": 1,
+		"id": "legacy-review",
+		"name": "历史审阅",
+		"ui": {
+			"sidebar": "simple",
+			"rightPanels": ["web-reader"],
+			"composer": ["files", "permission"],
+			"showStatusBar": true
+		},
+		"ai": {
+			"capabilityPacks": ["files-readonly", "web"],
+			"memoryScope": "user"
+		}
+	}`)
+	decoded, err := hub.DecodeModeProfileJSON(legacyNonCoding)
+	if err != nil {
+		t.Fatalf("DecodeModeProfileJSON legacy non-coding: %v", err)
+	}
+	if !decoded.AI.IsolatePlugins {
+		t.Fatalf("legacy non-coding mode.json without isolatePlugins should normalize to true: %+v", decoded.AI)
+	}
+
+	// Explicit isolatePlugins=false on a non-coding mode is respected.
+	explicitOptOut := []byte(`{
+		"schemaVersion": 1,
+		"id": "legacy-open",
+		"name": "开放助理",
+		"ui": {"sidebar": "simple", "showStatusBar": true},
+		"ai": {"capabilityPacks": ["files-readonly"], "isolatePlugins": false, "memoryScope": "user"}
+	}`)
+	decodedOptOut, err := hub.DecodeModeProfileJSON(explicitOptOut)
+	if err != nil {
+		t.Fatalf("DecodeModeProfileJSON explicit opt-out: %v", err)
+	}
+	if decodedOptOut.AI.IsolatePlugins {
+		t.Fatalf("explicit isolatePlugins=false should be respected: %+v", decodedOptOut.AI)
+	}
+
+	// Legacy coding mode.json without isolatePlugins stays false.
+	legacyCoding := []byte(`{
+		"schemaVersion": 1,
+		"id": "legacy-coding",
+		"name": "历史编码",
+		"ui": {"sidebar": "worktree", "showStatusBar": true},
+		"ai": {"capabilityPacks": ["coding"], "memoryScope": "project"}
+	}`)
+	decodedCoding, err := hub.DecodeModeProfileJSON(legacyCoding)
+	if err != nil {
+		t.Fatalf("DecodeModeProfileJSON legacy coding: %v", err)
+	}
+	if decodedCoding.AI.IsolatePlugins {
+		t.Fatalf("legacy coding mode.json without isolatePlugins should remain false: %+v", decodedCoding.AI)
+	}
+
+	// ApplyModePolicyToSettings converges on policy.IsolatePlugins and preserves
+	// host-configured developer opt-ins for built-in coding mode.
+	hostSettings := hub.Settings{
+		Tools: hub.ToolSettings{
+			Shell:    hub.ShellSettings{Enabled: true},
+			Web:      hub.WebSettings{Enabled: true},
+			Planning: true,
+			Notebook: true,
+		},
+		Browser:          hub.BrowserSettings{Enabled: true},
+		SubagentsEnabled: true,
+		PersistentMemory: true,
+		MCP:              []hub.MCPServer{{ID: "github", Enabled: true}, {ID: "cf", Enabled: true}},
+		AEP:              []hub.AEPBundle{{ID: "aep-1", Enabled: true}},
+	}
+	codingProfile := builtins[hub.ModeIDCoding].Clone()
+	codingProfile.AI.IsolatePlugins = true
+	codingProfile.AI.AllowedMCP = []string{"github"}
+	codingApplied := ApplyModePolicyToSettings(hostSettings, ResolveModePolicy(codingProfile))
+	if len(codingApplied.MCP) != 1 || codingApplied.MCP[0].ID != "github" || len(codingApplied.AEP) != 0 {
+		t.Fatalf("coding mode plugin isolation mismatch: mcp=%+v aep=%+v", codingApplied.MCP, codingApplied.AEP)
+	}
+	if !codingApplied.Tools.Web.Enabled || !codingApplied.Tools.Notebook || !codingApplied.Browser.Enabled || !codingApplied.SubagentsEnabled || !codingApplied.PersistentMemory {
+		t.Fatalf("built-in coding mode should preserve host developer opt-ins: %+v", codingApplied)
+	}
+
+	// Non-coding mode with explicit IsolatePlugins=false keeps global MCP/AEP
+	// (single if policy.IsolatePlugins path) while still pruning disallowed tools.
+	openApplied := ApplyModePolicyToSettings(hostSettings, ResolveModePolicy(decodedOptOut))
+	if len(openApplied.MCP) != 2 || len(openApplied.AEP) != 1 {
+		t.Fatalf("non-isolated mode should preserve global plugins: mcp=%+v aep=%+v", openApplied.MCP, openApplied.AEP)
+	}
+	if openApplied.Tools.Shell.Enabled || openApplied.Browser.Enabled {
+		t.Fatalf("non-coding mode failed to prune disallowed tools: %+v", openApplied)
+	}
+}

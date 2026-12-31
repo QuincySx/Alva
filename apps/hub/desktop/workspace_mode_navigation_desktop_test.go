@@ -226,35 +226,37 @@ func TestWorkspaceModeBackRestoresHomesInsteadOfBotPrivateSession(t *testing.T) 
 	}
 }
 
-func TestWorkspaceModeChineseCreationAndPacks(t *testing.T) {
-	p := NewNativePage(preferenceFixture(t))
+func TestWorkspaceModeLegacyCustomModesReadSwitchAndDelete(t *testing.T) {
+	s := preferenceFixture(t)
+	modesDir := filepath.Join(s.DataDirectory, "modes")
+	if err := os.MkdirAll(modesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	legacyTravel := `{"schemaVersion":1,"id":"custom-travel","name":"旅行助理","shortName":"旅行助理","ui":{"sidebar":"simple","rightPanels":["web-reader"],"composer":["files"],"showStatusBar":true},"ai":{"capabilityPacks":["web","files-readonly"],"memoryScope":"none"}}`
+	if err := os.WriteFile(filepath.Join(modesDir, "custom-travel.json"), []byte(legacyTravel), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := NewNativePage(s)
 	u := workspaceShellTester(p, 1280, 820)
 	u.Frame()
-	companionClick(t, u, "新建自定义模式")
-	m := p.ensureModes()
-	m.creatorName = "旅行助理"
-	u.Frame()
-	companionClick(t, u, "创建")
+	if _, ok := u.Find("新建自定义模式"); ok {
+		t.Fatal("manual custom mode creator button should not exist")
+	}
+	companionClick(t, u, "Switch to 旅行助理")
 	a := p.activeMode()
-	if a.Name != "旅行助理" || a.UI.Sidebar != hub.ModeSidebarSimple || product.ResolveModePolicy(a).EnableCoding || a.AI.MemoryScope != hub.ModeMemoryScopeNone {
-		t.Fatal("custom mode did not match selected packs", a)
+	if a.ID != "custom-travel" || a.Name != "旅行助理" || a.UI.Sidebar != hub.ModeSidebarSimple || product.ResolveModePolicy(a).EnableCoding || !a.AI.IsolatePlugins || a.AI.MemoryScope != hub.ModeMemoryScopeNone {
+		t.Fatal("legacy custom mode did not load and normalize cleanly", a)
 	}
-	companionClick(t, u, "新建自定义模式")
-	companionClick(t, u, "能力包 编程写入")
-	if m.creatorPacks[hub.CapabilityPackFilesReadOnly] {
-		t.Fatal("write and read-only cannot be selected together")
+	// Deleting a legacy custom mode falls back cleanly to an official mode without crashing.
+	if err := p.ensureModes().service.Delete("custom-travel"); err != nil {
+		t.Fatalf("delete legacy custom mode: %v", err)
 	}
-	m.creatorName = "修改代码"
 	u.Frame()
-	companionClick(t, u, "创建")
-	b := p.activeMode()
-	if a.ID == b.ID || b.Name != "修改代码" || b.UI.Sidebar != hub.ModeSidebarWorktree || !product.ResolveModePolicy(b).EnableCoding {
-		t.Fatal("lost one of two modes", a.ID, b.ID, b.Name)
+	if p.activeMode().ID != hub.ModeIDCoding {
+		t.Fatalf("expected fallback to coding after deleting active legacy mode, got %q", p.activeMode().ID)
 	}
-	for _, name := range []string{a.Name, "coding", "编码"} {
-		if _, err := m.createConversationMode(name); err == nil {
-			t.Fatal("overwritten mode", name)
-		}
+	if _, ok := u.Find("Switch to 旅行助理"); ok {
+		t.Fatal("deleted legacy custom mode still rendered")
 	}
 }
 

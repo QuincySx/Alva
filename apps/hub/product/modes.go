@@ -50,6 +50,31 @@ func (p ModeContextPlugin) Register(_ context.Context, r *core.Registrar) error 
 // effective hub.Settings without ever granting capabilities the host disabled.
 func ApplyModePolicyToSettings(settings hub.Settings, policy ModeResolvedPolicy) hub.Settings {
 	out := settings
+	if policy.IsolatePlugins {
+		out.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
+			return !slices.Contains(policy.AllowedAEP, bundle.ID)
+		})
+		out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
+			return !slices.Contains(policy.AllowedMCP, server.ID)
+		})
+	} else {
+		if len(policy.AllowedMCP) > 0 {
+			out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
+				return !slices.Contains(policy.AllowedMCP, server.ID)
+			})
+		}
+		if len(policy.AllowedAEP) > 0 {
+			out.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
+				return !slices.Contains(policy.AllowedAEP, bundle.ID)
+			})
+		}
+	}
+	// The built-in coding workbench preserves host-configured developer opt-ins
+	// (web, browser, notebook, subagents, persistent memory) while coding stays
+	// enabled; all other modes strictly prune to their declared capability packs.
+	if policy.ModeID == hub.ModeIDCoding && policy.EnableCoding {
+		return out
+	}
 	if !policy.Tools.Shell.Enabled {
 		out.Tools.Shell.Enabled = false
 	}
@@ -73,25 +98,6 @@ func ApplyModePolicyToSettings(settings hub.Settings, policy ModeResolvedPolicy)
 	}
 	if !policy.EnableCoding {
 		out.Commands = hub.CommandSettings{}
-	}
-	if !policy.EnableCoding || policy.IsolatePlugins {
-		out.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
-			return !slices.Contains(policy.AllowedAEP, bundle.ID)
-		})
-		out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
-			return !slices.Contains(policy.AllowedMCP, server.ID)
-		})
-	} else {
-		if len(policy.AllowedMCP) > 0 {
-			out.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
-				return !slices.Contains(policy.AllowedMCP, server.ID)
-			})
-		}
-		if len(policy.AllowedAEP) > 0 {
-			out.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
-				return !slices.Contains(policy.AllowedAEP, bundle.ID)
-			})
-		}
 	}
 	if !policy.EnableBrowser {
 		out.Browser.Enabled = false

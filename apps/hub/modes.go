@@ -52,8 +52,6 @@ const (
 // host layout tree or per-row task list renderer.
 type ModeUIProfile struct {
 	Sidebar          string   `json:"sidebar"`
-	RightPanels      []string `json:"rightPanels,omitempty"`
-	ComposerControls []string `json:"composer,omitempty"`
 	ShowStatusBar    bool     `json:"showStatusBar"`
 	ShowKanbanToggle bool     `json:"showKanbanToggle,omitempty"`
 	DefaultRightOpen bool     `json:"defaultRightOpen,omitempty"`
@@ -130,8 +128,6 @@ func (m ModeProfile) DisplayShortName() string {
 // Clone returns a deep copy of the ModeProfile.
 func (m ModeProfile) Clone() ModeProfile {
 	out := m
-	out.UI.RightPanels = append([]string(nil), m.UI.RightPanels...)
-	out.UI.ComposerControls = append([]string(nil), m.UI.ComposerControls...)
 	out.UI.StarterPrompts = append([]string(nil), m.UI.StarterPrompts...)
 	out.AI.CapabilityPacks = append([]string(nil), m.AI.CapabilityPacks...)
 	out.AI.Skills = append([]string(nil), m.AI.Skills...)
@@ -139,6 +135,15 @@ func (m ModeProfile) Clone() ModeProfile {
 	out.AI.AllowedAEP = append([]string(nil), m.AI.AllowedAEP...)
 	out.AI.PromptFragments = append([]string(nil), m.AI.PromptFragments...)
 	return out
+}
+
+func modeHasCodingPack(packs []string) bool {
+	for _, raw := range packs {
+		if strings.TrimSpace(raw) == CapabilityPackCoding {
+			return true
+		}
+	}
+	return false
 }
 
 // DecodeModeProfileJSON parses and validates a declarative mode.json file.
@@ -155,6 +160,19 @@ func DecodeModeProfileJSON(raw []byte) (ModeProfile, error) {
 	}
 	if err := profile.Validate(); err != nil {
 		return ModeProfile{}, err
+	}
+	// Legacy mode.json files saved before isolatePlugins existed omitted the
+	// field; normalize non-coding modes to isolate global MCP/AEP plugins by
+	// default unless isolatePlugins was explicitly specified in JSON.
+	var probe struct {
+		AI struct {
+			IsolatePlugins *bool `json:"isolatePlugins"`
+		} `json:"ai"`
+	}
+	if err := json.Unmarshal(raw, &probe); err == nil && probe.AI.IsolatePlugins == nil {
+		if !modeHasCodingPack(profile.AI.CapabilityPacks) {
+			profile.AI.IsolatePlugins = true
+		}
 	}
 	return profile, nil
 }
@@ -173,8 +191,6 @@ func BuiltinModeProfiles() []ModeProfile {
 			Order:         1,
 			UI: ModeUIProfile{
 				Sidebar:          ModeSidebarWorktree,
-				RightPanels:      []string{"project-files", "git-diff", "cli-history", "checks"},
-				ComposerControls: []string{"files", "permission", "translate", "sparkle"},
 				ShowStatusBar:    true,
 				ShowKanbanToggle: true,
 				DefaultRightOpen: false,
@@ -205,8 +221,6 @@ func BuiltinModeProfiles() []ModeProfile {
 			Order:         2,
 			UI: ModeUIProfile{
 				Sidebar:          ModeSidebarSimple,
-				RightPanels:      []string{"web-reader", "html-preview", "side-chat"},
-				ComposerControls: []string{"files", "permission", "tools-popover", "translate", "sparkle"},
 				ShowStatusBar:    true,
 				DefaultRightOpen: false,
 				StarterPrompts: []string{
@@ -222,6 +236,7 @@ func BuiltinModeProfiles() []ModeProfile {
 					CapabilityPackMemory,
 					CapabilityPackInteraction,
 				},
+				IsolatePlugins: true,
 				MemoryScope:    ModeMemoryScopeUser,
 				ToolSearchOnly: true,
 			},
@@ -236,8 +251,6 @@ func BuiltinModeProfiles() []ModeProfile {
 			Order:         3,
 			UI: ModeUIProfile{
 				Sidebar:          ModeSidebarTeam,
-				RightPanels:      []string{"group-detail", "group-todos", "github-pr"},
-				ComposerControls: []string{"files", "permission", "translate", "sparkle"},
 				ShowStatusBar:    true,
 				DefaultRightOpen: true,
 				StarterPrompts: []string{
@@ -253,6 +266,7 @@ func BuiltinModeProfiles() []ModeProfile {
 					CapabilityPackGitReadOnly,
 					CapabilityPackInteraction,
 				},
+				IsolatePlugins: true,
 				MemoryScope:    ModeMemoryScopeGroup,
 				ToolSearchOnly: true,
 				DraftOnlySend:  true,
@@ -268,8 +282,6 @@ func BuiltinModeProfiles() []ModeProfile {
 			Order:         4,
 			UI: ModeUIProfile{
 				Sidebar:          ModeSidebarAutomation,
-				RightPanels:      []string{"automation-runs", "checks"},
-				ComposerControls: []string{"permission"},
 				ShowStatusBar:    true,
 				DefaultRightOpen: false,
 				StarterPrompts: []string{
@@ -285,6 +297,7 @@ func BuiltinModeProfiles() []ModeProfile {
 					CapabilityPackWeb,
 					CapabilityPackInteraction,
 				},
+				IsolatePlugins: true,
 				MemoryScope:    ModeMemoryScopeNone,
 				ToolSearchOnly: true,
 			},

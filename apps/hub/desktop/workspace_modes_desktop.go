@@ -3,12 +3,10 @@
 package hubdesktop
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -21,9 +19,8 @@ import (
 )
 
 // workspaceModesState holds the desktop state for open ModeProfile switching,
-// custom mode creation, unified Inbox projection, per-session image filtering,
-// persistent MEMORY.md editing, real caffeinate assertions, board lanes, and
-// Rex-style status strip indicators.
+// unified Inbox projection, per-session image filtering, persistent MEMORY.md
+// editing, real caffeinate assertions, board lanes, and status strip indicators.
 type workspaceModesState struct {
 	service              *product.ModeService
 	loadErr              error
@@ -40,13 +37,6 @@ type workspaceModesState struct {
 	dataDir              string
 	showAllHistory       bool
 	kanbanOpen           bool
-	creatorOpen          bool
-	creatorName          string
-	creatorPrompt        string
-	creatorPacks         map[string]bool
-	creatorAllowedMCP    map[string]bool
-	creatorAllowedAEP    map[string]bool
-	creatorProblem       string
 	pluginsLoaded        bool
 	pluginsLoading       bool
 	pluginsMCP           []hub.MCPServer
@@ -503,15 +493,6 @@ func workspaceModeDisplay(mode hub.ModeProfile) (name, icon, tip string) {
 	return mode.DisplayShortName(), "sliders-horizontal", mode.Name
 }
 
-func (p *NativePage) toggleWorkspaceModeCreator() {
-	m := p.ensureModes()
-	m.creatorOpen = !m.creatorOpen
-	if m.creatorOpen {
-		m.creatorPacks = map[string]bool{hub.CapabilityPackInteraction: true, hub.CapabilityPackFilesReadOnly: true, hub.CapabilityPackWeb: true}
-		m.creatorProblem = ""
-	}
-}
-
 func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 	m := p.ensureModes()
 	t := c.Theme()
@@ -577,9 +558,6 @@ func (p *NativePage) buildWorkspaceModeBar(c *ui.Context) {
 		}
 		ui.Box(c.Key("mode-divider")).FillWidth().Height(1).Margin(6, 6, 5, 6).Background(t.Border.Alpha(.6))
 	})
-	if m.creatorOpen {
-		p.buildWorkspaceModeCreator(c)
-	}
 	if active.UI.ShowKanbanToggle {
 		workspaceAction(c, "workspace-board-toggle", "任务看板", "panels-top-left", p.pane == "board").
 			Height(workspaceNavigationRowHeight).Label("Workspace board").OnClick(func() {
@@ -754,166 +732,6 @@ func (p *NativePage) buildWorkspaceSimpleNavigation(c *ui.Context) {
 	}).Grow(1).MinHeight(0).Gap(4)
 }
 
-// buildWorkspaceModeCreator renders the 10-second 3-step custom mode composer
-// (Template + Name + Coarse Capability Packs) saving a real declarative mode.json.
-func (p *NativePage) buildWorkspaceModeCreator(c *ui.Context) {
-	m := p.ensureModes()
-	t := c.Theme()
-	ui.Column(c.Key("mode-creator-card")).Label("Create custom mode").FillWidth().MinWidth(0).
-		Margin(4, 0, 4, 0).Padding(8, 8).Gap(6).Radius(10).Background(t.Surface).
-		DrawOver(func(painter *ui.Painter, r ui.Rect) {
-			painter.Stroke(r, t.Border, 10, 1)
-		}).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "新建自定义模式").FontSize(12).FontWeight(600).TextColor(t.Text).Grow(1)
-			closeBtn := ui.ButtonBase(c.Key("mode-creator-close")).Label("关闭新建模式").Size(20, 20).Radius(6).
-				AlignItems(ui.Center).Justify(ui.Center).OnClick(func() { m.creatorOpen = false })
-			closeFg := t.TextMuted
-			if closeBtn.Pressed() {
-				closeBtn.Background(workspaceToolbarPressFill(c))
-				closeFg = t.Text
-			} else if closeBtn.Hovered() || closeBtn.FocusVisible() {
-				closeBtn.Background(workspaceToolbarHoverFill(c))
-				closeFg = t.Text
-			}
-			closeBtn.Children(func() { ui.Icon(c, workspaceIcon("x")).Size(12, 12).TextColor(closeFg) })
-		})
-		ui.TextInput(c.Key("mode-creator-name"), &m.creatorName).Label("模式名称").Placeholder("例如：只读代码审阅").FillWidth()
-		ui.TextInput(c.Key("mode-creator-prompt"), &m.creatorPrompt).Label("专属指令").Placeholder("专属指令（可选）").FillWidth()
-		// Coarse capability pack toggles (instant state, 1 click per pack).
-		packs := []struct{ id, label string }{
-			{hub.CapabilityPackWeb, "联网"},
-			{hub.CapabilityPackFilesReadOnly, "只读文件"},
-			{hub.CapabilityPackCoding, "编程写入"},
-			{hub.CapabilityPackMemory, "记忆"},
-			{hub.CapabilityPackBrowser, "浏览器"},
-		}
-		ui.Row(c.Key("mode-creator-packs")).FillWidth().Gap(4).Wrap().Children(func() {
-			for _, pk := range packs {
-				pk := pk
-				on := m.creatorPacks[pk.id]
-				chip := ui.ButtonBase(c.Key("mode-pack:"+pk.id)).Label("能力包 "+pk.label).
-					Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
-					m.creatorPacks[pk.id] = !on
-					if !on && pk.id == hub.CapabilityPackCoding {
-						m.creatorPacks[hub.CapabilityPackFilesReadOnly] = false
-					}
-					if !on && pk.id == hub.CapabilityPackFilesReadOnly {
-						m.creatorPacks[hub.CapabilityPackCoding] = false
-					}
-				})
-				if on {
-					chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-						painter.Stroke(r, t.Accent.Alpha(0.5), 6, 1)
-					})
-				} else {
-					chip.Background(t.SurfaceHover)
-				}
-				chip.Children(func() {
-					fg := t.TextMuted
-					if on {
-						fg = t.Accent
-					}
-					ui.Text(c, pk.label).FontSize(11).TextColor(fg).SingleLine()
-				})
-			}
-		})
-		mcpServers, aepBundles := p.configuredPluginOptions()
-		if len(mcpServers) > 0 || len(aepBundles) > 0 {
-			if m.creatorAllowedMCP == nil {
-				m.creatorAllowedMCP = map[string]bool{}
-			}
-			if m.creatorAllowedAEP == nil {
-				m.creatorAllowedAEP = map[string]bool{}
-			}
-			ui.Column(c.Key("mode-creator-plugins")).FillWidth().Gap(4).Children(func() {
-				ui.Text(c, "MCP / 插件").FontSize(11).TextColor(t.TextMuted)
-				ui.Row(c).FillWidth().Gap(4).Wrap().Children(func() {
-					for _, srv := range mcpServers {
-						srv := srv
-						on := m.creatorAllowedMCP[srv.ID]
-						label := srv.Name
-						if strings.TrimSpace(label) == "" {
-							label = srv.ID
-						}
-						chip := ui.ButtonBase(c.Key("mode-mcp:"+srv.ID)).Label("MCP "+label).
-							Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
-							m.creatorAllowedMCP[srv.ID] = !on
-						})
-						if on {
-							chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-								painter.Stroke(r, t.Accent.Alpha(0.5), 6, 1)
-							})
-						} else {
-							chip.Background(t.SurfaceHover)
-						}
-						chip.Children(func() {
-							fg := t.TextMuted
-							if on {
-								fg = t.Accent
-							}
-							ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
-						})
-					}
-					for _, bundle := range aepBundles {
-						bundle := bundle
-						on := m.creatorAllowedAEP[bundle.ID]
-						label := bundle.Name
-						if strings.TrimSpace(label) == "" {
-							label = bundle.ID
-						}
-						chip := ui.ButtonBase(c.Key("mode-aep:"+bundle.ID)).Label("插件 "+label).
-							Padding(2, 7).Radius(6).Selected(on).OnClick(func() {
-							m.creatorAllowedAEP[bundle.ID] = !on
-						})
-						if on {
-							chip.Background(workspacePalette(c).selection).DrawOver(func(painter *ui.Painter, r ui.Rect) {
-								painter.Stroke(r, t.Accent.Alpha(0.5), 6, 1)
-							})
-						} else {
-							chip.Background(t.SurfaceHover)
-						}
-						chip.Children(func() {
-							fg := t.TextMuted
-							if on {
-								fg = t.Accent
-							}
-							ui.Text(c, label).FontSize(11).TextColor(fg).SingleLine()
-						})
-					}
-				})
-			})
-		}
-		if m.creatorProblem != "" {
-			ui.Text(c, m.creatorProblem).FontSize(11).TextColor(t.Danger).Wrap()
-		}
-		ui.Row(c).FillWidth().Gap(6).Justify(ui.End).Children(func() {
-			workspaceControlButton(c, "mode-creator-cancel", "取消", "ghost", false).OnClick(func() {
-				m.creatorOpen = false
-			})
-			workspaceControlButton(c, "mode-creator-save", "创建", "primary", strings.TrimSpace(m.creatorName) == "").OnClick(func() {
-				name := strings.TrimSpace(m.creatorName)
-				if name == "" {
-					m.creatorProblem = "请输入模式名称"
-					return
-				}
-				profile, err := m.createConversationMode(name)
-				if err != nil {
-					m.creatorProblem = err.Error()
-					return
-				}
-				p.switchWorkspaceMode(profile.ID)
-				m.creatorName = ""
-				m.creatorPrompt = ""
-				m.creatorAllowedMCP = map[string]bool{}
-				m.creatorAllowedAEP = map[string]bool{}
-				m.creatorProblem = ""
-				m.creatorOpen = false
-			})
-		})
-	})
-}
-
 func (p *NativePage) configuredPluginOptions() ([]hub.MCPServer, []hub.AEPBundle) {
 	m := p.ensureModes()
 	if p.settingsForm.loaded && p.settingsForm.view.App {
@@ -936,77 +754,6 @@ func (p *NativePage) configuredPluginOptions() ([]hub.MCPServer, []hub.AEPBundle
 		}()
 	}
 	return m.pluginsMCP, m.pluginsAEP
-}
-
-func (m *workspaceModesState) createConversationMode(name string) (hub.ModeProfile, error) {
-	name = strings.TrimSpace(name)
-	for _, candidate := range m.service.List(true) {
-		if strings.EqualFold(candidate.Name, name) || strings.EqualFold(candidate.ShortName, name) {
-			return hub.ModeProfile{}, fmt.Errorf("已存在同名模式，请换一个名称")
-		}
-	}
-	template := hub.ModeIDAssistant
-	if m.creatorPacks[hub.CapabilityPackCoding] {
-		template = hub.ModeIDCoding
-	}
-	profile, ok := m.service.Get(template)
-	if !ok {
-		return hub.ModeProfile{}, fmt.Errorf("找不到模式模板")
-	}
-	profile.ID, profile.Name, profile.ShortName = sanitizeModeSlug(name), name, name
-	var packs []string
-	for id, enabled := range m.creatorPacks {
-		if enabled {
-			packs = append(packs, id)
-		}
-	}
-	slices.Sort(packs)
-	profile.AI.CapabilityPacks = packs
-	if prompt := strings.TrimSpace(m.creatorPrompt); prompt != "" {
-		profile.AI.PromptFragments = []string{prompt}
-	} else {
-		profile.AI.PromptFragments = nil
-	}
-	var allowedMCP, allowedAEP []string
-	for id, on := range m.creatorAllowedMCP {
-		if on {
-			allowedMCP = append(allowedMCP, id)
-		}
-	}
-	for id, on := range m.creatorAllowedAEP {
-		if on {
-			allowedAEP = append(allowedAEP, id)
-		}
-	}
-	slices.Sort(allowedMCP)
-	slices.Sort(allowedAEP)
-	profile.AI.AllowedMCP = allowedMCP
-	profile.AI.AllowedAEP = allowedAEP
-	profile.AI.IsolatePlugins = len(m.pluginsMCP) > 0 || len(m.pluginsAEP) > 0 || len(allowedMCP) > 0 || len(allowedAEP) > 0
-	if !m.creatorPacks[hub.CapabilityPackMemory] {
-		profile.AI.MemoryScope = hub.ModeMemoryScopeNone
-	}
-	return m.service.Create(profile)
-}
-
-func sanitizeModeSlug(name string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(strings.TrimSpace(name)) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			b.WriteRune(r)
-		} else if r == ' ' || r == '-' || r == '_' {
-			if b.Len() > 0 && b.String()[b.Len()-1] != '-' {
-				b.WriteByte('-')
-			}
-		}
-	}
-	s := strings.Trim(b.String(), "-")
-	if s == "" || len(s) > 80 || strings.IndexFunc(name, func(r rune) bool { return r > 127 }) >= 0 {
-		// Preserve non-Latin distinctions, including names created in the same second.
-		sum := sha256.Sum256([]byte(strings.ToLower(name)))
-		return fmt.Sprintf("custom-%x", sum[:12])
-	}
-	return s
 }
 
 const workspaceStatusStripHeight = 22

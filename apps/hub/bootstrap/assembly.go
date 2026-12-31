@@ -517,10 +517,8 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		if err != nil {
 			return err
 		}
-		if a.features.Bot {
-			if settings, err = applyCompanionIsolation(ctx, store, branch.SessionID, settings); err != nil {
-				return err
-			}
+		if settings, _, err = a.resolveSessionExecutionPolicy(ctx, store, branch.SessionID, a.modeDataDirectory(dir), settings); err != nil {
+			return err
 		}
 		log, err := repository.OpenSession(ctx, branch.SessionID, branch.NativeSessionID)
 		if err != nil {
@@ -683,9 +681,6 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 			if companion.SessionID != request.OwnerID || settings.CompanionSkills == nil {
 				return nil, errors.New("companion session requires its explicit restricted Skill scope")
 			}
-			if settings, err = applyCompanionIsolation(ctx, store, request.OwnerID, settings); err != nil {
-				return nil, err
-			}
 			if companion.GroupID != "" {
 				if settings.PersistentMemory {
 					return nil, errors.New("group companion session cannot enable private persistent memory")
@@ -724,55 +719,31 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 				return nil, errors.New("compatibility agent definitions require explicit native SubAgent opt-in")
 			}
 		}
+		modeDataDir := a.modeDataDirectory(dir)
+		settings, resolvedModePolicy, err := a.resolveSessionExecutionPolicy(ctx, store, request.OwnerID, modeDataDir, settings)
+		if err != nil {
+			return nil, err
+		}
 		waitBackend, waits, err := openHubWaits(ctx, repository, request.OwnerID, log, settings, request, owned, runConfig, compatibilitySHA)
 		if err != nil {
 			return nil, err
 		}
 		settings = planExecutionSettings(settings)
 		var modePromptPlugin *product.ModeContextPlugin
-		var resolvedModePolicy *product.ModeResolvedPolicy
-		var explicitCodingMode bool
 		var allowedModeSkills []string
-		if a.Service != nil && a.Service.DataDirectory != "" {
-			modesDir := filepath.Join(a.Service.DataDirectory, "modes")
+		if modeDataDir != "" {
+			modesDir := filepath.Join(modeDataDir, "modes")
 			var capSummary, memSnapshot string
 			var promptFragments []string
 			includeUserMem := companion.GroupID == ""
-			modeSvc, modeErr := product.NewModeService(modesDir)
-			if modeErr != nil {
-				return nil, fmt.Errorf("load session mode: %w", modeErr)
-			}
-			modeID := modeSvc.SessionModeID(request.OwnerID)
-			if modeID == hub.ModeIDCoding {
-				explicitCodingMode = true
-				if profile, ok := modeSvc.Get(modeID); ok {
-					policy := product.ResolveModePolicy(profile)
-					promptFragments = policy.PromptFragments
-					allowedModeSkills = policy.AllowedSkills
-					if policy.IsolatePlugins || len(policy.AllowedMCP) > 0 {
-						settings.MCP = slices.DeleteFunc(slices.Clone(settings.MCP), func(server hub.MCPServer) bool {
-							return !slices.Contains(policy.AllowedMCP, server.ID)
-						})
+			if resolvedModePolicy != nil {
+				promptFragments = resolvedModePolicy.PromptFragments
+				allowedModeSkills = resolvedModePolicy.AllowedSkills
+				if resolvedModePolicy.ModeID != hub.ModeIDCoding {
+					capSummary = resolvedModePolicy.CapabilitySummary
+					if !resolvedModePolicy.EnableMemory {
+						includeUserMem = false
 					}
-					if policy.IsolatePlugins || len(policy.AllowedAEP) > 0 {
-						settings.AEP = slices.DeleteFunc(slices.Clone(settings.AEP), func(bundle hub.AEPBundle) bool {
-							return !slices.Contains(policy.AllowedAEP, bundle.ID)
-						})
-					}
-				}
-			} else if modeID != "" {
-				profile, ok := modeSvc.Get(modeID)
-				if !ok {
-					return nil, fmt.Errorf("session mode %q is unavailable", modeID)
-				}
-				policy := product.ResolveModePolicy(profile)
-				resolvedModePolicy = &policy
-				settings = product.ApplyModePolicyToSettings(settings, policy)
-				capSummary = policy.CapabilitySummary
-				promptFragments = policy.PromptFragments
-				allowedModeSkills = policy.AllowedSkills
-				if !policy.EnableMemory {
-					includeUserMem = false
 				}
 			}
 			if resolvedModePolicy == nil || resolvedModePolicy.MemoryScope != hub.ModeMemoryScopeNone {
@@ -891,7 +862,7 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 				return true
 			})
 		}
-		if explicitCodingMode || (resolvedModePolicy != nil && resolvedModePolicy.EnableCoding) {
+		if resolvedModePolicy != nil && resolvedModePolicy.EnableCoding {
 			builder.Plugin(coding.InstructionsPlugin(len(tools) > 0))
 		}
 		if !runConfig.Demo {
@@ -903,8 +874,8 @@ func (a *Application) buildAlvaRunnerFactory(config Config, dir string, connecti
 		history := &product.HistoryTool{Store: store, ProductID: request.OwnerID, NativeID: nativeID}
 		builder.Plugin(product.HistoryPlugin{Tool: history})
 		trustedTools := append(append(append([]abi.Tool(nil), builder.DeclaredTools()...), tools...), history)
-		allowTeamTools := (resolvedModePolicy == nil && !explicitCodingMode) || (resolvedModePolicy != nil && resolvedModePolicy.EnableSubagents)
-		if !allowTeamTools && explicitCodingMode && a.Service != nil && a.Service.Teams != nil && sessionHasTeamBinding(ctx, a.Service.Teams.Store, request.OwnerID) {
+		allowTeamTools := resolvedModePolicy == nil || resolvedModePolicy.EnableSubagents
+		if !allowTeamTools && resolvedModePolicy != nil && resolvedModePolicy.ModeID == hub.ModeIDCoding && a.Service != nil && a.Service.Teams != nil && sessionHasTeamBinding(ctx, a.Service.Teams.Store, request.OwnerID) {
 			allowTeamTools = true
 		}
 		if allowTeamTools && a.features.Bot && a.Service != nil && a.Service.Teams != nil && companion.GroupID == "" {

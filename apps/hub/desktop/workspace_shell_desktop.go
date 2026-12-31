@@ -150,7 +150,6 @@ func (p *NativePage) buildWorkspaceSidebar(c *ui.Context) {
 			ui.Spacer(c)
 			navigationIconAction(c, "workspace-search", "Search saved sessions", "search").Tooltip("搜索任务  ⌘K").
 				OnClick(p.openWorkspaceSearch)
-			navigationIconAction(c, "workspace-mode-new", "新建自定义模式", "sliders-horizontal").Tooltip("新建自定义模式").OnClick(p.toggleWorkspaceModeCreator)
 			if conversationMode(p.activeMode().ID) {
 				navigationIconAction(c, "workspace-new-task", "新任务", "new-conversation").Label("New session").TextColor(c.Theme().Text).Tooltip("新建任务  ⌘N").
 					Disabled(p.busy).OnClick(p.startWorkspaceTask)
