@@ -46,7 +46,7 @@ func TestLiveCLIDefaultsToCoding(t *testing.T) {
 				if strings.Count(system, "Alva, a coding assistant") != 1 ||
 					strings.Contains(system, "workspace-relative paths") != tc.files ||
 					strings.Contains(system, "write with edits") != tc.files ||
-					strings.Contains(system, "Use content") != tc.files ||
+					strings.Contains(system, "use content") != tc.files ||
 					strings.Contains(system, "ask_human") != tc.repl ||
 					strings.Contains(system, "project-specific-rule") != tc.project {
 					t.Errorf("unexpected CLI system instructions %q", system)
