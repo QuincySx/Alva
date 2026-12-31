@@ -21,6 +21,7 @@ import (
 	diagnostictools "github.com/QuincySx/Alva/extension/diagnostics"
 	filetools "github.com/QuincySx/Alva/extension/files"
 	"github.com/QuincySx/Alva/extension/hooks"
+	"github.com/QuincySx/Alva/extension/imbridge"
 	"github.com/QuincySx/Alva/extension/loader"
 	managedmcp "github.com/QuincySx/Alva/extension/mcp"
 	mediaextension "github.com/QuincySx/Alva/extension/media"
@@ -173,6 +174,8 @@ type Application struct {
 	Shells     *shell.Sessions
 	Targets    []hub.Target
 	Service    *product.HubService
+	Connectors *product.ConnectorService
+	IMRouter   *imbridge.Router
 	// externalMu guards external/uninstalledBindings/local because a saved
 	// local engine can register after Open; Close sets externalClosed.
 	plugins        []EnginePlugin
@@ -552,6 +555,9 @@ func (a *Application) openCoreStoresAndServices(ctx context.Context, config Conf
 		return workspaceFeaturePlan{}, nil, err
 	}
 	if err = a.mountGatewayModule(config, connectionsOnly); err != nil {
+		return workspaceFeaturePlan{}, nil, err
+	}
+	if err = a.mountConnectorsModule(dir); err != nil {
 		return workspaceFeaturePlan{}, nil, err
 	}
 	return features, toolLocks, nil

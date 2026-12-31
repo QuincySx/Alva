@@ -131,9 +131,11 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 	t := c.Theme()
 	names := workspaceModelConnectionNames(v.entries)
 	hasLocal := p.api().LocalEngines() != nil
-	showLocal := hasLocal && (v.localSelected || len(v.entries) == 0)
+	hasConnectors := p.connectorsAvailable()
+	showConnectors := hasConnectors && v.connectors.selected
+	showLocal := !showConnectors && hasLocal && (v.localSelected || len(v.entries) == 0)
 	ui.Row(c).Label("Connection manager").FillWidth().Grow(1).MinHeight(0).Gap(20).Children(func() {
-		if len(v.entries) != 0 || hasLocal {
+		if len(v.entries) != 0 || hasLocal || hasConnectors {
 			ui.Column(c.Key("connection-list")).Label("Connection list").Basis(212).Grow(0).Shrink(0).FillHeight().MinHeight(0).
 				Padding(0, 14, 0, 0).Gap(theme.Space2).DrawOver(func(painter *ui.Painter, r ui.Rect) {
 				painter.Line(r.X+r.W-.5, r.Y, r.X+r.W-.5, r.Y+r.H, 1, t.Border.Alpha(.6))
@@ -141,21 +143,24 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 				ui.Row(c).Label("My connections").FillWidth().AlignItems(ui.Center).Shrink(0).Gap(theme.Space2).Children(func() {
 					ui.Text(c, "API 连接").Role(ui.RoleHeading).Level(2).FontSize(workspaceFontCaption).FontWeight(theme.FontWeightStrong).
 						LineHeight(theme.LineNormal).TextColor(t.TextMuted).Grow(1).MinWidth(0).SingleLine()
-					control := workspaceControlIconButton(c, "connection-list-add", "添加连接", "plus", "ghost", v.connectionWriteBlocked()).
-						AlignSelf(ui.Center).OnClick(p.startConnectionCreate)
-					p.locateSetting("models-add-connection", control)
+					if !v.connectionWriteBlocked() || len(v.entries) != 0 {
+						control := workspaceControlIconButton(c, "connection-list-add", "添加连接", "plus", "ghost", v.connectionWriteBlocked()).
+							AlignSelf(ui.Center).OnClick(p.startConnectionCreate)
+						p.locateSetting("models-add-connection", control)
+					}
 				})
 				if len(v.entries) != 0 {
 					ui.Scroll(c.Key("connections-list")).Label("Connections list viewport").Shrink(1).MinHeight(0).FillWidth().Children(func() {
 						ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 							for _, entry := range v.entries {
 								name := names[entry.ID]
-								row := connectionNavigationRow(c, entry.ID, name, "Connection "+name, !showLocal && entry.ID == v.selected, !entry.Enabled, v.saving)
+								row := connectionNavigationRow(c, entry.ID, name, "Connection "+name, !showLocal && !showConnectors && entry.ID == v.selected, !entry.Enabled, v.saving)
 								if !entry.Enabled {
 									row.Description("连接已停用")
 								}
 								row.OnClick(func() {
 									v.localSelected = false
+									v.connectors.selected = false
 									v.selectConnection(entry.ID)
 									v.deleteReview, v.problem = false, ""
 								})
@@ -167,13 +172,28 @@ func (p *NativePage) buildConnectionManager(c *ui.Context) {
 					kit.Divider(c, false).Shrink(0)
 					connectionNavigationRow(c, "local-engines", localAIToolsTitle, "Local agent settings", showLocal, false, v.saving).OnClick(func() {
 						v.localSelected = true
+						v.connectors.selected = false
 						v.accessOpen = false
 						v.deleteReview, v.problem = false, ""
+					})
+				}
+				if hasConnectors {
+					kit.Divider(c, false).Shrink(0)
+					connectionNavigationRow(c, "external-connectors", externalConnectorsTitle, "External IM connectors", showConnectors, false, v.saving).OnClick(func() {
+						v.connectors.selected = true
+						v.localSelected = false
+						v.accessOpen = false
+						v.deleteReview, v.problem = false, ""
+						p.reloadConnectors()
 					})
 				}
 			})
 		}
 		ui.Column(c).Label("Connection models").Grow(1).MinWidth(0).FillHeight().Padding(0).Gap(12).Children(func() {
+			if showConnectors {
+				p.buildExternalConnectors(c)
+				return
+			}
 			if showLocal {
 				p.buildLocalEngines(c)
 				return

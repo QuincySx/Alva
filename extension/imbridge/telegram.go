@@ -22,22 +22,6 @@ const (
 	maxAdapterResponseBodySize = 1 << 20
 )
 
-var (
-	// ErrBridgeDisabled is returned when the IM bridge router is OFF (default).
-	ErrBridgeDisabled = errors.New("imbridge: bridge router is disabled")
-
-	// ErrChatNotBound is returned when no ChannelBinding matches platform + chatID.
-	ErrChatNotBound = errors.New("imbridge: chat is not bound")
-
-	// ErrMentionRequired is returned when a group binding requires a bot mention
-	// and the inbound message did not mention the bot.
-	ErrMentionRequired = errors.New("imbridge: bot mention required")
-
-	// ErrSenderUnauthorized is returned when the sender is missing or not present
-	// in the binding's explicit AllowedSenders allowlist.
-	ErrSenderUnauthorized = errors.New("imbridge: sender is not authorized")
-)
-
 // MessageHandler processes an inbound IM message admitted by Router.Route.
 type MessageHandler func(ctx context.Context, binding ChannelBinding, msg InboundMessage) error
 
@@ -55,49 +39,6 @@ type ApprovalDecision struct {
 
 // ApprovalHandler processes an admitted inline approval callback.
 type ApprovalHandler func(ctx context.Context, binding ChannelBinding, decision ApprovalDecision) error
-
-// IsEnabled reports whether the router has been explicitly enabled.
-func (r *Router) IsEnabled() bool {
-	if r == nil {
-		return false
-	}
-	r.mu.RLock()
-	enabled := r.enabled
-	r.mu.RUnlock()
-	return enabled
-}
-
-// Route validates an inbound message against the router's enabled flag,
-// chat binding, group mention gate, and strict sender allowlist.
-// Unlike Admit, Route fails closed when AllowedSenders is empty and returns a
-// typed sentinel error identifying the rejection cause.
-func (r *Router) Route(msg InboundMessage) (ChannelBinding, error) {
-	if r == nil {
-		return ChannelBinding{}, ErrBridgeDisabled
-	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	if !r.enabled {
-		return ChannelBinding{}, ErrBridgeDisabled
-	}
-	b, ok := r.bindings[bindingKey(msg.Platform, msg.ChatID)]
-	if !ok {
-		return ChannelBinding{}, ErrChatNotBound
-	}
-	if b.ReplyOnMention && !msg.Mentioned {
-		return ChannelBinding{}, ErrMentionRequired
-	}
-	sender := strings.TrimSpace(msg.SenderID)
-	if sender == "" || len(b.AllowedSenders) == 0 {
-		return ChannelBinding{}, ErrSenderUnauthorized
-	}
-	for _, id := range b.AllowedSenders {
-		if strings.TrimSpace(id) == sender {
-			return b, nil
-		}
-	}
-	return ChannelBinding{}, ErrSenderUnauthorized
-}
 
 // ParseApprovalCallback parses `approve:<id>` or `deny:<id>` callback payloads.
 func ParseApprovalCallback(data string) (ApprovalDecision, bool) {
@@ -122,14 +63,15 @@ func ParseApprovalCallback(data string) (ApprovalDecision, bool) {
 
 // TelegramConfig configures a zero-external-dependency Telegram Bot API adapter.
 type TelegramConfig struct {
-	BotToken    string
-	BotUsername string       // optional bot handle (with or without leading '@') for mention detection
-	BaseURL     string       // defaults to https://api.telegram.org; override in httptest
-	HTTPClient  *http.Client // defaults to a client with 35s timeout
-	PollTimeout int          // getUpdates timeout in seconds (0 for non-blocking poll)
-	Router      *Router
-	OnMessage   MessageHandler
-	OnApproval  ApprovalHandler
+	BotToken      string
+	BotUsername   string       // optional bot handle (with or without leading '@') for mention detection
+	BaseURL       string       // defaults to https://api.telegram.org; override in httptest
+	HTTPClient    *http.Client // defaults to a client with 35s timeout
+	PollTimeout   int          // getUpdates timeout in seconds (0 for non-blocking poll)
+	Router        *Router
+	ApprovalCodec *ApprovalTokenCodec // optional signed anti-replay approval token verifier
+	OnMessage     MessageHandler
+	OnApproval    ApprovalHandler
 }
 
 // TelegramRejection records a single Telegram update refused by Router.Route.
@@ -152,14 +94,15 @@ type TelegramPollResult struct {
 // TelegramAdapter implements a Bot API polling + sending bridge on top of Router.
 // It makes zero network connections unless Router is explicitly enabled.
 type TelegramAdapter struct {
-	botToken    string
-	botUsername string
-	baseURL     string
-	httpClient  *http.Client
-	pollTimeout int
-	router      *Router
-	onMessage   MessageHandler
-	onApproval  ApprovalHandler
+	botToken      string
+	botUsername   string
+	baseURL       string
+	httpClient    *http.Client
+	pollTimeout   int
+	router        *Router
+	approvalCodec *ApprovalTokenCodec
+	onMessage     MessageHandler
+	onApproval    ApprovalHandler
 
 	mu     sync.Mutex
 	offset int64
@@ -183,14 +126,15 @@ func NewTelegramAdapter(cfg TelegramConfig) (*TelegramAdapter, error) {
 	}
 	username := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(cfg.BotUsername)), "@")
 	return &TelegramAdapter{
-		botToken:    token,
-		botUsername: username,
-		baseURL:     baseURL,
-		httpClient:  client,
-		pollTimeout: max(cfg.PollTimeout, 0),
-		router:      cfg.Router,
-		onMessage:   cfg.OnMessage,
-		onApproval:  cfg.OnApproval,
+		botToken:      token,
+		botUsername:   username,
+		baseURL:       baseURL,
+		httpClient:    client,
+		pollTimeout:   max(cfg.PollTimeout, 0),
+		router:        cfg.Router,
+		approvalCodec: cfg.ApprovalCodec,
+		onMessage:     cfg.OnMessage,
+		onApproval:    cfg.OnApproval,
 	}, nil
 }
 
@@ -317,6 +261,43 @@ func (a *TelegramAdapter) SendApprovalPrompt(ctx context.Context, chatID, text, 
 	return a.postJSON(ctx, "sendMessage", payload, nil)
 }
 
+// SendSignedApprovalPrompt sends an inline keyboard with signed, expiring,
+// single-use anti-replay approval tokens bound to platform, chatID, and senderID.
+func (a *TelegramAdapter) SendSignedApprovalPrompt(ctx context.Context, chatID, text, approvalID, senderID string) error {
+	if !a.router.IsEnabled() {
+		return ErrBridgeDisabled
+	}
+	if a.approvalCodec == nil {
+		return errors.New("imbridge/telegram: approval codec is required for signed prompts")
+	}
+	chatID = strings.TrimSpace(chatID)
+	approvalID = strings.TrimSpace(approvalID)
+	if chatID == "" || approvalID == "" || strings.TrimSpace(text) == "" {
+		return errors.New("imbridge/telegram: chatID, text, and approvalID are required")
+	}
+	approveData, denyData, err := a.approvalCodec.IssuePair(approvalID, ApprovalTokenScope{
+		Platform: a.Platform(),
+		ChatID:   chatID,
+		SenderID: senderID,
+	})
+	if err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"chat_id": chatID,
+		"text":    text,
+		"reply_markup": map[string]any{
+			"inline_keyboard": [][]map[string]string{
+				{
+					{"text": "Approve", "callback_data": approveData},
+					{"text": "Deny", "callback_data": denyData},
+				},
+			},
+		},
+	}
+	return a.postJSON(ctx, "sendMessage", payload, nil)
+}
+
 // AnswerCallbackQuery acknowledges an inline button callback to Telegram.
 func (a *TelegramAdapter) AnswerCallbackQuery(ctx context.Context, callbackID, text string) error {
 	if !a.router.IsEnabled() {
@@ -411,13 +392,33 @@ func (a *TelegramAdapter) handleCallbackQuery(ctx context.Context, updateID int6
 		return nil
 	}
 
-	decision, ok := ParseApprovalCallback(cb.Data)
-	if !ok {
-		return nil
+	var decision ApprovalDecision
+	if a.approvalCodec != nil {
+		verified, verifyErr := a.approvalCodec.Verify(cb.Data, ApprovalTokenScope{
+			Platform: a.Platform(),
+			ChatID:   chatID,
+			SenderID: senderID,
+		})
+		if verifyErr != nil {
+			res.Rejections = append(res.Rejections, TelegramRejection{
+				UpdateID: updateID,
+				ChatID:   chatID,
+				SenderID: senderID,
+				Err:      verifyErr,
+			})
+			return nil
+		}
+		decision = verified
+	} else {
+		parsed, ok := ParseApprovalCallback(cb.Data)
+		if !ok {
+			return nil
+		}
+		decision = parsed
+		decision.Platform = a.Platform()
+		decision.ChatID = chatID
+		decision.SenderID = senderID
 	}
-	decision.Platform = a.Platform()
-	decision.ChatID = chatID
-	decision.SenderID = senderID
 	decision.CallbackID = cb.ID
 
 	res.Approvals = append(res.Approvals, decision)

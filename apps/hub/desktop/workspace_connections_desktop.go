@@ -80,6 +80,8 @@ type modelConnectionsPane struct {
 	accessOpen                          bool
 	// local is the detected-local-CLI block (workspace_local_engines_desktop.go).
 	local localEnginesPane
+	// connectors is the global IM connectors block (settings_connectors_desktop.go).
+	connectors externalConnectorsPane
 	// defaultModel is the 默认模型 selector (workspace_default_model_desktop.go).
 	defaultModel workspaceDefaultModelState
 	// modelDialog is the 42/43 model dialog (workspace_connections_model_dialog_desktop.go).
