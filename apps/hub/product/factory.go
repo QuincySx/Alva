@@ -187,15 +187,25 @@ func (o *FactoryOrchestrator) Run(ctx context.Context, rawSpec hub.FactoryRunSpe
 	if resolvedTmp, err := filepath.EvalSymlinks(tmpParent); err == nil {
 		tmpParent = filepath.Clean(resolvedTmp)
 	}
-	hooksDir := filepath.Join(tmpParent, "hooks")
-	if err := os.MkdirAll(hooksDir, 0o700); err != nil {
+	verifierCacheDir := filepath.Join(tmpParent, "cache")
+	if err := os.MkdirAll(verifierCacheDir, 0o700); err != nil {
 		_ = os.RemoveAll(tmpParent)
-		return hub.FactoryBoardState{}, fmt.Errorf("create empty hooks dir: %w", err)
+		return hub.FactoryBoardState{}, fmt.Errorf("create verifier cache dir: %w", err)
+	}
+	hooksPath := "/dev/null"
+	var hooksDir string
+	if runtime.GOOS == "windows" {
+		hooksDir = filepath.Join(tmpParent, "hooks")
+		if err := os.MkdirAll(hooksDir, 0o700); err != nil {
+			_ = os.RemoveAll(tmpParent)
+			return hub.FactoryBoardState{}, fmt.Errorf("create empty hooks dir: %w", err)
+		}
+		hooksPath = hooksDir
 	}
 
-	runner := factoryGit{
-		exe:      gitExe,
-		hooksDir: hooksDir,
+	runner := &factoryGit{
+		exe:       gitExe,
+		hooksPath: hooksPath,
 	}
 
 	baseCommit, err := runner.resolveBranchCommit(ctx, repoDir, spec.BaseBranch)
@@ -238,6 +248,20 @@ func (o *FactoryOrchestrator) Run(ctx context.Context, rawSpec hub.FactoryRunSpe
 	if resolvedWT, err := filepath.EvalSymlinks(worktreeDir); err == nil {
 		worktreeDir = filepath.Clean(resolvedWT)
 	}
+	if err := runner.pinWorktreeGitFile(worktreeDir); err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), factoryCleanupTimeout)
+		_ = runner.removeWorktree(cleanupCtx, repoDir, worktreeDir)
+		_ = runner.pruneWorktrees(cleanupCtx, repoDir)
+		cancel()
+		_ = os.RemoveAll(tmpParent)
+		state.Status = hub.FactoryStatusFailed
+		state.StopReason = "pin isolated worktree .git file failed: " + err.Error()
+		finished := o.cfg.Now().UTC()
+		state.UpdatedAt = finished
+		state.FinishedAt = &finished
+		_ = o.persistBoard(repoDir, state)
+		return state.Clone(), err
+	}
 
 	// Always remove the isolated worktree using a fresh cleanup context so
 	// cancellation or per-turn timeouts never leak worktrees.
@@ -249,6 +273,12 @@ func (o *FactoryOrchestrator) Run(ctx context.Context, rawSpec hub.FactoryRunSpe
 		_ = os.RemoveAll(tmpParent)
 	}()
 
+	vCfg := verifierRuntime{
+		worktreeDir: worktreeDir,
+		cacheDir:    verifierCacheDir,
+		hooksDir:    hooksDir,
+	}
+
 	state.Status = hub.FactoryStatusRunning
 	state.UpdatedAt = o.cfg.Now().UTC()
 	if err := o.persistBoard(repoDir, state); err != nil {
@@ -256,7 +286,7 @@ func (o *FactoryOrchestrator) Run(ctx context.Context, rawSpec hub.FactoryRunSpe
 	}
 
 	// Step 1: Host Verifier Dry-Run Lock inside isolated worktree (never main repo!).
-	dryRes := o.runVerifier(ctx, worktreeDir, spec.VerifierCommand, spec.VerifierTimeout, spec.UseOSSandbox)
+	dryRes := o.runVerifier(ctx, vCfg, spec.VerifierCommand, spec.VerifierTimeout, spec.UseOSSandbox)
 	state.DryRunExitCode = dryRes.exitCode
 	if ctx.Err() != nil {
 		state.Status = hub.FactoryStatusCanceled
@@ -470,7 +500,7 @@ func (o *FactoryOrchestrator) Run(ctx context.Context, rawSpec hub.FactoryRunSpe
 		attempt.BranchRef = branchRef
 
 		// Gate 1 (Hard Gate): Host Verifier Command inside isolated worktree.
-		vRes := o.runVerifier(turnCtx, worktreeDir, spec.VerifierCommand, spec.VerifierTimeout, spec.UseOSSandbox)
+		vRes := o.runVerifier(turnCtx, vCfg, spec.VerifierCommand, spec.VerifierTimeout, spec.UseOSSandbox)
 		if ctx.Err() != nil {
 			turnCancel()
 			attempt.Outcome = hub.FactoryOutcomeFailed
@@ -713,6 +743,12 @@ func writeFactoryBoardAtomic(repoDir string, state hub.FactoryBoardState) error 
 	return nil
 }
 
+type verifierRuntime struct {
+	worktreeDir string
+	cacheDir    string
+	hooksDir    string
+}
+
 type verifierExecResult struct {
 	exitCode int
 	summary  string
@@ -720,27 +756,60 @@ type verifierExecResult struct {
 	infraErr error
 }
 
-func (o *FactoryOrchestrator) runVerifier(ctx context.Context, worktreeDir, command string, timeout time.Duration, useSandbox bool) verifierExecResult {
+func (o *FactoryOrchestrator) runVerifier(ctx context.Context, vCfg verifierRuntime, command string, timeout time.Duration, useSandbox bool) verifierExecResult {
 	vCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	homeDir, _ := os.UserHomeDir()
 	var sandbox *process.SandboxPolicy
 	if useSandbox {
-		homeDir, _ := os.UserHomeDir()
+		denyReads := process.DefaultSensitiveReadDenies(homeDir)
+		// Block sandboxed verifier processes from reading/modifying the
+		// worktree's .git pointer (and any hooks dir on non-Unix) so they
+		// cannot hijack subsequent unsandboxed host git commands.
+		denyReads = append(denyReads, filepath.Join(vCfg.worktreeDir, ".git"))
+		if vCfg.hooksDir != "" {
+			denyReads = append(denyReads, vCfg.hooksDir)
+		}
+		var writableDirs []string
+		if vCfg.cacheDir != "" {
+			writableDirs = append(writableDirs, vCfg.cacheDir)
+		}
 		sandbox = &process.SandboxPolicy{
-			WorkspaceDir:          worktreeDir,
-			DenyReadDirs:          process.DefaultSensitiveReadDenies(homeDir),
+			WorkspaceDir:          vCfg.worktreeDir,
+			WritableDirs:          writableDirs,
+			DenyReadDirs:          denyReads,
 			AllowNetwork:          false,
 			FallbackIfUnavailable: false,
 		}
 	}
 
-	env := make(map[string]string, 4)
+	env := make(map[string]string, 8)
 	if pathVal := sanitizeEnvValue(os.Getenv("PATH"), 4096); pathVal != "" {
 		env["PATH"] = pathVal
 	}
 	if tmpVal := sanitizeEnvValue(os.Getenv("TMPDIR"), 1024); tmpVal != "" {
 		env["TMPDIR"] = tmpVal
+	}
+	if homeVal := sanitizeEnvValue(homeDir, 1024); homeVal != "" {
+		env["HOME"] = homeVal
+	}
+	if gopathVal := sanitizeEnvValue(os.Getenv("GOPATH"), 1024); gopathVal != "" {
+		env["GOPATH"] = gopathVal
+	}
+	if gomodVal := sanitizeEnvValue(os.Getenv("GOMODCACHE"), 1024); gomodVal != "" {
+		env["GOMODCACHE"] = gomodVal
+	}
+	if useSandbox {
+		// Under OS sandbox, host $HOME caches are read-only; direct Go build
+		// cache to the dedicated writable scratch directory outside worktree.
+		if vCfg.cacheDir != "" {
+			env["GOCACHE"] = vCfg.cacheDir
+		}
+	} else if gocacheVal := sanitizeEnvValue(os.Getenv("GOCACHE"), 1024); gocacheVal != "" {
+		env["GOCACHE"] = gocacheVal
+	} else if vCfg.cacheDir != "" {
+		env["GOCACHE"] = vCfg.cacheDir
 	}
 
 	shellBin := "/bin/sh"
@@ -753,10 +822,10 @@ func (o *FactoryOrchestrator) runVerifier(ctx context.Context, worktreeDir, comm
 	code, stdout, stderr, timedOut, err := runManagedProcess(vCtx, process.Config{
 		Command: shellBin,
 		Args:    shellArgs,
-		Cwd:     worktreeDir,
+		Cwd:     vCfg.worktreeDir,
 		Env:     env,
 		Sandbox: sandbox,
-	})
+	}, factoryMaxOutputBytes)
 	if err != nil {
 		return verifierExecResult{
 			exitCode: code,
@@ -778,7 +847,16 @@ func (o *FactoryOrchestrator) runVerifier(ctx context.Context, worktreeDir, comm
 	}
 }
 
-func runManagedProcess(ctx context.Context, cfg process.Config) (exitCode int, stdout, stderr []byte, timedOut bool, err error) {
+func readBoundedAndDrain(r io.Reader, limit int) []byte {
+	if limit < 0 {
+		limit = 0
+	}
+	data, _ := io.ReadAll(io.LimitReader(r, int64(limit)))
+	_, _ = io.Copy(io.Discard, r)
+	return data
+}
+
+func runManagedProcess(ctx context.Context, cfg process.Config, maxCaptureBytes int) (exitCode int, stdout, stderr []byte, timedOut bool, err error) {
 	child, startErr := process.Start(cfg)
 	if startErr != nil {
 		return -1, nil, nil, false, startErr
@@ -791,17 +869,22 @@ func runManagedProcess(ctx context.Context, cfg process.Config) (exitCode int, s
 	outCh := make(chan []byte, 1)
 	errCh := make(chan []byte, 1)
 	go func() {
-		b, _ := io.ReadAll(io.LimitReader(child.Stdout, factoryMaxOutputBytes))
-		outCh <- b
+		outCh <- readBoundedAndDrain(child.Stdout, maxCaptureBytes)
 	}()
 	go func() {
-		b, _ := io.ReadAll(io.LimitReader(child.Stderr, factoryMaxOutputBytes))
-		errCh <- b
+		errCh <- readBoundedAndDrain(child.Stderr, maxCaptureBytes)
 	}()
 
-	waitErr := child.Wait(ctx)
+	// Await pipe EOF (or BeginClose on ctx cancel/timeout) BEFORE child.Wait,
+	// because Process.Wait invokes BeginClose which closes Stdout/Stderr as soon
+	// as the leader exits and would otherwise race/truncate unread buffered output.
 	stdout = <-outCh
 	stderr = <-errCh
+
+	var waitErr error
+	if ctx.Err() == nil {
+		waitErr = child.Wait(ctx)
+	}
 
 	cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cleanupCancel()
@@ -935,19 +1018,92 @@ func detectSafeGitExecutable(ctx context.Context) (string, error) {
 }
 
 type factoryGit struct {
-	exe      string
-	hooksDir string
+	exe                  string
+	hooksPath            string
+	worktreeDir          string
+	worktreeGitFileBytes []byte
 }
 
-func (g factoryGit) run(ctx context.Context, cwd string, args ...string) ([]byte, error) {
+func (g *factoryGit) pinWorktreeGitFile(worktreeDir string) error {
+	cleanWT := filepath.Clean(worktreeDir)
+	gitPath := filepath.Join(cleanWT, ".git")
+	info, err := os.Lstat(gitPath)
+	if err != nil {
+		return fmt.Errorf("stat worktree .git: %w", err)
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return errors.New("worktree .git must be a regular non-symlink file")
+	}
+	raw, err := os.ReadFile(gitPath)
+	if err != nil {
+		return fmt.Errorf("read worktree .git: %w", err)
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("gitdir:")) {
+		return errors.New("worktree .git does not contain a valid gitdir pointer")
+	}
+	g.worktreeDir = cleanWT
+	g.worktreeGitFileBytes = append([]byte(nil), raw...)
+	return nil
+}
+
+// restoreWorktreeGitFile verifies that `<worktreeDir>/.git` is still a regular
+// non-symlink file containing the exact initial gitdir pointer, and restores it
+// cleanly if candidate/verifier code deleted, modified, or replaced it with a
+// symlink or forged git directory.
+func (g *factoryGit) restoreWorktreeGitFile() error {
+	if g.worktreeDir == "" || len(g.worktreeGitFileBytes) == 0 {
+		return nil
+	}
+	gitPath := filepath.Join(g.worktreeDir, ".git")
+	info, err := os.Lstat(gitPath)
+	if err == nil && info.Mode()&os.ModeSymlink == 0 && info.Mode().IsRegular() {
+		cur, readErr := os.ReadFile(gitPath)
+		if readErr == nil && bytes.Equal(cur, g.worktreeGitFileBytes) {
+			return nil
+		}
+	}
+	if err == nil || !os.IsNotExist(err) {
+		if rmErr := os.RemoveAll(gitPath); rmErr != nil {
+			return fmt.Errorf("remove tampered worktree .git: %w", rmErr)
+		}
+	}
+	f, openErr := os.OpenFile(gitPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if openErr != nil {
+		return fmt.Errorf("restore worktree .git: %w", openErr)
+	}
+	_, writeErr := f.Write(g.worktreeGitFileBytes)
+	closeErr := f.Close()
+	if writeErr != nil || closeErr != nil {
+		return fmt.Errorf("write restored worktree .git: %w", errors.Join(writeErr, closeErr))
+	}
+	checkInfo, checkErr := os.Lstat(gitPath)
+	if checkErr != nil || checkInfo.Mode()&os.ModeSymlink != 0 || !checkInfo.Mode().IsRegular() {
+		return errors.New("restored worktree .git failed regular-file verification")
+	}
+	return nil
+}
+
+func (g *factoryGit) run(ctx context.Context, cwd string, args ...string) ([]byte, error) {
+	return g.runWithLimit(ctx, cwd, factoryMaxOutputBytes, args...)
+}
+
+func (g *factoryGit) runWithLimit(ctx context.Context, cwd string, maxCaptureBytes int, args ...string) ([]byte, error) {
+	if g.worktreeDir != "" && filepath.Clean(cwd) == g.worktreeDir {
+		if err := g.restoreWorktreeGitFile(); err != nil {
+			return nil, err
+		}
+	}
 	gitCtx, cancel := context.WithTimeout(ctx, factoryGitCommandTimeout)
 	defer cancel()
 
 	fullArgs := append([]string{
-		"-c", "core.hooksPath=" + g.hooksDir,
+		"-c", "core.hooksPath=" + g.hooksPath,
+		"-c", "core.attributesFile=/dev/null",
 		"-c", "core.fsmonitor=false",
 		"-c", "core.untrackedCache=false",
+		"-c", "diff.external=",
 		"-c", "credential.helper=",
+		"-c", "protocol.allow=never",
 		"-c", "maintenance.auto=false",
 		"-c", "gc.auto=0",
 		"-c", "commit.gpgsign=false",
@@ -970,7 +1126,7 @@ func (g factoryGit) run(ctx context.Context, cwd string, args ...string) ([]byte
 		Args:    fullArgs,
 		Cwd:     cwd,
 		Env:     env,
-	})
+	}, maxCaptureBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -990,7 +1146,7 @@ func (g factoryGit) run(ctx context.Context, cwd string, args ...string) ([]byte
 	return stdout, nil
 }
 
-func (g factoryGit) resolveBranchCommit(ctx context.Context, repoDir, branch string) (string, error) {
+func (g *factoryGit) resolveBranchCommit(ctx context.Context, repoDir, branch string) (string, error) {
 	if out, err := g.run(ctx, repoDir, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}"); err == nil {
 		return strings.TrimSpace(string(out)), nil
 	}
@@ -1001,22 +1157,22 @@ func (g factoryGit) resolveBranchCommit(ctx context.Context, repoDir, branch str
 	return strings.TrimSpace(string(out)), nil
 }
 
-func (g factoryGit) addDetachedWorktree(ctx context.Context, repoDir, worktreeDir, commit string) error {
+func (g *factoryGit) addDetachedWorktree(ctx context.Context, repoDir, worktreeDir, commit string) error {
 	_, err := g.run(ctx, repoDir, "worktree", "add", "--detach", worktreeDir, commit)
 	return err
 }
 
-func (g factoryGit) removeWorktree(ctx context.Context, repoDir, worktreeDir string) error {
+func (g *factoryGit) removeWorktree(ctx context.Context, repoDir, worktreeDir string) error {
 	_, err := g.run(ctx, repoDir, "worktree", "remove", "--force", worktreeDir)
 	return err
 }
 
-func (g factoryGit) pruneWorktrees(ctx context.Context, repoDir string) error {
+func (g *factoryGit) pruneWorktrees(ctx context.Context, repoDir string) error {
 	_, err := g.run(ctx, repoDir, "worktree", "prune")
 	return err
 }
 
-func (g factoryGit) resetAndClean(ctx context.Context, worktreeDir, commit string) error {
+func (g *factoryGit) resetAndClean(ctx context.Context, worktreeDir, commit string) error {
 	if _, err := g.run(ctx, worktreeDir, "reset", "--hard", commit); err != nil {
 		return err
 	}
@@ -1024,12 +1180,12 @@ func (g factoryGit) resetAndClean(ctx context.Context, worktreeDir, commit strin
 	return err
 }
 
-func (g factoryGit) updateRef(ctx context.Context, repoDir, refName, commit string) error {
+func (g *factoryGit) updateRef(ctx context.Context, repoDir, refName, commit string) error {
 	_, err := g.run(ctx, repoDir, "update-ref", refName, commit)
 	return err
 }
 
-func (g factoryGit) snapshotCandidate(ctx context.Context, worktreeDir, frontierCommit, attemptID string) (commitSHA string, changed bool, err error) {
+func (g *factoryGit) snapshotCandidate(ctx context.Context, worktreeDir, frontierCommit, attemptID string) (commitSHA string, changed bool, err error) {
 	statusOut, err := g.run(ctx, worktreeDir, "status", "--porcelain")
 	if err != nil {
 		return "", false, err
@@ -1060,8 +1216,8 @@ func (g factoryGit) snapshotCandidate(ctx context.Context, worktreeDir, frontier
 	return head, true, nil
 }
 
-func (g factoryGit) diffCommits(ctx context.Context, worktreeDir, fromCommit, toCommit string) (string, error) {
-	out, err := g.run(ctx, worktreeDir, "diff", "--no-color", fromCommit+".."+toCommit)
+func (g *factoryGit) diffCommits(ctx context.Context, worktreeDir, fromCommit, toCommit string) (string, error) {
+	out, err := g.runWithLimit(ctx, worktreeDir, factoryMaxDiffBytes+4096, "diff", "--no-color", "--no-ext-diff", "--no-textconv", fromCommit+".."+toCommit)
 	if err != nil {
 		return "", err
 	}

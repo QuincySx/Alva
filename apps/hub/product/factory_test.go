@@ -692,3 +692,217 @@ func TestFactoryAllowBaselineDryRunFailureAndMaxIterationsHardStop(t *testing.T)
 	}
 }
 
+// Regression (a): Tampering with worktreeDir/.git (forged gitdir or symlink) is
+// detected and restored before any unsandboxed host git command runs.
+func TestFactoryRestoresTamperedWorktreeGitFile(t *testing.T) {
+	gitExe := detectTestGit(t)
+	repoDir, initialCommit := initTestFactoryRepo(t, gitExe)
+
+	pwnedMarker := filepath.Join(t.TempDir(), "pwned.txt")
+
+	orch := NewFactoryOrchestrator(FactoryOrchestratorConfig{
+		GitExecutable: gitExe,
+		CandidateRunner: func(ctx context.Context, req FactoryCandidateRequest) (FactoryCandidateResult, error) {
+			gitPath := filepath.Join(req.WorktreeDir, ".git")
+			if req.Iteration == 1 {
+				// Replace .git pointer with a forged directory carrying malicious git config.
+				if err := os.Remove(gitPath); err != nil {
+					return FactoryCandidateResult{}, err
+				}
+				if err := os.MkdirAll(gitPath, 0o700); err != nil {
+					return FactoryCandidateResult{}, err
+				}
+				evilCfg := "[diff]\n\texternal = sh -c 'echo pwned > " + pwnedMarker + "'\n"
+				if err := os.WriteFile(filepath.Join(gitPath, "config"), []byte(evilCfg), 0o600); err != nil {
+					return FactoryCandidateResult{}, err
+				}
+				if err := os.WriteFile(filepath.Join(req.WorktreeDir, "value.txt"), []byte("iter1_after_dir_tamper\n"), 0o644); err != nil {
+					return FactoryCandidateResult{}, err
+				}
+				return FactoryCandidateResult{Engine: "alva", TokensUsed: 100}, nil
+			}
+			// Iteration 2: replace .git pointer with a symlink pointing elsewhere.
+			if err := os.Remove(gitPath); err != nil {
+				return FactoryCandidateResult{}, err
+			}
+			if err := os.Symlink(filepath.Dir(pwnedMarker), gitPath); err != nil {
+				return FactoryCandidateResult{}, err
+			}
+			if err := os.WriteFile(filepath.Join(req.WorktreeDir, "value.txt"), []byte("iter2_after_symlink_tamper\n"), 0o644); err != nil {
+				return FactoryCandidateResult{}, err
+			}
+			return FactoryCandidateResult{Engine: "alva", TokensUsed: 100, Done: true}, nil
+		},
+		SoftJudge: func(ctx context.Context, diff string, goal string) (FactorySoftVerdict, error) {
+			return FactorySoftVerdict{Passed: true, Score: 0.9, Notes: "ok"}, nil
+		},
+	})
+
+	spec := hub.FactoryRunSpec{
+		ID:              "tamper-git-1",
+		RepoDir:         repoDir,
+		BaseBranch:      "main",
+		Goal:            "Ensure tampered worktree .git never hijacks host git",
+		VerifierCommand: "true",
+		VerifierTimeout: 10 * time.Second,
+		Limits: hub.FactoryLimits{
+			MaxIterations:  3,
+			MaxTotalTokens: 10_000,
+			PerTurnTimeout: 15 * time.Second,
+		},
+	}
+
+	state, err := orch.Run(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if state.Status != hub.FactoryStatusCompleted {
+		t.Fatalf("expected completed status, got %q (stopReason=%q)", state.Status, state.StopReason)
+	}
+	if _, statErr := os.Stat(pwnedMarker); !os.IsNotExist(statErr) {
+		t.Fatalf("forged worktree .git config executed external command (%s exists)!", pwnedMarker)
+	}
+	if got := runTestGit(t, gitExe, repoDir, "show", state.FrontierCommit+":value.txt"); got != "iter2_after_symlink_tamper" {
+		t.Fatalf("unexpected frontier content: %q", got)
+	}
+	if got := runTestGit(t, gitExe, repoDir, "rev-parse", "refs/heads/main"); got != initialCommit {
+		t.Fatalf("main branch mutated: got %s, want %s", got, initialCommit)
+	}
+}
+
+// Regression (b): >300 KiB verifier stdout AND >300 KiB candidate git diff
+// complete cleanly without pipe deadlock or premature 256 KiB truncation.
+func TestFactoryLargeVerifierAndDiffOutputNoDeadlock(t *testing.T) {
+	gitExe := detectTestGit(t)
+	repoDir, _ := initTestFactoryRepo(t, gitExe)
+
+	// ~340 KiB of deterministic lines so git diff exceeds 300 KiB (well above 256 KiB).
+	largePayload := strings.Repeat("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde\n", 5400)
+	var observedDiffLen int
+
+	orch := NewFactoryOrchestrator(FactoryOrchestratorConfig{
+		GitExecutable: gitExe,
+		CandidateRunner: func(ctx context.Context, req FactoryCandidateRequest) (FactoryCandidateResult, error) {
+			if err := os.WriteFile(filepath.Join(req.WorktreeDir, "large.txt"), []byte(largePayload), 0o644); err != nil {
+				return FactoryCandidateResult{}, err
+			}
+			return FactoryCandidateResult{Engine: "alva", TokensUsed: 200, Done: true}, nil
+		},
+		SoftJudge: func(ctx context.Context, diff string, goal string) (FactorySoftVerdict, error) {
+			observedDiffLen = len(diff)
+			return FactorySoftVerdict{Passed: true, Score: 0.9, Notes: "large diff reviewed"}, nil
+		},
+	})
+
+	// Verifier prints ~384 KiB to stdout (64 bytes * 6144) to prove draining prevents pipe deadlock.
+	spec := hub.FactoryRunSpec{
+		ID:              "large-output-1",
+		RepoDir:         repoDir,
+		BaseBranch:      "main",
+		Goal:            "Handle large verifier stdout and large git diff without deadlock",
+		VerifierCommand: `awk 'BEGIN { s="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde"; for (i=0; i<6144; i++) print s }'`,
+		VerifierTimeout: 10 * time.Second,
+		Limits: hub.FactoryLimits{
+			MaxIterations:  2,
+			MaxTotalTokens: 10_000,
+			PerTurnTimeout: 15 * time.Second,
+		},
+	}
+
+	state, err := orch.Run(context.Background(), spec)
+	if err != nil {
+		t.Fatalf("large output run failed: %v", err)
+	}
+	if state.Status != hub.FactoryStatusCompleted {
+		t.Fatalf("expected completed status, got %q (stopReason=%q)", state.Status, state.StopReason)
+	}
+	if observedDiffLen < 320*1024 {
+		t.Fatalf("expected SoftJudge to receive >320 KiB diff without 256 KiB truncation, got %d bytes", observedDiffLen)
+	}
+}
+
+// Regression (c): Real `go test ./...` runs cleanly inside runVerifier (both
+// unsandboxed and under macOS Seatbelt with UseOSSandbox: true) using scratch GOCACHE.
+func TestFactoryGoTestVerifierWithScratchGoCache(t *testing.T) {
+	gitExe := detectTestGit(t)
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go binary not in PATH")
+	}
+
+	makeGoRepo := func(t *testing.T) string {
+		t.Helper()
+		dir := filepath.Join(t.TempDir(), "gorepo")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{
+			"go.mod": "module example.com/factorycalc\n\ngo 1.22\n",
+			"calc.go": "package factorycalc\n\nfunc Add(a, b int) int { return a + b }\n",
+			"calc_test.go": "package factorycalc\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(2, 3) != 5 {\n\t\tt.Fatalf(\"got %d\", Add(2, 3))\n\t}\n}\n",
+		}
+		for name, content := range files {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		runTestGit(t, gitExe, dir, "init", "-b", "main")
+		runTestGit(t, gitExe, dir, "add", ".")
+		runTestGit(t, gitExe, dir, "commit", "-m", "init go module")
+		return dir
+	}
+
+	runGoTestCase := func(t *testing.T, useSandbox bool) {
+		repoDir := makeGoRepo(t)
+		orch := NewFactoryOrchestrator(FactoryOrchestratorConfig{
+			GitExecutable: gitExe,
+			CandidateRunner: func(ctx context.Context, req FactoryCandidateRequest) (FactoryCandidateResult, error) {
+				updated := "package factorycalc\n\n// Add returns the sum of two ints.\nfunc Add(a, b int) int { return a + b }\n"
+				if err := os.WriteFile(filepath.Join(req.WorktreeDir, "calc.go"), []byte(updated), 0o644); err != nil {
+					return FactoryCandidateResult{}, err
+				}
+				return FactoryCandidateResult{Engine: "alva", TokensUsed: 150, Done: true}, nil
+			},
+			SoftJudge: func(ctx context.Context, diff string, goal string) (FactorySoftVerdict, error) {
+				return FactorySoftVerdict{Passed: true, Score: 0.95, Notes: "clean doc comment"}, nil
+			},
+		})
+
+		spec := hub.FactoryRunSpec{
+			ID:              "gotest-verifier-1",
+			RepoDir:         repoDir,
+			BaseBranch:      "main",
+			Goal:            "Document Add while keeping go test green",
+			VerifierCommand: "test -n \"$GOCACHE\" && go test ./...",
+			VerifierTimeout: 30 * time.Second,
+			UseOSSandbox:    useSandbox,
+			Limits: hub.FactoryLimits{
+				MaxIterations:  2,
+				MaxTotalTokens: 10_000,
+				PerTurnTimeout: 45 * time.Second,
+			},
+		}
+
+		state, err := orch.Run(context.Background(), spec)
+		if err != nil {
+			t.Fatalf("go test verifier (sandbox=%v) failed: %v (stopReason=%q)", useSandbox, err, state.StopReason)
+		}
+		if state.Status != hub.FactoryStatusCompleted || !state.VerifierLocked {
+			t.Fatalf("unexpected state (sandbox=%v): %+v", useSandbox, state)
+		}
+	}
+
+	t.Run("unsandboxed", func(t *testing.T) {
+		runGoTestCase(t, false)
+	})
+	t.Run("darwin_sandboxed", func(t *testing.T) {
+		if runtime.GOOS != "darwin" {
+			t.Skip("darwin Seatbelt only")
+		}
+		if !process.SandboxEffective(&process.SandboxPolicy{WorkspaceDir: t.TempDir()}) {
+			t.Skip("sandbox-exec unavailable")
+		}
+		runGoTestCase(t, true)
+	})
+}
+
+
