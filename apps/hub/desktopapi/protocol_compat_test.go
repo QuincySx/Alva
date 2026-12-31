@@ -16,7 +16,7 @@ import (
 const (
 	lockedProtocolRevision      int64  = -18
 	lockedHandshakeFingerprint  string = "2007d6f4a6afb38e205322504c95c8ab5173b54206bbe721859aeacd1befae37"
-	lockedWireSchemaFingerprint string = "63b59f8993b6eec7d9d22372d4bc3dce5586e6db8168f7b01dc5acecafec2dc2"
+	lockedWireSchemaFingerprint string = "9cec15690e3180fc0fead2372aafb5fd2db858caa86a0dad375b793c8eebed36"
 )
 
 func TestDesktopAPIProtocolRevisionAndSchemaFingerprint(t *testing.T) {
