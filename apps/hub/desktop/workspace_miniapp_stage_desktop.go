@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/QuincySx/Alva/apps/hub"
+	"github.com/QuincySx/Alva/apps/hub/desktopapi"
 	"github.com/QuincySx/Alva/apps/hub/product"
 	"github.com/QuincySx/Alva/apps/ui/kit/theme"
 	"github.com/egoist/mygo/ui"
@@ -142,34 +143,74 @@ func (p *NativePage) miniappWorkspaceRoot() string {
 		return dir
 	}
 	if p.selected != "" && p.detail.Session.ID == p.selected {
-		if dir := strings.TrimSpace(p.detail.Session.Workspace); dir != "" {
+		if dir := strings.TrimSpace(p.detail.Session.Workspace); dir != "" && !p.workspacePrivate(dir) {
 			return dir
 		}
 	}
-	if dir := strings.TrimSpace(p.workspace); dir != "" {
+	if dir := strings.TrimSpace(p.workspace); dir != "" && !p.workspacePrivate(dir) {
 		return dir
 	}
-	if dir := strings.TrimSpace(p.workspaces.scope.Path); dir != "" {
+	if dir := strings.TrimSpace(p.workspaces.scope.Path); dir != "" && !p.workspacePrivate(dir) {
 		return dir
 	}
 	return ""
 }
 
-func (p *NativePage) miniappPrimaryStateDir() string {
-	ws := strings.TrimSpace(p.miniapp.activeWorkspace)
-	if ws == "" {
-		ws = p.miniappWorkspaceRoot()
-	}
-	if ws == "" {
+func resolveMiniappStateDirNoSymlink(workspace, relDir string) string {
+	if strings.TrimSpace(workspace) == "" || !hub.ValidMiniappWorkspaceDir(relDir) {
 		return ""
 	}
-	if len(p.miniapp.activeStateDirs) > 0 {
-		candidate := filepath.Join(ws, filepath.FromSlash(p.miniapp.activeStateDirs[0]))
-		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
-			return candidate
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return ""
+	}
+	defer root.Close()
+	parts := strings.Split(relDir, "/")
+	cur := ""
+	for _, part := range parts {
+		if cur == "" {
+			cur = part
+		} else {
+			cur += "/" + part
+		}
+		st, err := root.Lstat(cur)
+		if err != nil || st.Mode()&os.ModeSymlink != 0 || !st.IsDir() {
+			return ""
 		}
 	}
-	return ws
+	return filepath.Join(workspace, filepath.FromSlash(relDir))
+}
+
+func (p *NativePage) miniappPrimaryStateDir() string {
+	if p.miniapp.state != miniappLive || len(p.miniapp.activeStateDirs) == 0 {
+		return ""
+	}
+	ws := strings.TrimSpace(p.miniapp.activeWorkspace)
+	if ws == "" || p.workspacePrivate(ws) {
+		return ""
+	}
+	return resolveMiniappStateDirNoSymlink(ws, p.miniapp.activeStateDirs[0])
+}
+
+func (p *NativePage) shouldPreserveMiniappForSession(id string) bool {
+	if id == "" || p.miniapp.activePluginID == "" {
+		return false
+	}
+	if p.selected == "" {
+		return true
+	}
+	activeWS := strings.TrimSpace(p.miniapp.activeWorkspace)
+	if activeWS == "" {
+		return false
+	}
+	for _, sess := range p.sessions {
+		if sess.ID == id {
+			return strings.TrimSpace(sess.Workspace) == activeWS
+		}
+	}
+	// Newly created or forked sessions may not be in p.sessions yet; keep the
+	// running miniapp alive until its detail confirms workspace ownership.
+	return true
 }
 
 func (p *NativePage) miniappTitle() string {
@@ -212,10 +253,13 @@ func (p *NativePage) openMiniapp(pluginID string) {
 		}
 	}
 
+	prevRoute := p.currentRoute()
 	m.activePluginID = pluginID
 	m.livePill = product.MiniappLivePillSpec{}
 	if p.pane != miniappStagePane {
 		p.setPane(miniappStagePane)
+	} else if switchingPlugin {
+		p.recordRouteTransition(prevRoute, p.currentRoute())
 	}
 	p.startMiniappSession(pluginID)
 }
@@ -229,10 +273,11 @@ func (p *NativePage) reloadMiniapp() {
 }
 
 func (p *NativePage) exitMiniapp() {
-	p.closeMiniappSession()
 	if p.pane == miniappStagePane {
 		p.setPane("")
+		return
 	}
+	p.closeMiniappSession()
 }
 
 func (p *NativePage) startMiniappSession(pluginID string) {
@@ -450,7 +495,6 @@ func (p *NativePage) detachMiniappWebViewLocked(releaseSession bool) <-chan stru
 	page := m.livePage
 	sess := m.session
 	host := m.host
-	pluginID := m.activePluginID
 	m.livePage = nil
 	if releaseSession {
 		m.session = nil
@@ -485,8 +529,8 @@ func (p *NativePage) detachMiniappWebViewLocked(releaseSession bool) <-chan stru
 			page.close()
 			p.dispatch(func() { p.miniapp.stats.closed++ })
 		}
-		if host != nil && pluginID != "" && sess != nil {
-			host.Unmount(pluginID)
+		if host != nil && sess != nil {
+			host.Unmount(sess.PluginID())
 		}
 		if sess != nil {
 			sess.Close()
@@ -626,10 +670,33 @@ func (p *NativePage) miniappCallbacks(pluginID string) product.MiniappHostCallba
 	}
 }
 
+type miniappCatalogSnapshot struct {
+	api         servicePorts
+	activeWS    string
+	dataDir     string
+	pluginsPort desktopapi.PluginsPort
+}
+
+func isPrivateWorkspacePath(path, dataDir string) bool {
+	return path == "" || (dataDir != "" && filepath.Dir(filepath.Clean(path)) == filepath.Join(dataDir, "workspaces"))
+}
+
 // miniappCatalog returns sanitized, read-only host resource summaries with ZERO
 // API keys, tokens, signing secrets, or unrelated host paths.
 func (p *NativePage) miniappCatalog(ctx context.Context, kind string) ([]product.MiniappCatalogItem, error) {
-	api := p.rawAPI()
+	var snap miniappCatalogSnapshot
+	if err := p.runOnUIContext(ctx, func() error {
+		snap = miniappCatalogSnapshot{
+			api:         p.rawAPI(),
+			activeWS:    p.miniappWorkspaceRoot(),
+			dataDir:     p.api().DataDirectory(),
+			pluginsPort: p.pluginsPort(),
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	api := snap.api
 	switch kind {
 	case "models":
 		var items []product.MiniappCatalogItem
@@ -726,9 +793,9 @@ func (p *NativePage) miniappCatalog(ctx context.Context, kind string) ([]product
 
 	case "workspaces":
 		var items []product.MiniappCatalogItem
-		activeWS := p.miniappWorkspaceRoot()
+		activeWS := snap.activeWS
 		seen := make(map[string]bool)
-		if activeWS != "" {
+		if activeWS != "" && !isPrivateWorkspacePath(activeWS, snap.dataDir) {
 			name := filepath.Base(filepath.Clean(activeWS))
 			seen[name] = true
 			items = append(items, product.MiniappCatalogItem{
@@ -741,7 +808,7 @@ func (p *NativePage) miniappCatalog(ctx context.Context, kind string) ([]product
 		if api.Operations != nil {
 			if page, err := api.BrowseWorkspaces(ctx, "", hub.WorkspaceCursor{}, 32); err == nil {
 				for _, ws := range page.Items {
-					if p.workspacePrivate(ws.Path) {
+					if isPrivateWorkspacePath(ws.Path, snap.dataDir) {
 						continue
 					}
 					name := strings.TrimSpace(ws.Name)
@@ -795,7 +862,7 @@ func (p *NativePage) miniappCatalog(ctx context.Context, kind string) ([]product
 
 	case "plugins":
 		var items []product.MiniappCatalogItem
-		if port := p.pluginsPort(); port != nil {
+		if port := snap.pluginsPort; port != nil {
 			if list, err := port.List(ctx); err == nil {
 				for _, pl := range list {
 					status := "disabled"
@@ -1029,8 +1096,7 @@ func (p *NativePage) buildMiniappWebViewSurface(c *ui.Context) {
 			ui.Row(c.Key("miniapp-failed-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
 				if m.approvalRequired {
 					workspaceControlButton(c, "miniapp-open-settings", "插件设置", "primary", false).OnClick(func() {
-						p.closeMiniappSession()
-						p.openWorkspaceSettingsCategory("ui-plugins")
+						p.setPane("ui-plugins")
 					})
 				} else {
 					workspaceControlButton(c, "miniapp-retry", "重试", "primary", false).OnClick(p.reloadMiniapp)

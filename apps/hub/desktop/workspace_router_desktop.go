@@ -23,6 +23,7 @@ type workspaceRoute struct {
 	Pane      string
 	SessionID string
 	ModeID    string // two empty homes are distinct history entries
+	MiniappID string
 }
 
 type workspaceRouteInfo struct {
@@ -211,6 +212,9 @@ func (p *NativePage) currentRoute() workspaceRoute {
 	route := workspaceRoute{Pane: p.pane, SessionID: p.selected}
 	if p.pane == "" {
 		route.ModeID = p.modes.chatID
+	}
+	if p.pane == miniappStagePane {
+		route.MiniappID = p.miniapp.activePluginID
 	}
 	return route
 }
@@ -516,6 +520,12 @@ func (p *NativePage) applyRoutedTarget(target workspaceRoute, fromPane string, c
 		p.openWorkspaceAutomations()
 	case runtimeStatusPane:
 		p.openRuntimeStatus()
+	case miniappStagePane:
+		if target.MiniappID != "" {
+			p.openMiniapp(target.MiniappID)
+		} else {
+			p.setPane("")
+		}
 	case "bot":
 		p.openWorkspaceBot()
 	case "media":

@@ -479,6 +479,9 @@ func (p *NativePage) setPane(name string) {
 	case "automations", "automation-index":
 		p.activateWorkspaceMode(hub.ModeIDAutomation)
 	}
+	if name == miniappStagePane && p.miniapp.activePluginID == "" && !p.workspaceReturn.restoreMiniapp {
+		name = ""
+	}
 	p.pane = name
 	if name == "gateway" {
 		p.observeGateway()
@@ -536,7 +539,8 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	}
 	p.termDeck.guiOpen, p.termDeck.termOpen = false, false
 	p.leaveTerminalWorkspace()
-	if p.pane == miniappStagePane {
+	preserveMiniapp := p.pane == miniappStagePane && change == nil && p.shouldPreserveMiniappForSession(id)
+	if p.pane == miniappStagePane && !preserveMiniapp {
 		p.closeMiniappSession()
 	}
 	p.flushWorkspaceDraft()
@@ -583,6 +587,10 @@ func (p *NativePage) selectSessionNavigation(id string, change func()) {
 	p.workspaceThreadReset()
 	p.thread.aroundSequence, p.pendingAround = p.pendingAround, 0
 	p.sessionViewState = sessionViewState{}
+	if preserveMiniapp {
+		p.pane = miniappStagePane
+		p.resources.suppressed = true
+	}
 	p.recordRouteTransition(prevRoute, p.currentRoute())
 	p.model.Messages = nil
 	p.model.ActiveRunID = ""

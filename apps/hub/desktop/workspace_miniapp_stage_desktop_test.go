@@ -550,3 +550,197 @@ func TestWorkspaceMiniappUnapprovedAndHostedDegradation(t *testing.T) {
 		t.Fatalf("hosted degradation must not open WebView; opened=%d", openedAfterHosted)
 	}
 }
+
+func TestWorkspaceMiniappApprovalSettingsAndHistoryReturn(t *testing.T) {
+	p, session, pluginsSvc, budget := setupMiniappDesktopFixture(t)
+	instA := installMiniappForTest(t, pluginsSvc, "anim-studio", "动画工作室", "open", true, false, "")
+	installMiniappForTest(t, pluginsSvc, "quiet-app", "极简画板", "collapsed", true, true, session.Workspace)
+	p.refreshInstalledPlugins()
+
+	view := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		p.Build(c)
+	}, 1280, 800)
+	settleTester(t, view, func() bool { return p.uiPluginSettings.packagesLoaded && view.HasText("动画工作室") })
+
+	// 1. Open unapproved miniapp -> click "插件设置" -> lands on "ui-plugins" (never a dead blank miniapp screen).
+	connectionClick(t, view, "动画工作室")
+	settleTester(t, view, func() bool { return p.pane == miniappStagePane && p.miniapp.state == miniappFailed && p.miniapp.approvalRequired })
+	view.Frame()
+	connectionClick(t, view, "插件设置")
+	view.Frame()
+	if p.pane != "ui-plugins" {
+		t.Fatalf("clicking 插件设置 navigated to pane=%q, want ui-plugins", p.pane)
+	}
+
+	// 2. Grant approval in Settings, then return via leaveSettingsRoute -> automatically reopens anim-studio live.
+	if err := pluginsSvc.Approve(context.Background(), instA.ID, instA.BundleSHA256, session.Workspace); err != nil {
+		t.Fatalf("Approve: %v", err)
+	}
+	p.leaveSettingsRoute()
+	settleTester(t, view, func() bool { return p.pane == miniappStagePane && p.miniapp.state == miniappLive && p.miniapp.activePluginID == "anim-studio" })
+
+	// 3. Switch to quiet-app -> previous anim-studio must be unmounted from MiniappHost (no stale session).
+	p.openMiniapp("quiet-app")
+	settleTester(t, view, func() bool { return p.miniapp.state == miniappLive && p.miniapp.activePluginID == "quiet-app" })
+	settleTester(t, view, func() bool {
+		_, stillMounted := p.miniapp.host.Session("anim-studio")
+		return !stillMounted
+	})
+
+	// 4. Browser Back returns to anim-studio live; Exit then Back reopens anim-studio live.
+	p.navigateBackRoute(nil)
+	settleTester(t, view, func() bool { return p.pane == miniappStagePane && p.miniapp.state == miniappLive && p.miniapp.activePluginID == "anim-studio" })
+
+	p.exitMiniapp()
+	settleTester(t, view, func() bool { return p.pane == "" && p.miniapp.state == miniappIdle })
+
+	p.navigateBackRoute(nil)
+	settleTester(t, view, func() bool { return p.pane == miniappStagePane && p.miniapp.state == miniappLive && p.miniapp.activePluginID == "anim-studio" })
+
+	budget.mu.Lock()
+	maxAlive := budget.maxAlive
+	budget.mu.Unlock()
+	if maxAlive != 1 {
+		t.Fatalf("settings/history return violated maxAlive <= 1: maxAlive=%d", maxAlive)
+	}
+}
+
+func TestWorkspaceMiniappCompanionChatSessionBindPreservesLiveMiniapp(t *testing.T) {
+	p, session, pluginsSvc, budget := setupMiniappDesktopFixture(t)
+	installMiniappForTest(t, pluginsSvc, "anim-studio", "动画工作室", "open", true, true, session.Workspace)
+	p.refreshInstalledPlugins()
+
+	// Start on empty home task bound to the approved project directory.
+	p.selected = ""
+	p.detail = hub.Detail{}
+	p.workspace = session.Workspace
+
+	view := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		p.Build(c)
+	}, 1280, 800)
+	settleTester(t, view, func() bool { return p.uiPluginSettings.packagesLoaded })
+
+	p.openMiniapp("anim-studio")
+	settleTester(t, view, func() bool { return p.pane == miniappStagePane && p.miniapp.state == miniappLive })
+	openedBefore := p.miniapp.stats.opened
+
+	// 1. Companion Chat first-send binds newly created session via selectSession(id): miniapp MUST stay live!
+	p.selectSession(session.ID)
+	view.Frame()
+	if p.pane != miniappStagePane || p.miniapp.state != miniappLive || p.miniapp.activePluginID != "anim-studio" || p.selected != session.ID {
+		t.Fatalf("first-send selectSession killed miniapp: pane=%q state=%v plugin=%q selected=%q",
+			p.pane, p.miniapp.state, p.miniapp.activePluginID, p.selected)
+	}
+	if p.miniapp.stats.opened != openedBefore {
+		t.Fatalf("first-send needlessly restarted miniapp: opened=%d want %d", p.miniapp.stats.opened, openedBefore)
+	}
+
+	// 2. Switching to a session in a DIFFERENT workspace closes miniapp AND exits to pane="" (never dead miniapp screen).
+	otherWS := t.TempDir()
+	otherSess, err := p.Service.Create(context.Background(), "Other repo task", otherWS)
+	if err != nil {
+		t.Fatalf("Create other session: %v", err)
+	}
+	p.sessions = append(p.sessions, otherSess)
+	p.selectSession(otherSess.ID)
+	settleTester(t, view, func() bool {
+		budget.mu.Lock()
+		a := budget.alive
+		budget.mu.Unlock()
+		return p.pane == "" && p.miniapp.state == miniappIdle && a == 0
+	})
+}
+
+func TestWorkspaceMiniappPrivateWorkspaceStateDirConfinementAndCatalogRace(t *testing.T) {
+	p, session, pluginsSvc, _ := setupMiniappDesktopFixture(t)
+	installMiniappForTest(t, pluginsSvc, "anim-studio", "动画工作室", "open", true, true, session.Workspace)
+	p.refreshInstalledPlugins()
+
+	view := ui.NewTester(func(c *ui.Context) {
+		c.DisableAnimations()
+		p.Build(c)
+	}, 1280, 800)
+	settleTester(t, view, func() bool { return p.uiPluginSettings.packagesLoaded })
+
+	// 1. Private workspace (<DataDir>/workspaces/<id>) must NEVER be returned by miniappWorkspaceRoot or miniappPrimaryStateDir.
+	privDir := filepath.Join(p.Service.DataDirectory, "workspaces", "private-task-1")
+	if err := os.MkdirAll(privDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	origWS := p.detail.Session.Workspace
+	p.detail.Session.Workspace = privDir
+	p.workspace = privDir
+	if got := p.miniappWorkspaceRoot(); got != "" {
+		t.Fatalf("miniappWorkspaceRoot leaked private workspace: %q", got)
+	}
+	p.detail.Session.Workspace = origWS
+	p.workspace = origWS
+
+	// 2. Open live miniapp: when declared state_dirs[0] does not exist, miniappPrimaryStateDir MUST return "" (not workspace root).
+	p.openMiniapp("anim-studio")
+	settleTester(t, view, func() bool { return p.miniapp.state == miniappLive && p.miniapp.session != nil })
+	if got := p.miniappPrimaryStateDir(); got != "" {
+		t.Fatalf("missing state dir must return empty (disable reveal), got %q", got)
+	}
+
+	// 3. Symlinked state dir pointing outside workspace MUST be rejected.
+	outsideDir := t.TempDir()
+	stateParent := filepath.Join(session.Workspace, ".alva", "apps")
+	if err := os.MkdirAll(stateParent, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stateLink := filepath.Join(stateParent, "anim-studio")
+	if err := os.Symlink(outsideDir, stateLink); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.miniappPrimaryStateDir(); got != "" {
+		t.Fatalf("symlink state dir must be rejected, got %q", got)
+	}
+	if err := os.Remove(stateLink); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. Real declared state directory is accepted ONLY while miniapp is live.
+	if err := os.MkdirAll(stateLink, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.miniappPrimaryStateDir(); got != stateLink {
+		t.Fatalf("miniappPrimaryStateDir = %q, want %q", got, stateLink)
+	}
+
+	// 5. Concurrent Catalog RPCs alongside UI frames/mutations remain 100% race-free under -race.
+	sess := p.miniapp.session
+	done := make(chan error, 1)
+	go func() {
+		for _, kind := range []string{"models", "agents", "workspaces", "connectors", "plugins", "machines"} {
+			rec := callMiniappBridgeRPC(t, sess, "host/catalog", map[string]any{"kind": kind})
+			if rec.Code != http.StatusOK {
+				done <- fmt.Errorf("catalog(%s) status=%d body=%s", kind, rec.Code, rec.Body.String())
+				return
+			}
+			if strings.Contains(rec.Body.String(), "private-task-1") {
+				done <- fmt.Errorf("catalog(%s) leaked private workspace: %s", kind, rec.Body.String())
+				return
+			}
+		}
+		done <- nil
+	}()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		p.workspace = origWS
+		view.Frame()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		default:
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	t.Fatal("concurrent catalog race test timed out")
+}
+

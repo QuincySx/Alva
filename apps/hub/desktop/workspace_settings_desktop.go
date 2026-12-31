@@ -28,9 +28,11 @@ type workspaceMediaLocation struct {
 
 type workspaceReturnState struct {
 	pane, selected  string
+	miniappID       string
 	generation      uint64
 	media           workspaceMediaLocation
 	restoreMedia    bool
+	restoreMiniapp  bool
 	firstConnection bool
 }
 
@@ -125,6 +127,9 @@ func (p *NativePage) workspacePaneDestination(name string) string {
 		if !p.isWorkspaceSettings() {
 			p.composer.closePopovers()
 			p.workspaceReturn = workspaceReturnState{pane: p.pane, selected: p.selected, generation: p.generation}
+			if p.pane == miniappStagePane {
+				p.workspaceReturn.miniappID = p.miniapp.activePluginID
+			}
 			if p.pane == "media" {
 				v := &p.media
 				p.workspaceReturn.media = workspaceMediaLocation{branch: v.Branch, mode: v.Mode, source: v.SourceURI, selection: v.SelectionID,
@@ -140,6 +145,13 @@ func (p *NativePage) workspacePaneDestination(name string) string {
 	p.workspaceReturn = workspaceReturnState{}
 	if name != "" || origin.selected != p.selected || origin.generation != p.generation {
 		return name
+	}
+	if origin.pane == miniappStagePane {
+		if origin.miniappID == "" {
+			return ""
+		}
+		origin.restoreMiniapp = true
+		p.workspaceReturn = origin
 	}
 	if origin.pane == "media" {
 		v := origin.media
@@ -208,6 +220,22 @@ func (p *NativePage) buildDataSettings(c *ui.Context) {
 // Settings is still settling, keep the location until that owner releases it.
 func (p *NativePage) restoreWorkspacePane() {
 	origin := p.workspaceReturn
+	if origin.restoreMiniapp {
+		if p.pane != miniappStagePane || p.selected != origin.selected || p.generation != origin.generation {
+			p.workspaceReturn = workspaceReturnState{}
+			return
+		}
+		if p.busy || p.paneBusy {
+			return
+		}
+		p.workspaceReturn = workspaceReturnState{}
+		if origin.miniappID != "" {
+			p.openMiniapp(origin.miniappID)
+		} else {
+			p.setPane("")
+		}
+		return
+	}
 	if !origin.restoreMedia {
 		return
 	}
