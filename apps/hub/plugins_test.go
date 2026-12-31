@@ -78,3 +78,128 @@ func TestParsePluginManifestStrictValidation(t *testing.T) {
 		t.Fatalf("CapabilitiesAdded mismatch: %v", added)
 	}
 }
+
+func TestParsePluginManifestMiniappAndRequiresValidation(t *testing.T) {
+	sha := strings.Repeat("b", 64)
+	validMiniappJSON := `{
+  "schema_version": 1,
+  "id": "anim-studio",
+  "name": "Animation Studio",
+  "version": "1.0.0",
+  "min_alva_version": "0.1.0",
+  "capabilities": ["stage:miniapp", "workspace:read"],
+  "files": {
+    "ui/index.html": "` + sha + `",
+    "ui/app.js": "` + sha + `"
+  },
+  "miniapp": {
+    "entry": "ui/index.html",
+    "title": "Animation Studio",
+    "icon": "film",
+    "media_dirs": ["assets/clips", "renders"],
+    "companion_chat": "open"
+  },
+  "requires": {
+    "mcp": ["media-mcp"],
+    "connectors": ["feishu-prod"],
+    "tools": ["ffmpeg", "ffprobe"]
+  }
+}`
+	m, err := ParsePluginManifest([]byte(validMiniappJSON))
+	if err != nil {
+		t.Fatalf("valid miniapp manifest rejected: %v", err)
+	}
+	if got := m.EffectiveMiniappStateDirs(); len(got) != 1 || got[0] != ".alva/apps/anim-studio" {
+		t.Fatalf("expected default state dir [.alva/apps/anim-studio], got %v", got)
+	}
+	if got := m.EffectiveMiniappMediaDirs(); len(got) != 2 || got[0] != "assets/clips" || got[1] != "renders" {
+		t.Fatalf("unexpected media dirs: %v", got)
+	}
+
+	// Missing stage:miniapp capability must fail.
+	noCap := strings.Replace(validMiniappJSON, `"stage:miniapp", `, ``, 1)
+	if _, err := ParsePluginManifest([]byte(noCap)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error when stage:miniapp capability missing, got %v", err)
+	}
+
+	// Miniapp entry missing from files map must fail.
+	missingEntry := strings.Replace(validMiniappJSON, `"entry": "ui/index.html"`, `"entry": "ui/missing.html"`, 1)
+	if _, err := ParsePluginManifest([]byte(missingEntry)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error when miniapp.entry missing from files, got %v", err)
+	}
+
+	// Invalid title (>60 runes or empty) must fail.
+	longTitle := strings.Replace(validMiniappJSON, `"title": "Animation Studio"`, `"title": "`+strings.Repeat("x", 61)+`"`, 1)
+	if _, err := ParsePluginManifest([]byte(longTitle)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error for >60 char title, got %v", err)
+	}
+	emptyTitle := strings.Replace(validMiniappJSON, `"title": "Animation Studio"`, `"title": "   "`, 1)
+	if _, err := ParsePluginManifest([]byte(emptyTitle)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error for blank title, got %v", err)
+	}
+
+	// Invalid companion_chat mode must fail.
+	badChat := strings.Replace(validMiniappJSON, `"companion_chat": "open"`, `"companion_chat": "floating"`, 1)
+	if _, err := ParsePluginManifest([]byte(badChat)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error for invalid companion_chat, got %v", err)
+	}
+
+	// Traversal and .git in state_dirs / media_dirs must fail.
+	for _, badDir := range []string{"..", "../outside", "assets/../secret", ".git", ".git/hooks", "sub/.git", ".GIT", "/abs", "C:evil", `a\b`} {
+		if ValidMiniappWorkspaceDir(badDir) {
+			t.Fatalf("expected ValidMiniappWorkspaceDir(%q) == false", badDir)
+		}
+		badMedia := strings.Replace(validMiniappJSON, `"assets/clips"`, `"`+strings.ReplaceAll(badDir, `\`, `\\`)+`"`, 1)
+		if _, err := ParsePluginManifest([]byte(badMedia)); !errors.Is(err, ErrInvalidPluginManifest) {
+			t.Fatalf("expected error for bad media_dirs %q, got %v", badDir, err)
+		}
+		badState := strings.Replace(validMiniappJSON, `"icon": "film",`, `"icon": "film", "state_dirs": ["`+strings.ReplaceAll(badDir, `\`, `\\`)+`"],`, 1)
+		if _, err := ParsePluginManifest([]byte(badState)); !errors.Is(err, ErrInvalidPluginManifest) {
+			t.Fatalf("expected error for bad state_dirs %q, got %v", badDir, err)
+		}
+	}
+
+	// Control characters or unbounded IDs in requires must fail.
+	ctrlReq := strings.Replace(validMiniappJSON, `"ffmpeg"`, `"ff\nmpeg"`, 1)
+	if _, err := ParsePluginManifest([]byte(ctrlReq)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error for control char in requires.tools, got %v", err)
+	}
+	overlongReq := strings.Replace(validMiniappJSON, `"media-mcp"`, `"`+strings.Repeat("m", 129)+`"`, 1)
+	if _, err := ParsePluginManifest([]byte(overlongReq)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error for >128 byte requires.mcp id, got %v", err)
+	}
+	dupReq := strings.Replace(validMiniappJSON, `["ffmpeg", "ffprobe"]`, `["ffmpeg", "ffmpeg"]`, 1)
+	if _, err := ParsePluginManifest([]byte(dupReq)); !errors.Is(err, ErrInvalidPluginManifest) {
+		t.Fatalf("expected error for duplicate requires.tools, got %v", err)
+	}
+
+	// ManifestPrivilegesAdded detects expanded state_dirs, media_dirs, entry, and requires.
+	next := m
+	nextMini := *m.Miniapp
+	nextMini.Entry = "ui/app.js"
+	nextMini.StateDirs = []string{".alva/apps/anim-studio", "project-data"}
+	nextMini.MediaDirs = []string{"assets/clips", "renders", "audio"}
+	next.Miniapp = &nextMini
+	next.Requires = &PluginRequiresSpec{
+		MCP:        []string{"media-mcp", "render-farm"},
+		Connectors: []string{"feishu-prod", "tg-alerts"},
+		Tools:      []string{"ffmpeg", "ffprobe", "imagemagick"},
+	}
+	diff := ManifestPrivilegesAdded(m, next)
+	want := []string{
+		"miniapp:entry:ui/app.js",
+		"miniapp:media_dir:audio",
+		"miniapp:state_dir:project-data",
+		"requires:connector:tg-alerts",
+		"requires:mcp:render-farm",
+		"requires:tool:imagemagick",
+	}
+	if len(diff) != len(want) {
+		t.Fatalf("ManifestPrivilegesAdded len mismatch:\ngot:  %v\nwant: %v", diff, want)
+	}
+	for i := range want {
+		if diff[i] != want[i] {
+			t.Fatalf("ManifestPrivilegesAdded[%d] = %q, want %q (all=%v)", i, diff[i], want[i], diff)
+		}
+	}
+}

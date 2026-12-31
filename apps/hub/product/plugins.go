@@ -19,7 +19,6 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -296,7 +295,7 @@ func (s *PluginsService) InspectInstall(ctx context.Context, sourcePath string) 
 		default:
 			versionChange = "downgrade"
 		}
-		capsAdded = hub.CapabilitiesAdded(existing.Manifest.Capabilities, manifest.Capabilities)
+		capsAdded = hub.ManifestPrivilegesAdded(existing.Manifest, manifest)
 		approvals, _ := s.store.ListPluginApprovals(ctx, manifest.ID)
 		hasMatchingApproval := false
 		for _, a := range approvals {
@@ -311,8 +310,7 @@ func (s *PluginsService) InspectInstall(ctx context.Context, sourcePath string) 
 	} else if !errors.Is(err, hub.ErrPluginNotFound) {
 		return hub.PluginInspectReceipt{}, err
 	} else {
-		capsAdded = append([]string(nil), manifest.Capabilities...)
-		slices.Sort(capsAdded)
+		capsAdded = hub.ManifestPrivilegesAdded(hub.PluginManifest{}, manifest)
 	}
 
 	token, err := randomHexToken(16)
@@ -437,7 +435,7 @@ func (s *PluginsService) CommitInstall(ctx context.Context, req hub.PluginCommit
 	// Read current generation (if any) for CAS and approval-invalidation checks.
 	var expectedRev uint64
 	var oldBundleDigest, oldBinaryDigest, oldSkillDigest string
-	var oldCaps []string
+	var oldManifest hub.PluginManifest
 	isFirstInstall := false
 	existing, err := s.store.InstalledPlugin(ctx, manifest.ID)
 	if errors.Is(err, hub.ErrPluginNotFound) {
@@ -450,7 +448,7 @@ func (s *PluginsService) CommitInstall(ctx context.Context, req hub.PluginCommit
 		oldBundleDigest = existing.BundleSHA256
 		oldBinaryDigest = existing.BinarySHA256
 		oldSkillDigest = existing.SkillSHA256
-		oldCaps = existing.Manifest.Capabilities
+		oldManifest = existing.Manifest
 	}
 
 	next := hub.InstalledPlugin{
@@ -466,12 +464,12 @@ func (s *PluginsService) CommitInstall(ctx context.Context, req hub.PluginCommit
 	}
 
 	// Atomically switch generation + revoke stale approvals + record optional grant in one SQLite tx.
-	// Any change to bundle, binary, or SKILL digest, or added capabilities revokes prior approvals.
+	// Any change to bundle, binary, or SKILL digest, or added capabilities/miniapp/requires privileges revokes prior approvals.
 	mustRevoke := isFirstInstall ||
 		oldBundleDigest != bundleSHA ||
 		oldBinaryDigest != binarySHA ||
 		oldSkillDigest != skillSHA ||
-		len(hub.CapabilitiesAdded(oldCaps, manifest.Capabilities)) > 0
+		len(hub.ManifestPrivilegesAdded(oldManifest, manifest)) > 0
 	var grant *hub.PluginApproval
 	if req.Approve {
 		normWS := normalizeApprovalWorkspace(req.ApproveWorkspace)
@@ -1352,6 +1350,11 @@ func verifyStagedBundle(ctx context.Context, dir, hostAlvaVersion string, ensure
 			return hub.PluginManifest{}, "", "", "", fmt.Errorf("%w: declared skill file missing (%s)", hub.ErrInvalidPluginManifest, manifest.Skill.Path)
 		}
 		skillSHA = got.sha256
+	}
+	if manifest.Miniapp != nil {
+		if _, ok := actualFiles[manifest.Miniapp.Entry]; !ok {
+			return hub.PluginManifest{}, "", "", "", fmt.Errorf("%w: declared miniapp entry missing (%s)", hub.ErrInvalidPluginManifest, manifest.Miniapp.Entry)
+		}
 	}
 
 	// Compute deterministic framed bundle SHA-256 over all files (including alva-plugin.json).

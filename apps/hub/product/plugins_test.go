@@ -489,3 +489,164 @@ func (f *failingUpsertPluginStore) UpsertPlugin(ctx context.Context, expectedRev
 func (f *failingUpsertPluginStore) CommitPluginGeneration(ctx context.Context, expectedRevision uint64, plugin hub.InstalledPlugin, revokeApprovals bool, grant *hub.PluginApproval) (hub.InstalledPlugin, error) {
 	return hub.InstalledPlugin{}, f.failErr
 }
+
+func makeMiniappBundleDir(t *testing.T, id, version string, files map[string]string, mini *hub.PluginMiniappSpec, req *hub.PluginRequiresSpec) string {
+	t.Helper()
+	dir := t.TempDir()
+	fileHashes := make(map[string]string, len(files))
+	for rel, content := range files {
+		full := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		b := []byte(content)
+		if err := os.WriteFile(full, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		fileHashes[rel] = sha256Hex(b)
+	}
+	manifest := hub.PluginManifest{
+		SchemaVersion:  1,
+		ID:             id,
+		Name:           "Studio Miniapp",
+		Version:        version,
+		MinAlvaVersion: "0.1.0",
+		Capabilities:   []string{"stage:miniapp"},
+		Files:          fileHashes,
+		Miniapp:        mini,
+		Requires:       req,
+	}
+	raw, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "alva-plugin.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestPluginsServiceMiniappInstallAndUpgradeReconsent(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	workspace := t.TempDir()
+
+	store, err := sqlite.Open(t.Context(), dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	svc, err := product.NewPluginsService(store, dataDir, product.WithAlvaVersion("0.2.0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Close(context.Background())
+
+	// Missing miniapp.entry on disk must be rejected during InspectInstall.
+	brokenDir := makeMiniappBundleDir(t, "anim-studio", "1.0.0",
+		map[string]string{"ui/index.html": "<h1>v1</h1>"},
+		&hub.PluginMiniappSpec{Entry: "ui/index.html", Title: "Anim Studio"},
+		&hub.PluginRequiresSpec{Tools: []string{"ffmpeg"}},
+	)
+	if err := os.Remove(filepath.Join(brokenDir, "ui", "index.html")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.InspectInstall(t.Context(), brokenDir); !errors.Is(err, hub.ErrPluginDigestMismatch) {
+		t.Fatalf("expected digest mismatch when miniapp entry file missing on disk, got %v", err)
+	}
+
+	// Install v1.0.0 with initial miniapp + requires.
+	v1Dir := makeMiniappBundleDir(t, "anim-studio", "1.0.0",
+		map[string]string{"ui/index.html": "<!doctype html><h1>v1</h1>"},
+		&hub.PluginMiniappSpec{Entry: "ui/index.html", Title: "Anim Studio", StateDirs: []string{".alva/apps/anim-studio"}},
+		&hub.PluginRequiresSpec{Tools: []string{"ffmpeg"}},
+	)
+	r1, err := svc.InspectInstall(t.Context(), v1Dir)
+	if err != nil {
+		t.Fatalf("InspectInstall miniapp v1: %v", err)
+	}
+	if !r1.RequiresApproval {
+		t.Fatal("expected initial miniapp install to require approval")
+	}
+	inst1, err := svc.CommitInstall(t.Context(), hub.PluginCommitRequest{
+		StagingToken:     r1.StagingToken,
+		Enable:           true,
+		Approve:          true,
+		ApproveWorkspace: workspace,
+	})
+	if err != nil {
+		t.Fatalf("CommitInstall miniapp v1: %v", err)
+	}
+	approvals1, err := store.ListPluginApprovals(t.Context(), "anim-studio")
+	if err != nil || len(approvals1) != 1 || approvals1[0].BundleSHA256 != inst1.BundleSHA256 {
+		t.Fatalf("expected 1 approval bound to v1, got %+v err=%v", approvals1, err)
+	}
+
+	// Upgrade v1.0.0 -> v1.1.0 expanding state_dirs, media_dirs, and requires (tools/mcp/connectors).
+	v2Dir := makeMiniappBundleDir(t, "anim-studio", "1.1.0",
+		map[string]string{"ui/index.html": "<!doctype html><h1>v1</h1>", "ui/v2.html": "<!doctype html><h1>v2</h1>"},
+		&hub.PluginMiniappSpec{
+			Entry:     "ui/v2.html",
+			Title:     "Anim Studio",
+			StateDirs: []string{".alva/apps/anim-studio", "timeline-data"},
+			MediaDirs: []string{"assets/raw"},
+		},
+		&hub.PluginRequiresSpec{
+			MCP:        []string{"media-mcp"},
+			Connectors: []string{"feishu-1"},
+			Tools:      []string{"ffmpeg", "ffprobe"},
+		},
+	)
+	r2, err := svc.InspectInstall(t.Context(), v2Dir)
+	if err != nil {
+		t.Fatalf("InspectInstall miniapp v1.1: %v", err)
+	}
+	if !r2.RequiresApproval || r2.VersionChange != "upgrade" {
+		t.Fatalf("expected upgrade re-consent required, got %+v", r2)
+	}
+	for _, wantPriv := range []string{
+		"miniapp:entry:ui/v2.html",
+		"miniapp:state_dir:timeline-data",
+		"miniapp:media_dir:assets/raw",
+		"requires:mcp:media-mcp",
+		"requires:connector:feishu-1",
+		"requires:tool:ffprobe",
+	} {
+		found := false
+		for _, got := range r2.CapabilitiesAdded {
+			if got == wantPriv {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected %q in receipt.CapabilitiesAdded, got %v", wantPriv, r2.CapabilitiesAdded)
+		}
+	}
+
+	// Committing without Approve must invalidate prior v1 approval.
+	inst2, err := svc.CommitInstall(t.Context(), hub.PluginCommitRequest{
+		StagingToken: r2.StagingToken,
+		Enable:       true,
+		Approve:      false,
+	})
+	if err != nil {
+		t.Fatalf("CommitInstall miniapp v1.1: %v", err)
+	}
+	approvals2, err := store.ListPluginApprovals(t.Context(), "anim-studio")
+	if err != nil || len(approvals2) != 0 {
+		t.Fatalf("expected prior approvals revoked after miniapp/requires expansion, got %+v err=%v", approvals2, err)
+	}
+
+	// Explicit re-consent binds to v1.1.
+	if err := svc.Approve(t.Context(), "anim-studio", inst2.BundleSHA256, workspace); err != nil {
+		t.Fatalf("Approve v1.1: %v", err)
+	}
+	approvals3, err := store.ListPluginApprovals(t.Context(), "anim-studio")
+	if err != nil || len(approvals3) != 1 || approvals3[0].BundleSHA256 != inst2.BundleSHA256 {
+		t.Fatalf("expected re-consent approval bound to v1.1, got %+v err=%v", approvals3, err)
+	}
+}

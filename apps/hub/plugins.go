@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -42,8 +43,16 @@ var allowedPluginCapabilities = map[string]bool{
 	"workspace:write_owned": true,
 	"mcp:stdio":             true,
 	"panel:right":           true,
+	"stage:miniapp":         true,
 	"skill":                 true,
 	"network":               true,
+}
+
+var allowedMiniappCompanionChats = map[string]bool{
+	"":          true,
+	"open":      true,
+	"collapsed": true,
+	"hidden":    true,
 }
 
 var allowedPanelRenderers = map[string]bool{
@@ -144,6 +153,37 @@ func ValidPluginRelPath(rel string) bool {
 	return true
 }
 
+// ValidMiniappWorkspaceDir reports whether rel is a clean workspace-relative
+// directory path allowed for miniapp state_dirs or media_dirs (rejecting
+// traversal, control characters, and any .git path segment).
+func ValidMiniappWorkspaceDir(rel string) bool {
+	if !ValidPluginRelPath(rel) || hasControlChars(rel) {
+		return false
+	}
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == "" || seg == "." || seg == ".." || strings.EqualFold(seg, ".git") {
+			return false
+		}
+	}
+	return true
+}
+
+func hasControlChars(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+func validRequiresID(id string) bool {
+	if len(id) == 0 || len(id) > 128 || strings.TrimSpace(id) != id {
+		return false
+	}
+	return !hasControlChars(id)
+}
+
 // PluginBinaryTarget identifies one OS/ARCH native helper binary inside a plugin bundle.
 type PluginBinaryTarget struct {
 	Path   string `json:"path"`
@@ -174,6 +214,24 @@ type PluginRightPanelSpec struct {
 	DriverArgs []string `json:"driver_args,omitempty"`
 }
 
+// PluginMiniappSpec declares a managed L2 main-stage miniapp inside an installed plugin bundle.
+type PluginMiniappSpec struct {
+	Entry         string   `json:"entry"`
+	Title         string   `json:"title"`
+	Icon          string   `json:"icon,omitempty"`
+	StateDirs     []string `json:"state_dirs,omitempty"`
+	MediaDirs     []string `json:"media_dirs,omitempty"`
+	CompanionChat string   `json:"companion_chat,omitempty"`
+}
+
+// PluginRequiresSpec declares global MCP servers, IM connectors, and tools
+// that a plugin/miniapp is permitted to invoke after explicit user consent.
+type PluginRequiresSpec struct {
+	MCP        []string `json:"mcp,omitempty"`
+	Connectors []string `json:"connectors,omitempty"`
+	Tools      []string `json:"tools,omitempty"`
+}
+
 // PluginEffects declares the host/workspace effects of a plugin for user consent.
 type PluginEffects struct {
 	WorkspacePaths []string `json:"workspace_paths,omitempty"`
@@ -196,7 +254,37 @@ type PluginManifest struct {
 	Skill               *PluginSkillSpec              `json:"skill,omitempty"`
 	MCP                 *PluginMCPSpec                `json:"mcp,omitempty"`
 	RightPanel          *PluginRightPanelSpec         `json:"right_panel,omitempty"`
+	Miniapp             *PluginMiniappSpec            `json:"miniapp,omitempty"`
+	Requires            *PluginRequiresSpec           `json:"requires,omitempty"`
 	Effects             PluginEffects                 `json:"effects,omitempty"`
+}
+
+// EffectiveMiniappStateDirs returns the workspace-relative state directories
+// owned by the miniapp, defaulting to [".alva/apps/<id>"] when state_dirs is omitted.
+func (m PluginManifest) EffectiveMiniappStateDirs() []string {
+	if m.Miniapp == nil {
+		return nil
+	}
+	if len(m.Miniapp.StateDirs) > 0 {
+		out := make([]string, len(m.Miniapp.StateDirs))
+		copy(out, m.Miniapp.StateDirs)
+		return out
+	}
+	if !ValidPluginID(m.ID) {
+		return nil
+	}
+	return []string{".alva/apps/" + m.ID}
+}
+
+// EffectiveMiniappMediaDirs returns the optional read-only workspace-relative
+// media directories declared by the miniapp.
+func (m PluginManifest) EffectiveMiniappMediaDirs() []string {
+	if m.Miniapp == nil || len(m.Miniapp.MediaDirs) == 0 {
+		return nil
+	}
+	out := make([]string, len(m.Miniapp.MediaDirs))
+	copy(out, m.Miniapp.MediaDirs)
+	return out
 }
 
 // TargetFor returns the declared native binary target for goos-goarch.
@@ -303,6 +391,64 @@ func (m PluginManifest) Validate() error {
 			return fmt.Errorf("%w: unsupported right_panel.renderer %q", ErrInvalidPluginManifest, m.RightPanel.Renderer)
 		}
 	}
+	if m.Miniapp != nil {
+		if !seenCap["stage:miniapp"] {
+			return fmt.Errorf("%w: miniapp requires capability \"stage:miniapp\"", ErrInvalidPluginManifest)
+		}
+		if !ValidPluginRelPath(m.Miniapp.Entry) {
+			return fmt.Errorf("%w: invalid miniapp.entry %q", ErrInvalidPluginManifest, m.Miniapp.Entry)
+		}
+		if _, ok := m.Files[m.Miniapp.Entry]; !ok {
+			return fmt.Errorf("%w: miniapp.entry %q must be declared in files", ErrInvalidPluginManifest, m.Miniapp.Entry)
+		}
+		if strings.TrimSpace(m.Miniapp.Title) == "" || utf8.RuneCountInString(m.Miniapp.Title) > 60 || hasControlChars(m.Miniapp.Title) {
+			return fmt.Errorf("%w: miniapp.title must be 1..60 non-control characters", ErrInvalidPluginManifest)
+		}
+		if m.Miniapp.Icon != "" && (len(m.Miniapp.Icon) > 64 || hasControlChars(m.Miniapp.Icon)) {
+			return fmt.Errorf("%w: invalid miniapp.icon", ErrInvalidPluginManifest)
+		}
+		if !allowedMiniappCompanionChats[m.Miniapp.CompanionChat] {
+			return fmt.Errorf("%w: unsupported miniapp.companion_chat %q", ErrInvalidPluginManifest, m.Miniapp.CompanionChat)
+		}
+		if len(m.Miniapp.StateDirs) > 32 {
+			return fmt.Errorf("%w: miniapp.state_dirs exceeds 32 entries", ErrInvalidPluginManifest)
+		}
+		seenState := make(map[string]bool, len(m.Miniapp.StateDirs))
+		for _, dir := range m.Miniapp.StateDirs {
+			if !ValidMiniappWorkspaceDir(dir) || seenState[dir] {
+				return fmt.Errorf("%w: invalid or duplicate miniapp.state_dirs entry %q", ErrInvalidPluginManifest, dir)
+			}
+			seenState[dir] = true
+		}
+		if len(m.Miniapp.MediaDirs) > 32 {
+			return fmt.Errorf("%w: miniapp.media_dirs exceeds 32 entries", ErrInvalidPluginManifest)
+		}
+		seenMedia := make(map[string]bool, len(m.Miniapp.MediaDirs))
+		for _, dir := range m.Miniapp.MediaDirs {
+			if !ValidMiniappWorkspaceDir(dir) || seenMedia[dir] {
+				return fmt.Errorf("%w: invalid or duplicate miniapp.media_dirs entry %q", ErrInvalidPluginManifest, dir)
+			}
+			seenMedia[dir] = true
+		}
+	}
+	if m.Requires != nil {
+		for field, list := range map[string][]string{
+			"requires.mcp":        m.Requires.MCP,
+			"requires.connectors": m.Requires.Connectors,
+			"requires.tools":      m.Requires.Tools,
+		} {
+			if len(list) > 64 {
+				return fmt.Errorf("%w: %s exceeds 64 entries", ErrInvalidPluginManifest, field)
+			}
+			seen := make(map[string]bool, len(list))
+			for _, id := range list {
+				if !validRequiresID(id) || seen[id] {
+					return fmt.Errorf("%w: invalid or duplicate %s entry %q", ErrInvalidPluginManifest, field, id)
+				}
+				seen[id] = true
+			}
+		}
+	}
 	return nil
 }
 
@@ -316,6 +462,44 @@ func CapabilitiesAdded(prev, next []string) []string {
 	for _, c := range next {
 		if !existing[c] {
 			added = append(added, c)
+		}
+	}
+	slices.Sort(added)
+	return added
+}
+
+// ManifestPrivilegesAdded returns a sorted diff of newly added capabilities and
+// expanded miniapp (entry, state_dirs, media_dirs) or requires (mcp, connectors,
+// tools) grants between prev and next. When neither manifest declares miniapp or
+// requires fields, the result is identical to CapabilitiesAdded.
+func ManifestPrivilegesAdded(prev, next PluginManifest) []string {
+	added := CapabilitiesAdded(prev.Capabilities, next.Capabilities)
+	if next.Miniapp != nil {
+		if prev.Miniapp == nil || prev.Miniapp.Entry != next.Miniapp.Entry {
+			added = append(added, "miniapp:entry:"+next.Miniapp.Entry)
+		}
+		for _, dir := range CapabilitiesAdded(prev.EffectiveMiniappStateDirs(), next.EffectiveMiniappStateDirs()) {
+			added = append(added, "miniapp:state_dir:"+dir)
+		}
+		for _, dir := range CapabilitiesAdded(prev.EffectiveMiniappMediaDirs(), next.EffectiveMiniappMediaDirs()) {
+			added = append(added, "miniapp:media_dir:"+dir)
+		}
+	}
+	if next.Requires != nil {
+		var prevMCP, prevConn, prevTools []string
+		if prev.Requires != nil {
+			prevMCP = prev.Requires.MCP
+			prevConn = prev.Requires.Connectors
+			prevTools = prev.Requires.Tools
+		}
+		for _, id := range CapabilitiesAdded(prevMCP, next.Requires.MCP) {
+			added = append(added, "requires:mcp:"+id)
+		}
+		for _, id := range CapabilitiesAdded(prevConn, next.Requires.Connectors) {
+			added = append(added, "requires:connector:"+id)
+		}
+		for _, name := range CapabilitiesAdded(prevTools, next.Requires.Tools) {
+			added = append(added, "requires:tool:"+name)
 		}
 	}
 	slices.Sort(added)
