@@ -198,6 +198,35 @@ func TestMiniappStaticAssetsTokensAndMediaRangeStreaming(t *testing.T) {
 	if cr := rec.Header().Get("Content-Range"); cr != "bytes 0-9/36" {
 		t.Fatalf("expected Content-Range bytes 0-9/36, got %q", cr)
 	}
+	if csp := rec.Header().Get("Content-Security-Policy"); csp != product.MiniappMediaCSP {
+		t.Fatalf("expected scriptless MiniappMediaCSP on /media/*, got %q", csp)
+	}
+	// Active HTML/extensionless HTML/SVG files under /media/* MUST get scriptless CSP and never text/html.
+	for _, tc := range []struct {
+		name   string
+		body   string
+		wantCT string
+	}{
+		{name: "evil.html", body: "<!doctype html><script>alert(1)</script>", wantCT: "application/octet-stream"},
+		{name: "sniffme", body: "<html><body><script>alert(1)</script></body></html>", wantCT: "application/octet-stream"},
+		{name: "vector.svg", body: "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>", wantCT: "image/svg+xml"},
+	} {
+		p := filepath.Join(wsDir, "assets", "clips", tc.name)
+		if err := os.WriteFile(p, []byte(tc.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		rec = httptest.NewRecorder()
+		host.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "alva-app://anim-studio/media/assets/clips/"+tc.name, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET /media/%s status=%d", tc.name, rec.Code)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != tc.wantCT {
+			t.Fatalf("GET /media/%s Content-Type=%q, want %q", tc.name, ct, tc.wantCT)
+		}
+		if csp := rec.Header().Get("Content-Security-Policy"); csp != product.MiniappMediaCSP || !strings.Contains(csp, "script-src 'none'") {
+			t.Fatalf("GET /media/%s missing scriptless CSP, got %q", tc.name, csp)
+		}
+	}
 	// Media inside default state_dir (.alva/apps/anim-studio) is also streamable with Range.
 	stateClip := filepath.Join(wsDir, ".alva", "apps", "anim-studio", "preview.wav")
 	if err := os.MkdirAll(filepath.Dir(stateClip), 0o755); err != nil {
@@ -277,10 +306,20 @@ func TestMiniappBridgeAuthStateAndSymlinkRejection(t *testing.T) {
 		t.Fatalf("expected 413 for >4 MiB state/write body, got %d", rec.Code)
 	}
 
-	// Empty state dir lists cleanly before first write.
+	// Non-existent state dir lists cleanly before first write.
 	rec := doMiniappRPC(t, host, "state/list", tok, "application/json", []byte(`{}`))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("state/list empty status=%d body=%q", rec.Code, rec.Body.String())
+		t.Fatalf("state/list non-existent status=%d body=%q", rec.Code, rec.Body.String())
+	}
+
+	// Existing empty state directory MUST return 200 [] (not HTTP 500 on io.EOF).
+	emptyStateDir := filepath.Join(wsDir, ".alva", "apps", "anim-studio")
+	if err := os.MkdirAll(emptyStateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec = doMiniappRPC(t, host, "state/list", tok, "application/json", []byte(`{}`))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"entries":[]`) {
+		t.Fatalf("state/list existing empty dir status=%d body=%q", rec.Code, rec.Body.String())
 	}
 
 	// Atomic state write + read + list inside default state dir (.alva/apps/anim-studio).
@@ -437,20 +476,39 @@ func TestMiniappBridgeCatalogToolsChatUIAndPreload(t *testing.T) {
 		t.Fatalf("expected 400 for invalid catalog kind, got %d", rec.Code)
 	}
 
-	// 2. tool/invoke allows declared tool and declared MCP prefix; rejects undeclared tools with 403.
+	// 2. tool/invoke allows declared tool and unambiguous MCP forms; rejects undeclared or malformed forms with 403.
 	rec = doMiniappRPC(t, host, "tool/invoke", tok, "application/json", []byte(`{"name":"ffmpeg","args":{"fps":24}}`))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ffmpeg"`) {
 		t.Fatalf("expected 200 for declared tool ffmpeg, got %d %q", rec.Code, rec.Body.String())
 	}
-	rec = doMiniappRPC(t, host, "tool/invoke", tok, "application/json", []byte(`{"name":"media:probe"}`))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"media:probe"`) {
-		t.Fatalf("expected 200 for declared MCP prefix media:probe, got %d %q", rec.Code, rec.Body.String())
+	for _, allowed := range []string{"media:probe", "media.probe", "mcp:media:probe", "mcp__media__probe"} {
+		payload, _ := json.Marshal(map[string]string{"name": allowed})
+		rec = doMiniappRPC(t, host, "tool/invoke", tok, "application/json", payload)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"`+allowed+`"`) {
+			t.Fatalf("expected 200 for declared MCP tool %q, got %d %q", allowed, rec.Code, rec.Body.String())
+		}
 	}
-	for _, forbidden := range []string{"rm_rf", "shell", "media-evil:probe", "other:tool"} {
+	for _, forbidden := range []string{
+		"rm_rf",
+		"shell",
+		"media-evil:probe",
+		"other:tool",
+		"media:",
+		"media.",
+		"media:a:b",
+		"media.a.b",
+		"mcp:media:",
+		"mcp:other:probe",
+		"mcp:media:a:b",
+		"mcp__media__",
+		"mcp__media___probe",
+		"mcp__media__a__b",
+		"mcp__other__probe",
+	} {
 		payload, _ := json.Marshal(map[string]string{"name": forbidden})
 		rec = doMiniappRPC(t, host, "tool/invoke", tok, "application/json", payload)
 		if rec.Code != http.StatusForbidden {
-			t.Fatalf("expected 403 for undeclared tool %q, got %d", forbidden, rec.Code)
+			t.Fatalf("expected 403 for undeclared/malformed tool %q, got %d", forbidden, rec.Code)
 		}
 	}
 	// Output exceeding 512 KiB is rejected.

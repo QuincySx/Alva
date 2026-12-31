@@ -93,6 +93,27 @@ func (l *PluginBinaryLease) Release() {
 	})
 }
 
+// PluginMiniappLease holds a verified installed L2 miniapp generation and tracks
+// an active generation lease (in-process + cross-process LOCK_SH) so upgrades
+// and uninstalls drain live miniapp sessions cleanly.
+type PluginMiniappLease struct {
+	Plugin  hub.InstalledPlugin
+	once    sync.Once
+	release func()
+}
+
+// Release ends the active miniapp generation lease. It is safe to call multiple times.
+func (l *PluginMiniappLease) Release() {
+	if l == nil {
+		return
+	}
+	l.once.Do(func() {
+		if l.release != nil {
+			l.release()
+		}
+	})
+}
+
 // PluginsService owns 2-phase TOCTOU-free plugin staging, immutable package
 // installation/upgrades, fingerprint-bound execution approvals, and process leases.
 type PluginsService struct {
@@ -693,6 +714,107 @@ func (s *PluginsService) AcquireBinary(ctx context.Context, id, workspace string
 		Path:     binPath,
 		Digest:   actualBinarySHA,
 		Manifest: installed.Manifest,
+		release: func() {
+			releaseGenerationSharedLock(lockFile)
+			s.releaseLease(key)
+		},
+	}, nil
+}
+
+// AcquireMiniapp verifies that plugin id is installed, enabled, declares an L2
+// miniapp, has explicit user approval bound to its current BundleSHA256/BinarySHA256
+// for workspace, and still passes full bundle integrity verification on disk,
+// returning a tracked generation lease holding LOCK_SH until Release.
+func (s *PluginsService) AcquireMiniapp(ctx context.Context, id, workspace string) (*PluginMiniappLease, error) {
+	ctx, done, err := s.owner.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+
+	normWS := normalizeApprovalWorkspace(workspace)
+	if normWS == "" {
+		return nil, hub.ErrPluginApprovalRequired
+	}
+
+	var (
+		installed hub.InstalledPlugin
+		lockFile  *os.File
+	)
+	for attempt := 0; attempt < 3; attempt++ {
+		initial, readErr := s.store.InstalledPlugin(ctx, id)
+		if readErr != nil {
+			return nil, readErr
+		}
+		lockPath, lockErr := s.generationLockPath(initial.ID, initial.BundleSHA256)
+		if lockErr != nil {
+			return nil, lockErr
+		}
+		lf, acquireErr := acquireGenerationSharedLock(lockPath)
+		if acquireErr != nil {
+			return nil, acquireErr
+		}
+		// Re-read registry and approvals while holding LOCK_SH so an upgrade
+		// or uninstall cannot race between digest check and lease acquisition.
+		current, curErr := s.store.InstalledPlugin(ctx, id)
+		if curErr != nil {
+			releaseGenerationSharedLock(lf)
+			return nil, curErr
+		}
+		if current.BundleSHA256 != initial.BundleSHA256 {
+			releaseGenerationSharedLock(lf)
+			continue
+		}
+		if !current.Enabled {
+			releaseGenerationSharedLock(lf)
+			return nil, hub.ErrPluginNotEnabled
+		}
+		if current.Manifest.Miniapp == nil {
+			releaseGenerationSharedLock(lf)
+			return nil, fmt.Errorf("%w: plugin %q does not declare a miniapp", hub.ErrInvalidPluginManifest, id)
+		}
+		approvals, appErr := s.store.ListPluginApprovals(ctx, id)
+		if appErr != nil {
+			releaseGenerationSharedLock(lf)
+			return nil, appErr
+		}
+		approved := false
+		for _, a := range approvals {
+			if a.BundleSHA256 == current.BundleSHA256 && a.BinarySHA256 == current.BinarySHA256 &&
+				a.Workspace != "" && a.Workspace == normWS {
+				approved = true
+				break
+			}
+		}
+		if !approved {
+			releaseGenerationSharedLock(lf)
+			return nil, hub.ErrPluginApprovalRequired
+		}
+		installed = current
+		lockFile = lf
+		break
+	}
+	if lockFile == nil {
+		return nil, fmt.Errorf("%w: plugin generation changed during acquire", hub.ErrPluginDigestMismatch)
+	}
+
+	verifiedManifest, actualBundleSHA, actualBinarySHA, _, err := verifyStagedBundle(ctx, installed.PackageDir, s.alvaVersion, false)
+	if err != nil {
+		releaseGenerationSharedLock(lockFile)
+		return nil, err
+	}
+	if actualBundleSHA != installed.BundleSHA256 || actualBinarySHA != installed.BinarySHA256 || verifiedManifest.ID != installed.ID || verifiedManifest.Version != installed.Version {
+		releaseGenerationSharedLock(lockFile)
+		return nil, fmt.Errorf("%w: plugin bundle tampered on disk", hub.ErrPluginDigestMismatch)
+	}
+
+	key := pluginLeaseKey{id: installed.ID, digest: installed.BundleSHA256}
+	s.mu.Lock()
+	s.leases[key]++
+	s.mu.Unlock()
+
+	return &PluginMiniappLease{
+		Plugin: installed,
 		release: func() {
 			releaseGenerationSharedLock(lockFile)
 			s.releaseLease(key)

@@ -41,6 +41,11 @@ const (
 		"object-src 'none'; " +
 		"frame-ancestors 'none'"
 
+	// MiniappMediaCSP is the scriptless Content-Security-Policy applied to /media/* responses
+	// so untrusted workspace media (including SVGs or extensionless files) can never execute
+	// script inside the privileged alva-app://<plugin-id> origin.
+	MiniappMediaCSP = "default-src 'none'; img-src 'self' data:; media-src 'self' blob:; style-src 'unsafe-inline'; script-src 'none'; object-src 'none'"
+
 	MiniappMaxStateWriteBytes        int64 = 4 << 20   // 4 MiB
 	MiniappMaxStateReadBytes         int64 = 4 << 20   // 4 MiB
 	MiniappMaxRPCBodyBytes           int64 = 256 << 10 // 256 KiB
@@ -119,6 +124,7 @@ type MiniappSessionConfig struct {
 	Theme              string // "light" | "dark"
 	Callbacks          MiniappHostCallbacks
 	MaxToolConcurrency int
+	OnClose            func()
 }
 
 // MiniappSession serves alva-app://<plugin-id>/... requests for one installed,
@@ -130,8 +136,9 @@ type MiniappSession struct {
 	stateDirs    []string
 	mediaDirs    []string
 	allowedTools map[string]bool
-	allowedMCP   []string
+	allowedMCP   map[string]bool
 	callbacks    MiniappHostCallbacks
+	onClose      func()
 
 	sessionCtx    context.Context
 	sessionCancel context.CancelFunc
@@ -199,12 +206,16 @@ func NewMiniappSession(cfg MiniappSessionConfig) (*MiniappSession, error) {
 	}
 
 	allowedTools := make(map[string]bool)
-	var allowedMCP []string
+	allowedMCP := make(map[string]bool)
 	if cfg.Plugin.Manifest.Requires != nil {
 		for _, t := range cfg.Plugin.Manifest.Requires.Tools {
 			allowedTools[t] = true
 		}
-		allowedMCP = append(allowedMCP, cfg.Plugin.Manifest.Requires.MCP...)
+		for _, id := range cfg.Plugin.Manifest.Requires.MCP {
+			if validMCPToolSegment(id) && !strings.EqualFold(id, "mcp") && !strings.Contains(id, "__") {
+				allowedMCP[id] = true
+			}
+		}
 	}
 
 	maxConc := cfg.MaxToolConcurrency
@@ -221,6 +232,7 @@ func NewMiniappSession(cfg MiniappSessionConfig) (*MiniappSession, error) {
 		allowedTools:  allowedTools,
 		allowedMCP:    allowedMCP,
 		callbacks:     cfg.Callbacks,
+		onClose:       cfg.OnClose,
 		sessionCtx:    ctx,
 		sessionCancel: cancel,
 		toolSem:       make(chan struct{}, maxConc),
@@ -258,13 +270,16 @@ func (s *MiniappSession) PreloadScript() string {
 	return MiniappPreloadScript(s.bridgeToken, s.plugin.ID, s.Theme())
 }
 
-// Close closes the session and cancels any in-flight tool invocations.
+// Close closes the session, cancels any in-flight tool invocations, and runs OnClose.
 func (s *MiniappSession) Close() {
 	if s == nil {
 		return
 	}
 	if s.closed.CompareAndSwap(false, true) {
 		s.sessionCancel()
+		if s.onClose != nil {
+			s.onClose()
+		}
 	}
 }
 
@@ -548,10 +563,9 @@ func (s *MiniappSession) serveMedia(w http.ResponseWriter, r *http.Request, rel 
 	defer f.Close()
 
 	h := w.Header()
+	h.Set("Content-Security-Policy", MiniappMediaCSP)
 	h.Set("Accept-Ranges", "bytes")
-	if ct := mediaContentType(subRel); ct != "" {
-		h.Set("Content-Type", ct)
-	}
+	h.Set("Content-Type", mediaContentType(subRel))
 	http.ServeContent(w, r, path.Base(subRel), st.ModTime(), f)
 }
 
@@ -870,7 +884,7 @@ func (s *MiniappSession) handleStateList(w http.ResponseWriter, body []byte) {
 	defer dirFile.Close()
 
 	rawEntries, err := dirFile.ReadDir(MiniappMaxStateListEntries + 1)
-	if err != nil {
+	if err != nil && !errors.Is(err, io.EOF) {
 		writeBridgeError(w, http.StatusInternalServerError, "failed to list state directory")
 		return
 	}
@@ -1156,15 +1170,58 @@ func (s *MiniappSession) isToolAllowed(name string) bool {
 	if s.allowedTools[name] {
 		return true
 	}
-	for _, mcpID := range s.allowedMCP {
-		if strings.HasPrefix(name, mcpID+":") ||
-			strings.HasPrefix(name, mcpID+".") ||
-			strings.HasPrefix(name, "mcp:"+mcpID+":") ||
-			strings.HasPrefix(name, "mcp__"+mcpID+"__") {
-			return true
+	if len(s.allowedMCP) == 0 {
+		return false
+	}
+	// Parse "mcp:"-prefixed names exclusively as 3 non-empty delimiter-free
+	// segments "mcp:<server>:<tool>" and never fall through to 2-segment matching.
+	if strings.HasPrefix(name, "mcp:") {
+		rest := strings.TrimPrefix(name, "mcp:")
+		server, tool, ok := strings.Cut(rest, ":")
+		if !ok || !validMCPToolSegment(server) || !validMCPToolSegment(tool) {
+			return false
 		}
+		return s.allowedMCP[server]
+	}
+	// Parse "mcp__<server>__<tool>" unambiguously: allowed server IDs forbid "__",
+	// and we reject "___" boundary ambiguity or delimiter-bearing tool segments.
+	if strings.HasPrefix(name, "mcp__") {
+		rest := strings.TrimPrefix(name, "mcp__")
+		if strings.Contains(rest, "___") {
+			return false
+		}
+		server, tool, ok := strings.Cut(rest, "__")
+		if !ok || !validMCPToolSegment(server) || !validMCPToolSegment(tool) || strings.Contains(tool, "__") {
+			return false
+		}
+		return s.allowedMCP[server]
+	}
+	if server, tool, ok := strings.Cut(name, ":"); ok {
+		if !validMCPToolSegment(server) || !validMCPToolSegment(tool) {
+			return false
+		}
+		return s.allowedMCP[server]
+	}
+	if server, tool, ok := strings.Cut(name, "."); ok {
+		if !validMCPToolSegment(server) || !validMCPToolSegment(tool) {
+			return false
+		}
+		return s.allowedMCP[server]
 	}
 	return false
+}
+
+func validMCPToolSegment(seg string) bool {
+	if len(seg) == 0 || len(seg) > 128 {
+		return false
+	}
+	for i := 0; i < len(seg); i++ {
+		c := seg[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *MiniappSession) bindCallContext(reqCtx context.Context) (context.Context, context.CancelFunc) {
@@ -1586,7 +1643,7 @@ func contentTypeForAsset(rel string) string {
 
 func mediaContentType(rel string) string {
 	switch strings.ToLower(path.Ext(rel)) {
-	case ".mp4":
+	case ".mp4", ".m4v":
 		return "video/mp4"
 	case ".webm":
 		return "video/webm"
@@ -1600,6 +1657,10 @@ func mediaContentType(rel string) string {
 		return "audio/ogg"
 	case ".m4a":
 		return "audio/mp4"
+	case ".flac":
+		return "audio/flac"
+	case ".aac":
+		return "audio/aac"
 	case ".png":
 		return "image/png"
 	case ".jpg", ".jpeg":
@@ -1608,12 +1669,19 @@ func mediaContentType(rel string) string {
 		return "image/webp"
 	case ".gif":
 		return "image/gif"
+	case ".avif":
+		return "image/avif"
 	case ".svg":
 		return "image/svg+xml"
+	case ".vtt":
+		return "text/vtt; charset=utf-8"
+	case ".srt", ".txt":
+		return "text/plain; charset=utf-8"
 	case ".json":
 		return "application/json; charset=utf-8"
-	case ".txt":
-		return "text/plain; charset=utf-8"
+	default:
+		// Explicit safe fallback: never return "" (which triggers http.DetectContentType
+		// HTML sniffing) and never serve .html/.htm/.js as active content under /media/*.
+		return "application/octet-stream"
 	}
-	return mime.TypeByExtension(path.Ext(rel))
 }

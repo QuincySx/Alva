@@ -172,6 +172,19 @@ func TestParsePluginManifestMiniappAndRequiresValidation(t *testing.T) {
 	if _, err := ParsePluginManifest([]byte(dupReq)); !errors.Is(err, ErrInvalidPluginManifest) {
 		t.Fatalf("expected error for duplicate requires.tools, got %v", err)
 	}
+	// Reserved "mcp", double underscores "__", and delimiters in requires.mcp / requires.connectors must fail.
+	for _, badMCP := range []string{"mcp", "MCP", "foo__bar", "srv:1", "srv.1", "srv/1", "srv 1"} {
+		bad := strings.Replace(validMiniappJSON, `"media-mcp"`, `"`+badMCP+`"`, 1)
+		if _, err := ParsePluginManifest([]byte(bad)); !errors.Is(err, ErrInvalidPluginManifest) {
+			t.Fatalf("expected error for invalid requires.mcp %q, got %v", badMCP, err)
+		}
+	}
+	for _, badConn := range []string{"conn:1", "conn.1", "conn/1", "conn 1"} {
+		bad := strings.Replace(validMiniappJSON, `"feishu-prod"`, `"`+badConn+`"`, 1)
+		if _, err := ParsePluginManifest([]byte(bad)); !errors.Is(err, ErrInvalidPluginManifest) {
+			t.Fatalf("expected error for invalid requires.connectors %q, got %v", badConn, err)
+		}
+	}
 
 	// ManifestPrivilegesAdded detects expanded state_dirs, media_dirs, entry, and requires.
 	next := m

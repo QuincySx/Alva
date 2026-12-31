@@ -585,6 +585,18 @@ func TestPluginsServiceMiniappInstallAndUpgradeReconsent(t *testing.T) {
 		t.Fatalf("expected 1 approval bound to v1, got %+v err=%v", approvals1, err)
 	}
 
+	// AcquireMiniapp authorizes binary-less v1 miniapp for approved workspace and rejects empty/other workspaces.
+	if _, err := svc.AcquireMiniapp(t.Context(), "anim-studio", ""); !errors.Is(err, hub.ErrPluginApprovalRequired) {
+		t.Fatalf("expected ErrPluginApprovalRequired for empty workspace, got %v", err)
+	}
+	lease1, err := svc.AcquireMiniapp(t.Context(), "anim-studio", workspace)
+	if err != nil {
+		t.Fatalf("AcquireMiniapp v1: %v", err)
+	}
+	if lease1.Plugin.Version != "1.0.0" {
+		t.Fatalf("unexpected leased miniapp version: %q", lease1.Plugin.Version)
+	}
+
 	// Upgrade v1.0.0 -> v1.1.0 expanding state_dirs, media_dirs, and requires (tools/mcp/connectors).
 	v2Dir := makeMiniappBundleDir(t, "anim-studio", "1.1.0",
 		map[string]string{"ui/index.html": "<!doctype html><h1>v1</h1>", "ui/v2.html": "<!doctype html><h1>v2</h1>"},
@@ -627,7 +639,13 @@ func TestPluginsServiceMiniappInstallAndUpgradeReconsent(t *testing.T) {
 		}
 	}
 
-	// Committing without Approve must invalidate prior v1 approval.
+	// Release v1 miniapp lease shortly after upgrade starts so lease draining is verified.
+	go func() {
+		time.Sleep(40 * time.Millisecond)
+		lease1.Release()
+	}()
+
+	// Committing without Approve must invalidate prior v1 approval and block AcquireMiniapp even though Enabled==true.
 	inst2, err := svc.CommitInstall(t.Context(), hub.PluginCommitRequest{
 		StagingToken: r2.StagingToken,
 		Enable:       true,
@@ -640,13 +658,32 @@ func TestPluginsServiceMiniappInstallAndUpgradeReconsent(t *testing.T) {
 	if err != nil || len(approvals2) != 0 {
 		t.Fatalf("expected prior approvals revoked after miniapp/requires expansion, got %+v err=%v", approvals2, err)
 	}
+	if _, err := svc.AcquireMiniapp(t.Context(), "anim-studio", workspace); !errors.Is(err, hub.ErrPluginApprovalRequired) {
+		t.Fatalf("expected AcquireMiniapp to require re-consent after upgrade, got %v", err)
+	}
 
-	// Explicit re-consent binds to v1.1.
+	// Explicit re-consent binds to v1.1 and re-enables AcquireMiniapp.
 	if err := svc.Approve(t.Context(), "anim-studio", inst2.BundleSHA256, workspace); err != nil {
 		t.Fatalf("Approve v1.1: %v", err)
 	}
 	approvals3, err := store.ListPluginApprovals(t.Context(), "anim-studio")
 	if err != nil || len(approvals3) != 1 || approvals3[0].BundleSHA256 != inst2.BundleSHA256 {
 		t.Fatalf("expected re-consent approval bound to v1.1, got %+v err=%v", approvals3, err)
+	}
+	lease2, err := svc.AcquireMiniapp(t.Context(), "anim-studio", workspace)
+	if err != nil {
+		t.Fatalf("AcquireMiniapp v1.1 after re-consent: %v", err)
+	}
+	if lease2.Plugin.Version != "1.1.0" {
+		t.Fatalf("unexpected leased miniapp v1.1 version: %q", lease2.Plugin.Version)
+	}
+	lease2.Release()
+
+	// Tampering with immutable miniapp bundle on disk must fail AcquireMiniapp with ErrPluginDigestMismatch.
+	if err := os.WriteFile(filepath.Join(inst2.PackageDir, "ui", "v2.html"), []byte("<h1>TAMPERED</h1>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AcquireMiniapp(t.Context(), "anim-studio", workspace); !errors.Is(err, hub.ErrPluginDigestMismatch) {
+		t.Fatalf("expected ErrPluginDigestMismatch after miniapp disk tamper, got %v", err)
 	}
 }

@@ -34,8 +34,9 @@ var (
 )
 
 var (
-	pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,47}$`)
-	targetKeyRe     = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9]+$`)
+	pluginIDPattern    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{1,47}$`)
+	targetKeyRe        = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9]+$`)
+	requiresServerIDRe = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,128}$`)
 )
 
 var allowedPluginCapabilities = map[string]bool{
@@ -182,6 +183,20 @@ func validRequiresID(id string) bool {
 		return false
 	}
 	return !hasControlChars(id)
+}
+
+func validRequiresServerID(id string) bool {
+	return requiresServerIDRe.MatchString(id)
+}
+
+func validRequiresMCPID(id string) bool {
+	if !validRequiresServerID(id) {
+		return false
+	}
+	if strings.EqualFold(id, "mcp") || strings.Contains(id, "__") {
+		return false
+	}
+	return true
 }
 
 // PluginBinaryTarget identifies one OS/ARCH native helper binary inside a plugin bundle.
@@ -432,21 +447,27 @@ func (m PluginManifest) Validate() error {
 		}
 	}
 	if m.Requires != nil {
-		for field, list := range map[string][]string{
-			"requires.mcp":        m.Requires.MCP,
-			"requires.connectors": m.Requires.Connectors,
-			"requires.tools":      m.Requires.Tools,
-		} {
+		validateList := func(field string, list []string, check func(string) bool) error {
 			if len(list) > 64 {
 				return fmt.Errorf("%w: %s exceeds 64 entries", ErrInvalidPluginManifest, field)
 			}
 			seen := make(map[string]bool, len(list))
 			for _, id := range list {
-				if !validRequiresID(id) || seen[id] {
+				if !check(id) || seen[id] {
 					return fmt.Errorf("%w: invalid or duplicate %s entry %q", ErrInvalidPluginManifest, field, id)
 				}
 				seen[id] = true
 			}
+			return nil
+		}
+		if err := validateList("requires.mcp", m.Requires.MCP, validRequiresMCPID); err != nil {
+			return err
+		}
+		if err := validateList("requires.connectors", m.Requires.Connectors, validRequiresServerID); err != nil {
+			return err
+		}
+		if err := validateList("requires.tools", m.Requires.Tools, validRequiresID); err != nil {
+			return err
 		}
 	}
 	return nil
